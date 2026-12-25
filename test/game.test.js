@@ -247,13 +247,15 @@ test('people sharing a device all appear in the questions', async () => {
     const dad = device(port);
     const nan = device(port);
     await Promise.all([dad.open, nan.open]);
-    dad.send({ t: 'create', name: 'Dad' });
+    dad.send({ t: 'create', name: 'Dad', mates: [{ name: ' DAD ' }] });
     dad.send({ t: 'settings', settings: { robot: false } });
     const { code } = await dad.until((s) => s.phase === 'lobby' && s.players.length === 1);
-    nan.send({ t: 'join', code, name: 'Nan' });
+    nan.send({ t: 'join', code, name: 'Nan', mates: [{ name: 'nan' }] });
     await dad.until((s) => s.players.length === 2);
     dad.send({ t: 'addMate', name: 'Lydia' });
     dad.send({ t: 'addMate', name: '  ' }); // blank names are ignored
+    dad.send({ t: 'addMate', name: ' dad ' });
+    dad.send({ t: 'addMate', name: 'LYDIA' });
     dad.send({ t: 'addMate', name: 'Sam' });
     dad.send({ t: 'removeMate', name: 'Sam' });
     await nan.until((s) => s.players[0].label === 'Dad & Lydia');

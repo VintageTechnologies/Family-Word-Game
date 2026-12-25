@@ -228,11 +228,13 @@
   // Adults say only that; a child under 16 gives an age, so the game knows who is young.
   const childAge = (age) => (Number(age) >= 1 && Number(age) < 16 ? String(Number(age)) : '');
   const person = (m) => ({ name: m.name, child: 'child' in m ? !!m.child : !!childAge(m.age), age: childAge(m.age) });
+  const nameKey = (name) => name.trim().replace(/\s+/g, ' ').slice(0, 20).toLowerCase();
+  const duplicateName = 'That name is already on your team. Try a nickname.';
   const saved = read(NAME);
   const entry = {
     step: '', // '', 'join' or 'create'
     name: (saved && saved.name) || (typeof saved === 'string' ? saved : ''),
-    child: !!saved && person(saved).child,
+    child: !!saved && typeof saved === "object" && person(saved).child,
     age: saved ? childAge(saved.age) : '',
     mates: (saved && Array.isArray(saved.mates)) ? saved.mates.map(person) : [],
     mate: '',
@@ -319,7 +321,7 @@
           spellcheck="false" autocapitalize="characters" enterkeyhint="done" value="${esc(entry.code)}" placeholder="ABCD"${locked}>` : ''}
         ${entry.child ? agePick('you', 'You', `How old are you, ${esc(entry.name.trim())}?`) : ''}
         <h3>Anyone else on your team?</h3>
-        <p class="muted hint">Only people sharing this device.</p>
+        <p class="muted hint">Sharing this device? Tap “Add to my team” for each extra player.</p>
         ${entry.mates.length ? `<ul class="mates">${entry.mates.map((m, i) => `
           <li>${esc(m.name)}${m.child ? ', ' + esc(m.age) : ''} <button class="ghost" data-act="dropMate" data-i="${i}" aria-label="Remove ${esc(m.name)}">✕</button></li>`).join('')}</ul>` : ''}
         ${entry.mates.length < 5 ? `<div class="teamadd">
@@ -918,7 +920,7 @@
     const active = at && at.id;
     const caret = at && (at.type === 'text' || at.type === 'textarea') ? [at.selectionStart, at.selectionEnd] : null;
     const box = document.getElementById('mate');
-    const typed = box ? { value: box.value, focus: false } : null;
+    const typed = box && !changed ? { value: box.value, focus: false } : null;
     if (state.phase !== 'lobby') { confirming = false; seen = null; news = ''; }
     app.innerHTML = wayOut + SCREENS[state.phase]();
     threeLines();
@@ -969,15 +971,25 @@
     send({ t: 'answers', answers: play.draft, swaps: state.swaps });
   }
 
-  // A team-mate typed but not added still counts.
+  // Only confirmed names belong to the team. Browsers can fill a draft automatically.
   function whoReady() {
     if (entry.child && !entry.age) { fail('How old are you? Choose your age.'); return false; }
-    if (!actions.keepMate()) return false;
+    Object.assign(entry, { mate: '', mateChild: false, mateAge: '' });
     remember();
     return true;
   }
   function goTo(step) {
     if (step && !entry.name.trim()) { fail('What shall I call you?'); document.getElementById('name').focus(); return; }
+    if (step) {
+      // Repair old saved teams and recheck after changing the main name.
+      const seen = new Set([nameKey(entry.name)]);
+      entry.mates = entry.mates.filter(({ name }) => {
+        const key = nameKey(name);
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    }
     entry.step = step;
     error = '';
     render();
@@ -994,6 +1006,10 @@
     keepMate() {
       const name = entry.mate.trim();
       if (!name || entry.mates.length >= 5) return true;
+      if ([entry.name, ...entry.mates.map((m) => m.name)].some((n) => nameKey(n) === nameKey(name))) {
+        fail(duplicateName);
+        return false;
+      }
       if (entry.mateChild && !entry.mateAge) { fail(`How old is ${name}? Choose an age.`); return false; }
       entry.mates.push({ name, child: entry.mateChild, age: entry.mateChild ? entry.mateAge : '' });
       Object.assign(entry, { mate: '', mateChild: false, mateAge: '' });
@@ -1051,13 +1067,25 @@
       const box = document.getElementById('mate');
       const name = box.value.trim();
       if (!name) return box.focus();
+      if (mine().some((n) => nameKey(n) === nameKey(name))) {
+        box.setCustomValidity(duplicateName);
+        box.reportValidity();
+        box.oninput = () => box.setCustomValidity('');
+        return;
+      }
       if (extra.child && !extra.age) return app.querySelector('[data-age=extra]').focus();
       if (send({ t: 'addMate', name, age: ageOf(extra) })) {
         box.value = '';
         Object.assign(extra, { child: false, age: '' });
       }
     },
-    removeMate(btn) { send({ t: 'removeMate', name: btn.dataset.name }); },
+    removeMate(btn) {
+      const name = btn.dataset.name;
+      if (send({ t: 'removeMate', name })) {
+        entry.mates = entry.mates.filter((m) => nameKey(m.name) !== nameKey(name));
+        remember();
+      }
+    },
     pack(btn) {
       const { pack } = btn.dataset;
       const packs = state.settings.packs;
@@ -1070,9 +1098,6 @@
       send({ t: 'settings', settings: { packs: on(pack) ? packs.filter((k) => k !== pack) : [...packs, pack] } });
     },
     start() {
-      // A name typed but not added yet still counts.
-      const box = document.getElementById('mate');
-      if (box && box.value.trim()) actions.addMate();
       confirming = true;
       render();
       document.getElementById('confirm').scrollIntoView({ block: 'center' });
