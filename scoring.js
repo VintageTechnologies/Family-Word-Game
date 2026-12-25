@@ -27,7 +27,9 @@ function keyOf(words) {
 function buildCards(entries) {
   const byKey = new Map();
   for (const e of entries) {
-    const text = String(e.text || '').replace(/\s+/g, ' ').trim();
+    // Sentence case: a capital to start, and the rest as it was typed.
+    const typed = String(e.text || '').replace(/\s+/g, ' ').trim();
+    const text = typed.charAt(0).toUpperCase() + typed.slice(1);
     const words = wordsOf(text);
     // Nothing, or a lone letter or digit, is not an answer: it counts as a pass.
     // Half a two-gap answer is not an answer either.
@@ -68,16 +70,14 @@ const listNames = (names) => (names.length < 2
 
 // history: [{ question, cards: [{ text, authors, points, raters }], passed: [id], given: { id: [stars] } }].
 // names: { id: name }. The answer with the most stars, earliest first on a tie. null if nothing scored.
-function bestAnswer(history, names) {
-  let best = null;
-  for (const h of history) {
-    for (const c of h.cards) {
-      if (c.points > 0 && (!best || c.points > best.points)) {
-        best = { text: c.text, question: h.question, points: c.points, names: listNames(c.authors.map((id) => names[id])) };
-      }
-    }
-  }
-  return best;
+const bestAnswer = (history, names) => topAnswers(history, names, 1)[0] || null;
+
+function topAnswers(history, names, count) {
+  return history.flatMap((h) => h.cards.map((c) => ({ h, c })))
+    .filter(({ c }) => c.points > 0)
+    .sort((a, b) => b.c.points - a.c.points)
+    .slice(0, count)
+    .map(({ h, c }) => ({ text: c.text, question: h.question, points: c.points, names: listNames(c.authors.map((id) => names[id] || '?')) }));
 }
 
 // Everyone tied on the highest count, as long as it reaches min.
@@ -147,4 +147,4 @@ function awards(history, names) {
   return out;
 }
 
-module.exports = { wordsOf, keyOf, buildCards, tally, bestAnswer, awards, MAX_STARS };
+module.exports = { wordsOf, keyOf, buildCards, tally, bestAnswer, topAnswers, awards, MAX_STARS };

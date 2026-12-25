@@ -80,3 +80,8 @@ test('Small-E drops an answer the room says does not fit, and favours the ones t
   assert.ok(picks.filter((p) => p.startsWith('Nan')).length > 60);
   learn.load({});
 });
+
+test('answers are shown in sentence case, as they were typed after the first letter', () => {
+  assert.deepStrictEqual(buildCards(entries(['eating Nan’s sandwiches', 'my little brother + the receipt', 'élan'])).map((c) => c.text),
+    ['Eating Nan’s sandwiches', 'My little brother + the receipt', 'Élan']);
+});
