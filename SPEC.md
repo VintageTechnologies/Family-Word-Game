@@ -1,6 +1,14 @@
-# Family Word Game — Specification Rev K
+# Family Word Game — Specification Rev L
 
 Status: approved, 25 December 2026. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
+
+Changes from Rev K, requested 25 December 2026, from the first family game with Small-E:
+
+- Small-E works out what kind of answer each question wants (something said, a place, a reason, something done, a food, a name or title, or a thing) and answers with a line of that kind. He only brings back a family answer where a thing fits.
+- When names are revealed, every device can give Small-E's own answer a thumbs-down, "Doesn't fit the question". It is not offered earlier, because that would show which answer is his.
+- Small-E learns across games. For each of his lines he keeps the stars it received and the thumbs-downs for each kind of question. A line most of the room thumbs down is not used for that kind of question again; lines that score well are chosen more often; a line scored often and poorly is nearly retired.
+- What he keeps: his own line, the kind of question, star totals and thumbs-down counts. No names, no questions with names in them, and nothing a player wrote.
+- The learning is saved to DATA_DIR when that is set (a Railway volume). Without it, it lasts only until the next release or restart.
 
 Changes from Rev J, requested 25 December 2026: the waiting room lists every device in joining order as it arrives, with its connection state, and the host confirms that list before the game starts. The host can remove a player from the waiting room. Joining retries by itself, ignores spaces and capitals in the code, accepts a pasted link, and keeps what was typed. A link to a new game overrides the last game a device played. Codes use only letters that are hard to confuse.
 

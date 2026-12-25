@@ -452,3 +452,7 @@ button.star[aria-pressed=true] {box-shadow:0 0 0 2px #243772}
 .roster button.ghost {flex:none;width:44px;height:44px;min-height:0;padding:0;font-size:1rem}
 .confirm p {margin:8px 0 12px}
 @media(prefers-reduced-motion:no-preference){.roster li.new {animation:pop .5s cubic-bezier(.2,1.6,.4,1)}}
+
+/* thumbs-down for a Small-E answer that does not fit */
+button.misfit {grid-column:1 / -1;justify-self:start;width:auto;min-height:44px;margin-top:6px;padding:6px 14px;font-size:.95rem;background:#e5ebfc;color:var(--ink);border:1px solid #b0bce2;box-shadow:none;border-radius:999px}
+button.misfit.on {background:#ffd0d0;border-color:var(--red)}

@@ -366,7 +366,7 @@
           <li><strong>Score every answer.</strong> On your own device, give each answer from one to five stars for how funny it is. You can't score your own. Then the names are revealed.</li>
           <li><strong>Every star is a point.</strong> Your score is all the stars everyone gave your answers. If two of you wrote the same answer, you both get its stars.</li>
           ${s.questions >= 5 ? '<li><strong>Two gaps?</strong> Fill them both or it counts as a pass.</li>' : ''}
-          ${s.robot ? '<li><strong>Small-E plays too.</strong> One answer on every question is his. Score it like any other, and try not to lose to a robot.</li>' : ''}
+          ${s.robot ? '<li><strong>Small-E plays too.</strong> One answer on every question is his. Score it like any other, and try not to lose to a robot. If his answer doesn\'t fit the question, give it a thumbs-down when the names come up. He learns from it.</li>' : ''}
           <li><strong>Awards at the end.</strong> Funniest answer of the game, and a few you might not want.</li>
         </ol>
         <p class="muted gap">${s.rounds} round${s.rounds === 1 ? '' : 's'}. Most points wins.</p>
@@ -488,11 +488,13 @@
     } else {
       const sorted = cards.slice().sort((a, b) => b.points - a.points);
       const top = sorted.length ? sorted[0].points : 0;
+      const his = state.misfit ? cards[state.misfit.card] : null;
       body = sorted.length ? `<div class="cards">${sorted.map((c) => `
           <div class="acard named${c.points === top && top > 0 ? ' win' : ''}">
             <div class="atext">${esc(c.text)}</div>
             <div class="by">${c.authors.map(tile).join(' ')}</div>
             <div class="stars">${c.points ? '★ ' + c.points : '–'}</div>
+            ${c === his ? `<button class="misfit${state.misfit.mine ? ' on' : ''}" data-act="misfit" aria-pressed="${state.misfit.mine}">👎 Doesn't fit the question${state.misfit.count ? ' · ' + state.misfit.count : ''}</button>` : ''}
           </div>`).join('')}</div>`
         : '<div class="card center"><p class="muted">Nobody answered this one.</p></div>';
       if (state.passed.length) {
@@ -693,6 +695,7 @@
       document.getElementById('confirm').scrollIntoView({ block: 'center' });
     },
     go() { send({ t: 'start' }); },
+    misfit() { send({ t: 'misfit', on: !state.misfit.mine }); },
     wait() { confirming = false; render(); },
     kick(btn) {
       if (confirm('Remove ' + nameOf(btn.dataset.id) + ' from the game?')) send({ t: 'kick', id: btn.dataset.id });

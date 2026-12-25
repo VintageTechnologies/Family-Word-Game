@@ -295,39 +295,84 @@ const DUETS = [
   [/film of/, ['the family dog', 'Dad on all fours'], ['the romantic lead', 'a jacket potato']]
 ];
 
-const COMEBACKS = [
-  [/say|shout|motto|catchphrase|excuse|yell/i,
+// What kind of answer a question wants, worked out from its wording. First match wins.
+// Anything else wants a thing, which is what Small-E's own list is made of.
+const SHAPE_RULES = [
+  ['verb', /attempting to|dared|: never/i],
+  ['doing', /really doing/i],
+  ['place', /asleep in|Christmas in|straight into|on the way to|get stuck in$/i],
+  ['said', /\bsay|shout|yell|motto|catchphrase|excuse|slogan|mutters|whisper|\btext\b|wrote|to write|to hear|really thinks|says about/i],
+  ['title', /title|pet dragon|name for|name of|called|autobiography|film starring|\bsong\b|theme for|password/i],
+  ['doing', /talent|power|record|banned|doing|arrest|famous|habit|crime|\bjob\b|dared|first thing|would do|does when|tactic|told off|good at|Olympic sport|school trip|do in a lift|secret plan|business|a sign you|: never|sherry away|plotting|\bdance\b|closed after/i],
+  ['reason', /\blate\b|reason|because|blames|stopped working|ruined|^Why|argue about|scared of/i],
+  ['food', /cook|flavour|pizza|smell|tastes|sandwich|gravy|ingredient|crisps|ice cream|school dinner|plate/i]
+];
+const shapeOf = (question) => {
+  if ((question.match(/_{4,}/g) || []).length === 2) return 'pair';
+  const rule = SHAPE_RULES.find(([, pattern]) => pattern.test(question));
+  return rule ? rule[0] : 'thing';
+};
+
+const COMEBACKS = {
+  said: [
     'It was like that when I married into it.', 'Have you tried turning Nan off and on again?',
     'That’s not smoke. It’s flavour.', 'It’s only illegal on the way back.',
     'Who put the good scissors in the jelly?', 'No, the OTHER emergency trousers.',
     'Yes, I know it says “serves six”.', 'I’ve got a cousin who can do it cheaper.',
-    'Technically, it’s still a gazebo.', 'Quick, look normal. The vicar’s reversing.'],
-  [/late|reason|because|blames|stopped working/i,
+    'Technically, it’s still a gazebo.', 'Quick, look normal. The vicar’s reversing.',
+    'Is it meant to be making that noise?', 'Don’t panic, but where do we keep the mop?',
+    'I’ve started, so you’ll have to finish.', 'Nobody move. I’ve dropped a sprout.',
+    'It’s fine. It’s only a small fire.', 'Can you see the bins from there?',
+    'I’m not lost. I’m exploring loudly.', 'Whose turn is it to be the adult?'],
+  place: [
+    'The big Tesco, in the bit with the lightbulbs', 'A bouncy castle at somebody else’s wedding',
+    'The lay-by with the burger van', 'Nan’s airing cupboard', 'The middle aisle of Lidl',
+    'A soft play ball pit, uninvited', 'The back of a mobile library', 'A garden centre café at closing time',
+    'A wheelie bin with a lovely view', 'Row Z, behind a pillar', 'The lost property box at the swimming baths',
+    'A caravan that isn’t ours'],
+  reason: [
     'A very slow high-speed chase', 'An argument with a door marked pull',
     'A queue for a queue', 'A sheep in a hi-vis vest directing traffic',
-    'A twelve-minute voice note that just said “OK”', 'An unexpectedly competitive funeral buffet'],
-  [/talent|power|record|banned|doing|arrest|famous|habit|crime|job/i,
+    'A twelve-minute voice note that just said “OK”', 'An unexpectedly competitive funeral buffet',
+    'A disagreement with a self-checkout', 'One rogue sprout', 'A swan with a grudge',
+    'Somebody replying all', 'A strongly worded note from next door', 'A wasp at exactly the wrong moment'],
+  doing: [
     'Reversing a caravan through a wedding', 'Getting a refund on a haircut',
     'Folding a fitted sheet without swearing', 'Clapping at the end of a driving test',
-    'Selling the same raffle ticket twice', 'Peeling a grape with a pressure washer'],
-  [/cook|flavour|pizza|smell|tastes|eating|food|dinner/i,
+    'Selling the same raffle ticket twice', 'Peeling a grape with a pressure washer',
+    'Arguing with a pigeon and losing', 'Synchronised napping', 'Waving back at someone who wasn’t waving at them',
+    'Licking the lid in a meeting', 'Doing the big shop in slippers', 'Competitive queueing',
+    'Pretending to understand the offside rule', 'Putting the empty carton back in the fridge'],
+  verb: [
+    'reverse a caravan through a wedding', 'lick the lid in a meeting', 'iron a cheese sandwich',
+    'teach the dog to drive', 'return the Christmas tree in March', 'hug a traffic warden',
+    'start a conga at the dentist’s', 'wallpaper the cat flap', 'argue with the sat nav and lose',
+    'clap when the plane lands'],
+  food: [
     'Gravy with a skin you can bounce a coin off', 'A single pea on a bed of other peas',
     'A lasagne with the corners already eaten', 'A Viennetta with the candles still in',
-    'A sausage roll in its own little sleeping bag', 'Yesterday’s trifle, now in slices'],
-  [/title|pet dragon|name for|called|autobiography/i,
+    'A sausage roll in its own little sleeping bag', 'Yesterday’s trifle, now in slices',
+    'Boiled lettuce', 'Marmite and regret', 'A kebab from a previous holiday', 'Toothpaste and orange juice'],
+  title: [
     'Lord Crumb of Underthesofa', 'Fifty Shades of Beige Carpet', 'Strictly Come Grouting',
-    'Sir Loin of Beef', 'The Last of the Summer Teeth', 'Live, Laugh, Landfill']
-];
+    'Sir Loin of Beef', 'The Last of the Summer Teeth', 'Live, Laugh, Landfill',
+    'The Gravy Boat Mutiny', 'Dave, But Louder', 'Two Sheds and a Funeral', 'Now That’s What I Call Beige',
+    'Password123ButAngry', 'Fast and Curious']
+};
 
 const ORIGINALS = ROBOT_ANSWERS.slice();
-ROBOT_ANSWERS.push(...COMEBACKS.flatMap(([, ...lines]) => lines),
+ROBOT_ANSWERS.push(...Object.values(COMEBACKS).flat(),
   ...DUETS.flatMap(([, ...pairs]) => pairs.flat()));
 
+// Small-E's answers that suit a question, leaving out the ones he has used. A question that
+// wants a thing gets none here and falls back to his own list.
 function materialFor(question, used) {
-  const pair = (question.match(/_{4,}/g) || []).length === 2;
-  const row = (pair ? DUETS : COMEBACKS).find(([pattern]) => pattern.test(question));
-  return (row || []).slice(1).filter(option =>
-    (pair ? option : [option]).every(part => !used.includes(part)));
+  const shape = shapeOf(question);
+  const options = shape === 'pair'
+    ? (DUETS.find(([pattern]) => pattern.test(question)) || []).slice(1)
+    : COMEBACKS[shape] || [];
+  return options.filter((option) => [].concat(option).every((part) => !used.includes(part)));
 }
+module.exports.shapeOf = shapeOf;
 module.exports.materialFor = materialFor;
 module.exports.ORIGINALS = ORIGINALS;

@@ -285,6 +285,17 @@ test('Small-E plays as a competitor, and half a two-gap answer is a pass', async
       for (const d of [mam, dad]) vote.cards.forEach((_, i) => d.send({ t: 'rate', card: i, stars: 2 }));
       const named = await mam.until((s) => s.q === q && s.stage === 'names');
       const his = named.cards.find((c) => c.authors.includes('small-e'));
+      if (named.misfit) {
+        // Thumbs-down is only offered once the names are out, and each device counts once.
+        assert.strictEqual(vote.misfit, undefined);
+        assert.strictEqual(named.cards[named.misfit.card], his);
+        dad.send({ t: 'misfit' });
+        dad.send({ t: 'misfit' });
+        const down = await mam.until((s) => s.misfit && s.misfit.count === 1);
+        assert.strictEqual(down.misfit.mine, false);
+        dad.send({ t: 'misfit', on: false });
+        await mam.until((s) => s.misfit && s.misfit.count === 0);
+      }
       const [a, b] = his.text.split(' + ');
       assert.ok(q === two ? ROBOT_ANSWERS.includes(a) && ROBOT_ANSWERS.includes(b) : ROBOT_ANSWERS.includes(his.text) || /^Mam \d$/.test(his.text),
         'his answer is one of his own or one brought back from earlier: ' + his.text);

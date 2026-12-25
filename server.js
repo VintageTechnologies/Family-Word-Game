@@ -4,7 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
-const { PROMPTS, NAMED, PAIRS, DOUBLES, ORIGINALS, materialFor } = require('./prompts');
+const { PROMPTS, NAMED, PAIRS, DOUBLES, ORIGINALS, materialFor, shapeOf } = require('./prompts');
+const learn = require('./learn');
 const { buildCards, tally, bestAnswer, awards, MAX_STARS } = require('./scoring');
 
 const PORT = process.env.PORT || 3000;
@@ -137,6 +138,9 @@ function resetGame(room) {
   room.robotScore = 0;
   room.robotAnswers = [];
   room.robotUsed = [];
+  room.borrowed = [];  // family answers Small-E has brought back: never learnt from
+  room.templates = [];
+  room.misfits = new Set();
   room.questions = [];
   room.answers = {};
   room.done = new Set();
@@ -152,6 +156,23 @@ function resetGame(room) {
 }
 
 const cardsNow = (room) => room.cardSets[room.q] || [];
+// Small-E's card, when it is one of his own lines and nobody else wrote the same.
+const robotCard = (room) => cardsNow(room).find((c) =>
+  c.authors.length === 1 && c.authors[0] === ROBOT.id && !room.borrowed.includes(c.text));
+
+// When the host moves on from a question, note how Small-E's answer went down.
+function learnFrom(room) {
+  const card = robotCard(room);
+  if (!card || !room.templates[room.q]) return;
+  learn.record({
+    answer: card.text,
+    shape: shapeOf(room.templates[room.q]),
+    stars: card.stars || 0,
+    raters: card.raters,
+    downs: room.misfits.size,
+    devices: room.players.filter((p) => p.ws).length
+  });
+}
 // The cards a player scores: every one they did not write.
 const toScore = (room, p) => cardsNow(room).map((c, i) => (c.authors.includes(p.id) ? -1 : i)).filter((i) => i >= 0);
 const mayVote = (room, p) => toScore(room, p).length > 0;
@@ -211,6 +232,10 @@ function viewFor(room, player) {
       v.voters = scorers.length;
       v.voted = scorers.filter((p) => finished(room, p)).length;
     }
+    if (named && robotCard(room)) {
+      // Anyone can tell Small-E his answer did not fit the question.
+      v.misfit = { card: cardsNow(room).indexOf(robotCard(room)), count: room.misfits.size, mine: room.misfits.has(player.id) };
+    }
     if (named) {
       const wrote = new Set(cardsNow(room).flatMap((c) => c.authors));
       v.passed = room.players.filter((p) => !wrote.has(p.id)).map((p) => p.id);
@@ -236,29 +261,31 @@ function broadcast(room) {
 // Small-E's answer: usually one of his own, but now and then he brings back
 // an answer the family liked earlier in the game.
 function robotAnswer(room, question) {
-  const options = materialFor(question, room.robotUsed);
-  const tailored = () => {
-    const answer = pick(options);
-    const parts = Array.isArray(answer) ? answer : [answer];
+  const shape = shapeOf(question);
+  const random = () => crypto.randomInt(1000000) / 1000000;
+  const use = (answer) => {
+    const parts = [].concat(answer);
     room.robotUsed.push(...parts);
     return parts.join(' + ');
   };
+  // Lines written for this kind of question first; his general list is made of things.
   const own = () => {
-    let fresh = ORIGINALS.filter((a) => !room.robotUsed.includes(a));
+    let fresh = materialFor(question, room.robotUsed);
+    if (!fresh.length && shape !== 'thing' && shape !== 'pair') fresh = materialFor(question, []);
+    if (!fresh.length) fresh = ORIGINALS.filter((a) => !room.robotUsed.includes(a));
     if (!fresh.length) { room.robotUsed = []; fresh = ORIGINALS; }
-    const a = pick(fresh);
-    room.robotUsed.push(a);
-    return a;
+    return use(learn.choose(fresh, shape, random));
   };
-  if ((question.match(/_{4,}/g) || []).length > 1) return options.length ? tailored() : own() + ' + ' + own();
+  if (shape === 'pair') return materialFor(question, room.robotUsed).length ? own() : own() + ' + ' + own();
+  // Now and then he brings back a family favourite, but only where a thing fits the question.
   const hits = room.history.flatMap((h) => h.cards)
     .filter((c) => c.points > 0 && !c.authors.includes(ROBOT.id) && !room.robotUsed.includes(c.text));
-  if (hits.length && crypto.randomInt(3) === 0) {
+  if (shape === 'thing' && hits.length && crypto.randomInt(3) === 0) {
     const best = hits.reduce((a, b) => (b.points > a.points ? b : a));
-    room.robotUsed.push(best.text);
-    return best.text;
+    room.borrowed.push(best.text);
+    return use(best.text);
   }
-  return options.length ? tailored() : own();
+  return own();
 }
 
 function startRound(room) {
@@ -293,13 +320,15 @@ function startRound(room) {
   };
   // One question a round has two gaps to fill.
   const doubles = count - aboutUs >= 2 ? 1 : 0;
-  room.questions = shuffle([
-    ...unused(PAIRS, pairs).map(fill),
-    ...unused(NAMED, aboutUs - pairs).map(fill),
-    ...unused(DOUBLES, doubles).map((q) => (q.includes('{name}') ? fill(q) : q)),
+  // The wording without names is kept beside each question: it is what Small-E learns from.
+  room.templates = shuffle([
+    ...unused(PAIRS, pairs),
+    ...unused(NAMED, aboutUs - pairs),
+    ...unused(DOUBLES, doubles),
     ...unused(PROMPTS, count - aboutUs - doubles)
   ]);
-  room.robotAnswers = room.settings.robot ? room.questions.map((q) => robotAnswer(room, q)) : [];
+  room.questions = room.templates.map((q) => (q.includes('{name}') ? fill(q) : q));
+  room.robotAnswers = room.settings.robot ? room.templates.map((q) => robotAnswer(room, q)) : [];
 
   room.answers = {};
   room.done = new Set();
@@ -339,6 +368,7 @@ function endRound(room) {
 function stageQuestion(room) {
   room.revealed = 0;
   room.ratings = {};
+  room.misfits = new Set();
   room.stage = cardsNow(room).length ? 'reveal' : 'names';
   if (room.stage === 'names') remember(room);
 }
@@ -366,6 +396,7 @@ function showNames(room) {
   const family = cards.filter((c) => !c.authors.includes(ROBOT.id) && c.raters > 0);
   for (const c of cards) {
     if (c.authors.length === 1 && c.authors[0] === ROBOT.id && c.raters > 0) {
+      c.stars = c.points; // the unscaled total, which is what he learns from
       const typical = family.length
         ? family.reduce((n, f) => n + f.raters, 0) / family.length
         : Math.max(1, c.raters - 1);
@@ -394,9 +425,11 @@ function next(room) {
     } else if (room.stage === 'vote') {
       showNames(room);
     } else if (room.q < room.questions.length - 1) {
+      learnFrom(room);
       room.q += 1;
       stageQuestion(room);
     } else {
+      learnFrom(room);
       room.phase = room.round >= room.settings.rounds ? 'results' : 'scores';
     }
     broadcast(room);
@@ -513,6 +546,12 @@ function onMessage(ws, m) {
     case 'endRound':
       if (!isHost) return;
       return endRound(room);
+    case 'misfit':
+      // A thumbs-down for Small-E's answer, once everyone can see it was his.
+      if (room.phase !== 'review' || room.stage !== 'names' || !robotCard(room)) return;
+      if (m.on === false) room.misfits.delete(player.id);
+      else room.misfits.add(player.id);
+      return broadcast(room);
     case 'rate': {
       if (room.phase !== 'review' || room.stage !== 'vote') return;
       const card = cardsNow(room)[m.card];
@@ -566,5 +605,8 @@ setInterval(() => {
     }
   }
 }, 10000).unref(); // a device that vanishes shows as lost within about 20 seconds
+
+// Railway stops the old version on a release: write down what Small-E learnt first.
+process.on('SIGTERM', () => { learn.save(); process.exit(0); });
 
 server.listen(PORT, () => console.log(`Family Word Game listening on ${PORT}`));
