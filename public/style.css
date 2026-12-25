@@ -534,3 +534,36 @@ details[open]>summary::before {content:"▾"}
 .acard.named .stars {grid-row:1;align-self:center}
 /* the host's button only floats once it can be pressed */
 [data-phase=review] button[data-act=next]:disabled {position:static}
+
+
+/* Leave room for Safari, and keep the illustrated doors together. */
+#app[data-phase=home] {
+  min-height:100svh;
+  padding-bottom:max(12px,env(safe-area-inset-bottom));
+  gap:0;
+}
+[data-phase=home] h1 {width:min(100%,60svh,760px)}
+.entry {gap:clamp(5px,1.2svh,16px);width:min(92%,60svh,700px)}
+.entry button.host,.entry button.teamToggle {
+  background:#071b52;color:#ffedaa;border:2px solid #ffcf56;
+  box-shadow:none;text-shadow:none;min-height:44px;width:auto;
+  padding:4px 15px;font-size:clamp(15px,4.25cqw,24px)
+}
+.entry button.teamToggle {border:0;background:#061542cc;color:white}
+.entry input[type=text] {min-height:clamp(46px,7.3svh,78px)}
+.entry .error {margin:0;text-align:center}
+@media(min-aspect-ratio:11/10) {
+  [data-phase=home] h1 {width:min(48%,134svh)}
+  .entry {width:min(46%,86svh)}
+}
+@media(max-height:480px) and (orientation:landscape) {
+  .entry button.host {display:none}
+  .doors button[data-act] {aspect-ratio:1.65}
+}
+[data-phase=home] h1 img {
+  mask-image:linear-gradient(transparent,#000 8%,#000 94%,transparent);
+}
+@media (prefers-reduced-motion:no-preference) {
+  .doors button {transition:transform .15s,filter .15s}
+  .doors button:enabled:hover {filter:brightness(1.08);transform:translateY(-3px)}
+}

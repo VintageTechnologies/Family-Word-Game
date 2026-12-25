@@ -174,7 +174,7 @@
     confirming = false;
     seen = null;
     news = '';
-    entry.step = 'who';
+    entry.team = false;
     write(SESSION, null);
     if (reload) location.href = location.pathname;
   }
@@ -212,11 +212,11 @@
     }).join('');
   }
 
-  // Joining takes two steps: who is playing on this device, then the game code.
+  // Keep optional player details off the main stage.
   // What is typed lives here, so redrawing the screen never loses it.
   const saved = read(NAME);
   const entry = {
-    step: 'who',
+    team: false,
     name: (saved && saved.name) || (typeof saved === 'string' ? saved : ''),
     age: (saved && saved.age) || '',
     mates: (saved && Array.isArray(saved.mates)) ? saved.mates : [],
@@ -227,30 +227,31 @@
   const remember = () => write(NAME, { name: entry.name, age: entry.age, mates: entry.mates });
   const whoAmI = () => ({ name: entry.name.trim(), age: entry.age, mates: entry.mates });
 
+  let greeting = SmallEShow.welcome;
   function home() {
-    const marquee = '<h1 class="marquee"><img src="marquee.webp" alt="Funny Vs Family" width="1536" height="1024"></h1>';
-    const problem = error ? `<p role="alert" class="error">${esc(error)}</p>` : '';
-    if (entry.step === 'code') {
-      const team = [entry.name.trim(), ...entry.mates.map((m) => m.name)];
-      return `
-        ${marquee}
-        <section class="card enter">
-          <p class="step">Step 2 of 2</p>
-          <h2><label for="code">Enter the game code</label></h2>
-          <p class="muted">Playing as <strong>${esc(team.join(' & '))}</strong>. Ask the host for the four letters on their screen.</p>
-          <input type="text" id="code" data-entry="code" maxlength="200" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters" value="${esc(entry.code)}" placeholder="ABCD">
-          ${problem}
-          <button class="green" data-act="join"${pending ? ' disabled' : ''}>${pending ? 'Joining…' : 'Join the game'}</button>
-          <button class="ghost gap" data-act="toWho"${pending ? ' disabled' : ''}>Back</button>
-        </section>`;
-    }
+    const locked = pending ? ' disabled' : '';
+    const status = pending ? (pending.t === 'join' ? 'Joining…' : 'Creating…') : '';
+    const teamSize = entry.mates.length + 1;
+    if (!entry.team) return `
+      <h1><img src="marquee.webp" alt="Funny Vs Family" width="1536" height="1024"></h1>
+      <section class="entry" aria-label="Play Funny Vs Family">
+        <button class="host" data-act="quip" title="Tap for another joke" aria-live="polite">${esc(greeting)}</button>
+        <input type="text" id="name" data-entry="name" maxlength="20" autocomplete="off" autocorrect="off"
+          spellcheck="false" autocapitalize="words" enterkeyhint="next" aria-label="Your name"
+          value="${esc(entry.name)}" placeholder="Your name"${locked}>
+        <input type="text" id="code" data-entry="code" maxlength="200" autocomplete="off" autocorrect="off"
+          spellcheck="false" autocapitalize="characters" enterkeyhint="go" aria-label="Room code to join a game"
+          value="${esc(entry.code)}" placeholder="Room code to join"${locked}>
+        <button class="teamToggle" data-act="team"${locked}>${teamSize > 1 ? 'Team of ' + teamSize + ' · Edit' : '+ Age & team'} </button>
+        ${error ? `<p role="alert" class="error">${esc(error)}</p>` : ''}
+        <div class="doors">
+          <button data-act="join"${locked}><span>${pending?.t === 'join' ? status : 'Join a game'}</span></button>
+          <button data-act="create"${locked}><span>${pending?.t === 'create' ? status : 'Create a game'}</span></button>
+        </div>
+      </section>`;
     return `
-      ${marquee}
       <section class="card enter">
-        <p class="step">Step 1 of 2</p>
-        <h2>Who's playing?</h2>
-        <label for="name">Your name</label>
-        <input type="text" id="name" data-entry="name" maxlength="20" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words" value="${esc(entry.name)}" placeholder="The name the family calls you">
+        <h2>Age &amp; team</h2>
         <label for="age">Your age</label>
         <input type="text" id="age" data-entry="age" inputmode="numeric" maxlength="3" autocomplete="off" value="${esc(entry.age)}" placeholder="Optional">
         <p class="muted hint">Under-10s get extra time. Nobody else sees your age.</p>
@@ -263,9 +264,7 @@
           <input type="text" id="mateAge" data-entry="mateAge" class="age" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="Team-mate's age" value="${esc(entry.mateAge)}" placeholder="Age">
           <button class="ghost" data-act="keepMate">Add</button>
         </div>` : ''}
-        ${problem}
-        <button class="green gap" data-act="toCode"${pending ? ' disabled' : ''}>Join a game</button>
-        <button class="ghost gap" data-act="create"${pending ? ' disabled' : ''}>${pending ? 'Creating…' : 'Host a new game'}</button>
+        <button class="green gap" data-act="team">Done</button>
       </section>`;
   }
 
@@ -780,7 +779,7 @@
 
   function render() {
     if (slide) { slide.late = true; return; }
-    app.dataset.phase = state ? state.phase : 'enter';
+    app.dataset.phase = state ? state.phase : entry.team ? 'enter' : 'home';
     document.body.classList.toggle('hurry', !!(state && state.phase === 'review' && state.lastOne));
     if (!state) {
       viewKey = '';
@@ -865,10 +864,10 @@
     send({ t: 'answers', answers: play.draft });
   }
 
-  // Step 1 is complete when there is a name. A team-mate typed but not added still counts.
+  // A team-mate typed but not added still counts.
   function whoReady() {
     actions.keepMate();
-    if (!entry.name.trim()) { fail('Please enter your name first.'); return false; }
+    if (!entry.name.trim()) { fail('What shall I call you?'); document.getElementById('name').focus(); return false; }
     remember();
     return true;
   }
@@ -887,25 +886,29 @@
       entry.mates.splice(Number(btn.dataset.i), 1);
       render();
     },
-    toCode() {
-      if (!whoReady()) return;
-      entry.step = 'code';
+    quip(btn) {
+      greeting = SmallEShow.nextWelcome(greeting);
+      btn.textContent = greeting;
+    },
+    team() {
+      if (entry.team) actions.keepMate();
+      entry.team = !entry.team;
       error = '';
       render();
       window.scrollTo(0, 0);
-      document.getElementById('code').focus();
-    },
-    toWho() {
-      entry.step = 'who';
-      error = '';
-      render();
+      app.querySelector('[data-act="team"]').focus({ preventScroll: true });
     },
     create() {
       if (whoReady()) ask({ t: 'create', ...whoAmI() });
     },
     join() {
+      if (!whoReady()) return;
       entry.code = cleanCode(entry.code);
-      if (entry.code.length !== 4) return fail('The game code is four letters. Check it with the host.');
+      if (entry.code.length !== 4) {
+        fail('Enter the four letters from your host.');
+        document.getElementById('code').focus();
+        return;
+      }
       ask({ t: 'join', code: entry.code, ...whoAmI() });
     },
     share(btn) {
@@ -1030,7 +1033,7 @@
     if (el.dataset.entry) {
       entry[el.dataset.entry] = el.value;
       // An old warning goes as soon as they start correcting it.
-      const warning = app.querySelector('.enter .error');
+      const warning = app.querySelector('.entry .error');
       if (warning) { error = ''; warning.remove(); }
       return;
     }
@@ -1066,7 +1069,7 @@
     if (ev.target.id === 'cur' || ev.target.id === 'cur2') return actions.nextQ();
     if (ev.target.id === 'gtext') { ev.preventDefault(); return actions.addQuestion(); }
     if (ev.target.id === 'code') return actions.join();
-    if (ev.target.id === 'name') return document.getElementById('age').focus();
+    if (ev.target.id === 'name') return document.getElementById('code').focus();
     if (ev.target.dataset.entry === 'mate' || ev.target.id === 'mateAge') return actions.keepMate();
     if (ev.target.id === 'mate') return actions.addMate();
     if (!ev.target.matches('[data-answer]')) return;
