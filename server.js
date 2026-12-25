@@ -219,6 +219,7 @@ function newPlayer(name) {
 
 function resetGame(room) {
   room.phase = 'lobby';
+  room.players = room.players.filter((p) => !p.left);
   room.round = 0;
   room.showSeed = crypto.randomInt(1000000);
   room.usedPrompts = [];
@@ -303,6 +304,7 @@ function viewFor(room, player) {
       label: labelOf(p),
       score: p.score,
       connected: !!p.ws,
+      left: !!p.left,
       done: voting ? finished(room, p) : room.done.has(p.id)
     }))
   };
@@ -329,6 +331,9 @@ function viewFor(room, player) {
   }
   if (room.phase === 'playing') {
     v.ask = room.ask;
+    // The last one still to answer gets the red screen.
+    const here = room.players.filter((p) => p.ws);
+    v.lastOne = here.length > 1 && !room.done.has(player.id) && here.every((p) => p === player || room.done.has(p.id));
     v.double = room.ask === room.doubleQ;
     v.swaps = room.swaps || 0; // goes up when a question is scrapped, so late answers to it are ignored
     v.canScrap = !player.scrapped;
@@ -460,7 +465,7 @@ function deal(room, q) {
   if (!cardGame(room)) return;
   const all = packFor(room);
   room.played = room.played || [];
-  for (const p of room.players) {
+  for (const p of room.players.filter((o) => !o.left)) {
     let hand = (p.hand || []).filter((c) => all.includes(c));
     if (q !== null) {
       const said = ((room.answers[p.id] || [])[q] || '').split(' + ').map((s) => s.trim().toLowerCase());
@@ -500,7 +505,7 @@ function writeQuestions(room, count, kinds) {
   const packs = room.settings.packs;
   const filthy = packs.includes('x'); // then nobody is named, because the players are usually related
   const from = { family: { PROMPTS, NAMED, PAIRS, DOUBLES }, kids: KIDS, adult: ADULT, x: X };
-  const people = room.players.flatMap(peopleOf);
+  const people = room.players.filter((p) => !p.left).flatMap(peopleOf);
   const children = childrenOf(room);
   // Everybody gets a turn before anybody is named again, carrying on from round to round.
   const nextName = (not, grownUp) => {
@@ -777,6 +782,27 @@ function attach(ws, room, player) {
   broadcast(room);
 }
 
+// Somebody leaves for good. In the waiting room they go from the list; in a game their score
+// and jokes stay for the ending. If it was the host, the next player in line takes over.
+function quit(room, player) {
+  const staying = room.players.filter((p) => p !== player && !p.left);
+  if (!staying.length) {
+    clearTimeout(room.timer);
+    rooms.delete(room.code);
+    if (player.ws) player.ws.ctx = null;
+    player.ws = null;
+    return;
+  }
+  if (room.hostId === player.id) room.hostId = (staying.find((p) => p.ws) || staying[0]).id;
+  if (room.phase === 'lobby') return removePlayer(room, player);
+  player.left = true;
+  player.hand = [];
+  if (player.ws) player.ws.ctx = null;
+  player.ws = null;
+  if (room.phase === 'playing' && everyoneIn(room)) return moveOn(room);
+  broadcast(room);
+}
+
 function removePlayer(room, player, msg) {
   room.players = room.players.filter((p) => p !== player);
   if (player.ws) {
@@ -803,14 +829,22 @@ function onMessage(ws, m) {
     if (!room) return send(ws, { t: 'error', gone: m.t === 'rejoin', msg: m.t === 'rejoin' ? 'That game has ended. Ask the host for the new code.' : 'There is no game with that code. Check each letter with the host, or ask them to share the link.' });
     if (m.t === 'rejoin') {
       const player = room.players.find((p) => p.token === m.token);
-      if (!player) return send(ws, { t: 'error', gone: true, msg: 'Please join the game again.' });
+      if (!player || player.left) return send(ws, { t: 'error', gone: true, msg: 'Please join the game again.' });
       return attach(ws, room, player);
     }
-    if (room.players.length >= MAX_PLAYERS) return send(ws, { t: 'error', msg: 'That game is full (16 players).' });
-    const player = newPlayer(cleanName(m.name, room));
-    room.players.push(player);
+    if (room.players.filter((p) => !p.left).length >= MAX_PLAYERS) return send(ws, { t: 'error', msg: 'That game is full (16 players).' });
+    // Somebody who left and thinks better of it gets their score back, but only on the device
+    // they left on, which holds their token. A name on its own proves nothing.
+    let player = typeof m.token === 'string' && room.players.find((p) => p.left && p.token === m.token
+      && p.name.toLowerCase() === cleanName(m.name).toLowerCase());
+    if (player) Object.assign(player, { left: false, mates: [], mateAges: {} });
+    else {
+      player = newPlayer(cleanName(m.name, room));
+      room.players.push(player);
+    }
     describe(player, m, room);
     keepClean(room);
+    if (room.phase === 'playing') deal(room, null); // cards for somebody arriving part-way through
     return attach(ws, room, player);
   }
 
@@ -890,8 +924,7 @@ function onMessage(ws, m) {
       return removePlayer(room, out, 'The host removed you from the game. You can join again with the code.');
     }
     case 'leave':
-      if (room.phase === 'lobby' && !isHost) return removePlayer(room, player);
-      return;
+      return quit(room, player);
     case 'removeMate':
       if (room.phase !== 'lobby') return;
       player.mates = player.mates.filter((n) => n !== m.name);

@@ -911,3 +911,66 @@ test('a round has one question of each kind in order, and the last question of t
     server.kill();
   }
 });
+
+test('anyone can leave: the game goes on, the host is replaced, and they can come back to their score', async () => {
+  const port = PORT + 13;
+  const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+    env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'inherit'] });
+  await new Promise((resolve) => server.stdout.once('data', resolve));
+  try {
+    const [kev, jo, sam] = [device(port), device(port), device(port)];
+    await Promise.all([kev.open, jo.open, sam.open]);
+    kev.send({ t: 'create', name: 'Kev' });
+    const { code } = await kev.until((s) => s.phase === 'lobby');
+    jo.send({ t: 'join', code, name: 'Jo' });
+    await kev.until((s) => s.players.length === 3);
+    sam.send({ t: 'join', code, name: 'Sam' });
+    await kev.until((s) => s.players.length === 4);
+    kev.send({ t: 'start' });
+    kev.send({ t: 'next' });
+    await jo.until((s) => s.phase === 'playing');
+    assert.ok(!jo.state.lastOne);
+    jo.send({ t: 'done', q: 0 });
+    sam.send({ t: 'done', q: 0 });
+    await kev.until((s) => s.lastOne); // the red screen
+    await jo.until((s) => s.players[2].done);
+    assert.ok(!jo.state.lastOne);
+    // The host, the only one still answering, leaves: Jo takes over and nobody waits.
+    kev.send({ t: 'leave' });
+    const on = await jo.until((s) => s.ask === 1);
+    assert.strictEqual(on.hostId, on.you);
+    assert.ok(on.players[0].left && on.players.length === 4, 'his score stays for the ending');
+    // Somebody else using his name, with no token or the wrong one, is a new player.
+    for (const [token, name] of [[undefined, 'Kev 2'], ['x'.repeat(32), 'Kev 3'], [jo.joined.token, 'Kev 4']]) {
+      const fake = device(port);
+      await fake.open;
+      fake.send({ t: 'join', code, name: 'Kev', token });
+      const got = await fake.until((s) => s.phase === 'playing');
+      const me = got.players.find((p) => p.id === got.you);
+      assert.ok(me.name === name && me.score === 0 && got.you !== on.players[0].id && got.players[0].left);
+      assert.notStrictEqual(fake.joined.token, kev.joined.token);
+      assert.ok(!JSON.stringify(got).includes(kev.joined.token), 'nobody is sent his token');
+      fake.send({ t: 'leave' });
+      await jo.until((s) => s.players.find((p) => p.id === got.you)?.left);
+      fake.ws.close();
+    }
+    // He changes his mind on his own device, and gets his place and a hand of cards back.
+    const kev2 = device(port);
+    await kev2.open;
+    kev2.send({ t: 'join', code, name: 'kev', token: kev.joined.token });
+    const back = await kev2.until((s) => s.phase === 'playing');
+    assert.ok(back.you === on.players[0].id && back.players.length === 7 && !back.players[0].left && back.hand.length === 6);
+    assert.notStrictEqual(back.hostId, back.you);
+    // When everybody has gone the game is over.
+    for (const d of [kev2, jo, sam]) d.send({ t: 'leave' });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const late = device(port);
+    await late.open;
+    const reply = new Promise((resolve) => late.ws.on('message', (raw) => resolve(JSON.parse(raw))));
+    late.send({ t: 'join', code, name: 'Late' });
+    assert.match((await reply).msg, /no game with that code/);
+    for (const d of [kev, jo, sam, kev2, late]) d.ws.close();
+  } finally {
+    server.kill();
+  }
+});
