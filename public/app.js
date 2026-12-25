@@ -90,7 +90,7 @@
     const code = roomFromUrl();
     return `
       <h1 class="title">Family Word Game</h1>
-      <p class="tagline">One letter. Lots of categories. No copying.</p>
+      <p class="tagline">Funny answers. Secret votes. No mercy.</p>
       <div class="card">
         <label for="name">Your name</label>
         <input type="text" id="name" maxlength="20" autocomplete="off" value="${esc(read(NAME) || '')}" placeholder="e.g. Nan">
@@ -114,20 +114,21 @@
   function lobby() {
     const s = state.settings;
     const host = isHost();
+    const few = state.players.length < 3
+      ? '<p class="muted hint gap">Voting needs at least three players.</p>' : '';
     const settings = host ? `
       <div class="card">
         <h2>Game settings</h2>
         <div class="settings">
           <div><label for="s-rounds">Rounds</label>
             <select id="s-rounds" data-set="rounds">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => option(n, n, s.rounds)).join('')}</select></div>
-          <div><label for="s-cats">Categories</label>
-            <select id="s-cats" data-set="categories">${[5, 8, 10, 12, 15].map((n) => option(n, n, s.categories)).join('')}</select></div>
+          <div><label for="s-qs">Questions a round</label>
+            <select id="s-qs" data-set="questions">${[3, 5, 8, 10].map((n) => option(n, n, s.questions)).join('')}</select></div>
           <div class="wide"><label for="s-timer">Timer</label>
             <select id="s-timer" data-set="timer">
               ${[60, 90, 120, 180].map((n) => option(n, n + ' seconds', s.timer)).join('')}${option(0, 'Unlimited', s.timer)}
             </select></div>
-          <label class="check wide"><input type="checkbox" data-set="difficultLetters"${s.difficultLetters ? ' checked' : ''}> Include difficult letters</label>
-          <label class="check wide"><input type="checkbox" data-set="bonus"${s.bonus ? ' checked' : ''}> Bonus points for extra words</label>
+          <label class="check wide"><input type="checkbox" data-set="letter"${s.letter ? ' checked' : ''}> Answers must begin with the round's letter</label>
         </div>
       </div>
       <button class="green" data-act="start">Start the game</button>` : `
@@ -142,6 +143,7 @@
       <div class="card">
         <h2>Players (${state.players.length})</h2>
         <ul class="players">${chips()}</ul>
+        ${few}
       </div>
       ${settings}
       <button class="ghost gap" data-act="leave">Leave</button>`;
@@ -151,7 +153,7 @@
     return `
       <div class="reveal">
         <h1 class="title">Round ${state.round} of ${state.settings.rounds}</h1>
-        <p class="tagline">Your letter is coming…</p>
+        <p class="tagline">${state.settings.letter ? 'Your letter is coming…' : 'Get ready to be funny…'}</p>
         <div class="count" id="count">3</div>
       </div>`;
   }
@@ -159,7 +161,7 @@
   function topbar(sub, right) {
     return `
       <div class="topbar">
-        <div class="letter">${esc(state.letter)}</div>
+        <div class="letter">${state.letter ? esc(state.letter) : '😂'}</div>
         <div class="info">${sub}</div>
         ${right || ''}
       </div>`;
@@ -178,15 +180,17 @@
       <p class="tagline">Read this together before you start</p>
       <div class="card">
         <ol class="rules">
-          <li><strong>One letter for everyone.</strong> Each round a letter is revealed to all of you at the same moment.</li>
-          <li><strong>${s.categories} questions, one at a time.</strong> Type an answer that begins with the letter, then tap Next. Stuck? Tap Pass and move on.</li>
+          <li><strong>Be the funniest.</strong> There are no right answers. The aim is to make everyone else laugh.</li>
+          <li><strong>${s.questions} questions, one at a time.</strong> Some are about the people in this room. Type your funniest answer, then tap Next. Stuck? Tap Pass and move on.</li>
+          ${s.letter ? '<li><strong>One letter for everyone.</strong> Each round has a letter, and every answer should begin with it. That\'s what makes it tricky.</li>' : ''}
           <li><strong>Then check your answers.</strong> After the last question you see all your answers on one page and can fill in any you passed.</li>
-          <li><strong>You have ${timerText()} for the whole round</strong>, questions and checking included. Tap "I've finished" when you're happy.</li>
-          <li><strong>Be original.</strong> An answer nobody else gave scores 1 point. If someone else wrote the same thing, you both score nothing. Blanks and wrong letters score nothing.</li>
-          ${s.bonus ? '<li><strong>Bonus points.</strong> Every extra word that starts with the letter earns another point, so "Bob Barker" scores 2 for B.</li>' : ''}
-          <li><strong>The family decides.</strong> Answers are shown one category at a time. Argue about them out loud; ${esc(nameOf(state.hostId))} has the final say.</li>
+          <li><strong>You have ${timerText()} for the whole round.</strong> Tap "I've finished" when you're happy.</li>
+          <li><strong>The big reveal.</strong> ${esc(nameOf(state.hostId))} turns the answers over one at a time. Nobody knows who wrote what.</li>
+          <li><strong>Vote for your favourite.</strong> You can't vote for your own. Then the names are revealed.</li>
+          <li><strong>Every vote is a point.</strong> If two of you wrote the same answer, you both get its votes.</li>
         </ol>
-        <p class="muted gap">${s.rounds} round${s.rounds === 1 ? '' : 's'}. Highest total wins.</p>
+        <p class="muted gap">${s.rounds} round${s.rounds === 1 ? '' : 's'}. Most points wins.</p>
+        ${state.players.length < 3 ? '<p class="error">Voting needs at least three players. With fewer, answers are revealed but nobody scores.</p>' : ''}
       </div>
       ${host
         ? '<button class="green" data-act="next">Everyone\'s ready</button>'
@@ -194,9 +198,9 @@
   }
 
   function playing() {
-    const n = state.categories.length;
+    const n = state.questions.length;
     const head = topbar(
-      `<strong>Round ${state.round} of ${state.settings.rounds}</strong><div class="muted">Everything starts with ${esc(state.letter)}</div>`,
+      `<strong>Round ${state.round} of ${state.settings.rounds}</strong><div class="muted">${state.letter ? 'Everything starts with ' + esc(state.letter) : 'Make them laugh'}</div>`,
       '<div class="timer" id="timer"></div>');
     const endBtn = isHost() ? '<button class="ghost gap" data-act="endRound">End the round for everyone</button>' : '';
 
@@ -207,8 +211,8 @@
         ${head}
         <div class="card question">
           <p class="muted">Question ${i + 1} of ${n}</p>
-          <label for="cur">${esc(state.categories[i])}</label>
-          <input type="text" id="cur" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="next" value="${esc(play.draft[i])}" placeholder="Begins with ${esc(state.letter)}">
+          <label for="cur">${esc(state.questions[i])}</label>
+          <input type="text" id="cur" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="next" value="${esc(play.draft[i])}" placeholder="${state.letter ? 'Begins with ' + esc(state.letter) : 'Your funniest answer'}">
           <div class="row gap">
             <button class="ghost" data-act="pass">Pass</button>
             <button class="green" data-act="nextQ">Next</button>
@@ -220,7 +224,7 @@
 
     // All the answers on one page, with the passed ones waiting to be filled in.
     const passed = play.draft.filter((a) => !a.trim()).length;
-    const items = state.categories.map((c, i) => `
+    const items = state.questions.map((c, i) => `
       <div class="item">
         <label for="a${i}">${esc(c)}</label>
         <input type="text" id="a${i}" data-answer="${i}" class="${play.draft[i].trim() ? '' : 'passed'}" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" value="${esc(play.draft[i])}" placeholder="Passed">
@@ -263,30 +267,58 @@
     if (cur) cur.focus();
   }
 
-  const BADGE = { blank: '—', invalid: '✗', rejected: '✗', duplicate: 'Same' };
-
   function review() {
     const host = isHost();
-    const last = state.catIndex === state.categories.length - 1;
-    const rows = state.entries.map((e) => {
-      const label = BADGE[e.status] || '+' + e.points;
-      const text = e.status === 'blank'
-        ? '<span class="what none">No answer</span>'
-        : `<span class="what${e.points ? '' : ' struck'}">${esc(e.text)}</span>`;
-      const badge = host && e.status !== 'blank'
-        ? `<button class="badge ${e.status}" data-act="mark" data-id="${e.id}">${label}</button>`
-        : `<span class="badge ${e.status}">${label}</span>`;
-      return `<li><span class="who">${esc(nameOf(e.id))}</span>${text}${badge}</li>`;
-    }).join('');
+    const cards = state.cards;
+    const last = state.q === state.questions.length - 1;
+    const hostName = esc(nameOf(state.hostId));
+    const head = topbar(`<strong>${esc(state.questions[state.q])}</strong><div class="muted">Question ${state.q + 1} of ${state.questions.length}</div>`);
+    let body;
+    let button;
+    let waiting;
+
+    if (state.stage === 'reveal') {
+      const left = cards.length - state.revealed;
+      body = `<div class="cards">${cards.map((c, i) => (c.text === null
+        ? '<div class="acard back">?</div>'
+        : `<div class="acard${i === state.revealed - 1 ? ' pop' : ''}">${esc(c.text)}</div>`)).join('')}</div>`;
+      button = left
+        ? (state.revealed ? 'Turn over the next answer' : 'Turn over the first answer')
+        : (state.canVote ? 'Start the vote' : 'Show who wrote them');
+      waiting = left ? `${hostName} is turning the answers over…` : 'All the answers are out.';
+    } else if (state.stage === 'vote') {
+      body = `
+        <p class="votehint">${state.myVote === null ? 'Tap your favourite. You can\'t pick your own.' : 'Vote in. You can change it until voting closes.'}</p>
+        <div class="cards">${cards.map((c, i) => `
+          <button class="acard pick${state.myVote === i ? ' chosen' : ''}" data-act="vote" data-i="${i}"${c.mine ? ' disabled' : ''}>
+            ${esc(c.text)}${c.mine ? '<span class="tag">Yours</span>' : ''}
+          </button>`).join('')}</div>
+        <p class="votehint">${state.voted} of ${state.voters} have voted</p>`;
+      button = 'Close the vote';
+      waiting = 'Waiting for everyone to vote…';
+    } else {
+      const sorted = cards.slice().sort((a, b) => b.votes - a.votes);
+      const top = sorted.length ? sorted[0].votes : 0;
+      body = sorted.length ? `<div class="cards">${sorted.map((c) => `
+          <div class="acard named${c.votes === top && top > 0 ? ' win' : ''}">
+            <div class="atext">${esc(c.text)}</div>
+            <div class="by">${c.authors.map((id) => esc(nameOf(id))).join(' and ')}${c.off ? ` <span class="tag">Not a ${esc(state.letter)}!</span>` : ''}</div>
+            <div class="stars">${c.votes ? '★ ' + c.votes : '–'}</div>
+          </div>`).join('')}</div>`
+        : '<div class="card center"><p class="muted">Nobody answered this one.</p></div>';
+      if (state.passed.length) {
+        body += `<p class="votehint">Passed: ${state.passed.map((id) => esc(nameOf(id))).join(', ')}</p>`;
+      }
+      button = last ? 'Show the scores' : 'Next question';
+      waiting = `${hostName} moves things along.`;
+    }
+
     return `
-      ${topbar(`<strong>${esc(state.categories[state.catIndex])}</strong><div class="muted">Category ${state.catIndex + 1} of ${state.categories.length}</div>`)}
-      <div class="card">
-        <ul class="answers">${rows}</ul>
-        ${host ? '<p class="muted hint gap">Tap a score to overrule it: reject, accept, or back to automatic.</p>' : ''}
-      </div>
+      ${head}
+      ${body}
       ${host
-        ? `<button class="pink" data-act="next">${last ? 'Show the scores' : 'Next category'}</button>`
-        : `<div class="card center"><p class="muted">${esc(nameOf(state.hostId))} moves things along.</p></div>`}`;
+        ? `<button class="pink gap" data-act="next">${button}</button>`
+        : `<p class="votehint">${waiting}</p>`}`;
   }
 
   function board() {
@@ -341,8 +373,8 @@
         const started = me().done || mine.some((a) => a);
         play = {
           key,
-          draft: state.categories.map((_, i) => mine[i] || ''),
-          step: started ? state.categories.length : 0
+          draft: state.questions.map((_, i) => mine[i] || ''),
+          step: started ? state.questions.length : 0
         };
       }
       return drawPlaying();
@@ -436,7 +468,7 @@
       sendAnswers();
       send({ t: 'endRound' });
     },
-    mark(btn) { send({ t: 'mark', id: btn.dataset.id }); },
+    vote(btn) { send({ t: 'vote', card: Number(btn.dataset.i) }); },
     next() { send({ t: 'next' }); }
   };
 

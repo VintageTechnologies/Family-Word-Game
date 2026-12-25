@@ -4,6 +4,7 @@ const assert = require('node:assert');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const WebSocket = require('ws');
+const { PROMPTS } = require('../prompts');
 
 const PORT = 3977;
 
@@ -53,15 +54,17 @@ test('a full game from create to results', async () => {
     assert.match(code, /^[A-Z]{4}$/);
 
     nan.send({ t: 'join', code: code.toLowerCase(), name: 'Nan' });
+    await host.until((s) => s.players.length === 2);
     dad.send({ t: 'join', code, name: 'Nan' });
     await host.until((s) => s.players.length === 3);
     assert.deepStrictEqual(host.state.players.map((p) => p.name), ['Mum', 'Nan', 'Nan 2']);
+    const [mumId, nanId, dadId] = host.state.players.map((p) => p.id);
 
     // Only the host can change settings or start.
     nan.send({ t: 'settings', settings: { rounds: 9 } });
     nan.send({ t: 'start' });
-    host.send({ t: 'settings', settings: { rounds: 1, categories: 5, timer: 60 } });
-    await host.until((s) => s.settings.categories === 5);
+    host.send({ t: 'settings', settings: { rounds: 1, questions: 3, timer: 60 } });
+    await host.until((s) => s.settings.questions === 3);
     assert.strictEqual(host.state.settings.rounds, 1);
     assert.strictEqual(host.state.phase, 'lobby');
 
@@ -75,20 +78,24 @@ test('a full game from create to results', async () => {
 
     const round = await nan.until((s) => s.phase === 'playing');
     const L = round.letter;
-    assert.strictEqual(round.categories.length, 5);
+    assert.match(L, /^[A-Z]$/);
+    assert.strictEqual(round.questions.length, 3);
+    assert.ok(round.questions.every((q) => !q.includes('{name}')));
+    const about = round.questions.filter((q) => !PROMPTS.includes(q));
+    assert.ok(about.every((q) => /Mum|Nan/.test(q)));
+    assert.strictEqual(about.length, 2, 'about half the questions name a player');
     assert.ok(round.endsAt > round.now);
 
-    host.send({ t: 'answers', answers: [L + 'adger', L + 'ob ' + L + 'arker', 'Zzz', '', L + 'us'] });
-    nan.send({ t: 'answers', answers: [L + 'ADGER', L + 'ear', L + 'ig', L + 'at', L + 'us'] });
-    dad.send({ t: 'answers', answers: [L + 'adgers', L + 'oat', L + 'ed', '', ''] });
-
+    host.send({ t: 'answers', answers: [L + 'eer', L + 'iscuits', ''] });
+    nan.send({ t: 'answers', answers: [L + 'EER', L + 'inoculars', L + 'ananas'] });
+    dad.send({ t: 'answers', answers: [L + 'BQ', L + 'loody everything', 'Zebra'] });
     await new Promise((resolve) => setTimeout(resolve, 200)); // let all three sheets arrive
 
     // Answers stay private while the round is being played.
     host.send({ t: 'done' });
     const mid = await nan.until((s) => s.players[0].done);
-    assert.strictEqual(mid.entries, undefined);
-    assert.strictEqual(mid.myAnswers[1], L + 'ear');
+    assert.strictEqual(mid.cards, undefined);
+    assert.strictEqual(mid.myAnswers[1], L + 'inoculars');
 
     // A dropped device can come back without losing its answers.
     nan.ws.close();
@@ -97,38 +104,72 @@ test('a full game from create to results', async () => {
     await nan2.open;
     nan2.send({ t: 'rejoin', code, token: nan.joined.token });
     const back = await nan2.until((s) => s.phase === 'playing');
-    assert.strictEqual(back.myAnswers[1], L + 'ear');
+    assert.strictEqual(back.myAnswers[1], L + 'inoculars');
 
     nan2.send({ t: 'done' });
     dad.send({ t: 'done' });
-    const review = await host.until((s) => s.phase === 'review');
 
-    // Category 1: all three gave the same answer in different forms.
-    assert.deepStrictEqual(review.entries.map((e) => e.status), ['duplicate', 'duplicate', 'duplicate']);
+    const find = (state, text) => state.cards.findIndex((c) => c.text === text);
+    // Host turns every card over, then opens the vote.
+    const revealAll = async (q, count) => {
+      const start = await dad.until((s) => s.phase === 'review' && s.q === q && s.stage === 'reveal');
+      assert.strictEqual(start.cards.length, count);
+      assert.ok(start.cards.every((c) => c.text === null && c.authors === undefined), 'cards start face down');
+      for (let i = 1; i <= count; i++) {
+        dad.send({ t: 'next' }); // players cannot turn cards over
+        host.send({ t: 'next' });
+        const s = await dad.until((x) => x.q === q && x.revealed === i);
+        assert.strictEqual(s.cards.filter((c) => c.text !== null).length, i);
+      }
+      host.send({ t: 'next' });
+      const vote = await dad.until((s) => s.q === q && s.stage === 'vote');
+      assert.ok(vote.cards.every((c) => c.authors === undefined), 'no names during the vote');
+      return vote;
+    };
 
-    host.send({ t: 'next' });
-    const cat2 = await host.until((s) => s.catIndex === 1);
-    assert.deepStrictEqual(cat2.entries.map((e) => e.points), [2, 1, 1]);
+    // Question 1: Mum and Nan wrote the same thing, so it is one card.
+    await revealAll(0, 2);
+    const beer = find(host.state, L + 'eer');
+    const bbq = find(host.state, L + 'BQ');
+    assert.ok(host.state.cards[beer].mine && !host.state.cards[bbq].mine);
+    host.send({ t: 'vote', card: beer }); // voting for your own answer is ignored
+    host.send({ t: 'vote', card: bbq });
+    nan2.send({ t: 'vote', card: bbq });
+    const partly = await dad.until((s) => s.voted === 2);
+    assert.strictEqual(partly.voters, 3);
+    dad.send({ t: 'vote', card: beer });
+    // The vote closes by itself once everyone is in.
+    const names1 = await host.until((s) => s.q === 0 && s.stage === 'names');
+    assert.deepStrictEqual(names1.cards[find(names1, L + 'eer')].authors, [mumId, nanId]);
+    assert.strictEqual(names1.cards[find(names1, L + 'eer')].votes, 1);
+    assert.strictEqual(names1.cards[find(names1, L + 'BQ')].votes, 2);
 
+    // Question 2: three different answers.
     host.send({ t: 'next' });
-    const cat3 = await host.until((s) => s.catIndex === 2);
-    assert.strictEqual(cat3.entries[0].status, 'invalid');
-    // The family overrules: host rejects Nan's answer; a player cannot.
-    dad.send({ t: 'mark', id: cat3.entries[2].id });
-    host.send({ t: 'mark', id: cat3.entries[1].id });
-    const marked = await host.until((s) => s.entries && s.entries[1].status === 'rejected');
-    assert.deepStrictEqual(marked.entries.map((e) => e.points), [0, 0, 1]);
+    await revealAll(1, 3);
+    const bloody = find(host.state, L + 'loody everything');
+    host.send({ t: 'vote', card: bloody });
+    nan2.send({ t: 'vote', card: bloody });
+    dad.send({ t: 'vote', card: find(host.state, L + 'iscuits') });
+    await host.until((s) => s.q === 1 && s.stage === 'names');
 
+    // Question 3: Mum passed, and Dad's answer is off the letter but still counts.
     host.send({ t: 'next' });
-    await host.until((s) => s.catIndex === 3);
-    host.send({ t: 'next' });
-    const cat5 = await host.until((s) => s.catIndex === 4);
-    assert.deepStrictEqual(cat5.entries.map((e) => e.status), ['duplicate', 'duplicate', 'blank']);
+    await revealAll(2, 2);
+    const bananas = find(host.state, L + 'ananas');
+    host.send({ t: 'vote', card: bananas });
+    dad.send({ t: 'vote', card: bananas });
+    await host.until((s) => s.voted === 2);
+    host.send({ t: 'next' }); // host closes the vote without waiting for Nan
+    const names3 = await host.until((s) => s.q === 2 && s.stage === 'names');
+    assert.deepStrictEqual(names3.passed, [mumId]);
+    assert.strictEqual(names3.cards[find(names3, 'Zebra')].off, true);
+    assert.deepStrictEqual(names3.cards[find(names3, 'Zebra')].authors, [dadId]);
 
     host.send({ t: 'next' });
     const end = await dad.until((s) => s.phase === 'results');
-    // Mum: 2. Nan: 1 + 0 (rejected) + 1. Dad: 1 + 1.
-    assert.deepStrictEqual(end.players.map((p) => p.score), [2, 2, 2]);
+    // Mum: 1 + 1 + 0. Nan: 1 + 0 + 2. Dad: 2 + 2 + 0.
+    assert.deepStrictEqual(end.players.map((p) => p.score), [2, 3, 4]);
 
     host.send({ t: 'next' });
     const again = await dad.until((s) => s.phase === 'lobby');

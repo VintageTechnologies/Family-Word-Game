@@ -1,26 +1,25 @@
 # Family Word Game
 
-An original multiplayer family word game played in the browser on iPads, iPhones and computers. One letter, a list of categories, and no copying.
+An original multiplayer family party game played in the browser on iPads, iPhones and computers. Funny questions, anonymous answers, and everyone votes for their favourite.
 
 The agreed specification is in [SPEC.md](SPEC.md).
 
-## What works now (first playable version)
+## What works now
 
 - Create a game and join by four-letter code or shared link, no sign-up
 - Up to 16 players, each on their own device
-- Host settings: rounds, number of categories, timer, difficult letters, bonus points
+- Host settings: rounds, questions a round, timer, and whether answers must begin with the round's letter
 - Rules explained on every device before the game starts
-- Letter revealed to everyone at the same moment
+- Funny questions, about half of them about the people playing ("Something Mam would say in the kitchen")
 - Questions one at a time with a Pass button, then all your answers on one page to fill in the ones you passed
-- Typed answers, saved as you type, private until the round ends
-- Automatic scoring: wrong letters, blanks, duplicates and bonus words
-- Review one category at a time; the host can overrule any score
-- Leaderboard after each round and final results
+- The host turns the answers over one at a time, with no names
+- Everyone votes for their favourite, never their own; every vote is a point
+- Names revealed after each vote, leaderboard after each round, final results
 - A device that drops out can rejoin without losing its answers
 
 ## Not built yet
 
-Teams, challenge voting, QR codes, extra time, further category packs and custom categories, and the Rev D additions (presets, wildcard category, anonymous reveals, funniest-answer vote). Each is a separate task listed in SPEC.md section 11.
+A TV stage screen, the host character, game-show styling, saved family packs, teams, QR codes and presets. See SPEC.md.
 
 ## Running it
 
@@ -33,4 +32,4 @@ Then open http://localhost:3000. Run the checks with `npm test`.
 
 ## Hosting
 
-The game is a single Node server (`server.js`) that serves the pages in `public/` and keeps devices in sync over a WebSocket. It listens on the `PORT` environment variable, so it runs on Railway with no extra configuration. Games are held in memory, so a redeploy ends any game in progress.
+The game is a single Node server (`server.js`) that serves the pages in `public/` and keeps devices in sync over a WebSocket. It listens on the `PORT` environment variable and is deployed on Railway from `main`. Games are held in memory, so a redeploy ends any game in progress.

@@ -1,4 +1,4 @@
-// Scoring rules from SPEC.md section 5.
+// Answers become anonymous cards; votes become points.
 
 const ARTICLES = new Set(['the', 'a', 'an']);
 
@@ -16,43 +16,40 @@ function wordsOf(text) {
   return words;
 }
 
-// Key used to spot duplicates: ignores capitals, spacing, punctuation and a plural "s".
+// Key used to spot the same answer: ignores capitals, spacing, punctuation and a plural "s".
 function keyOf(words) {
   const joined = words.join('');
   return joined.length > 3 ? joined.replace(/s$/, '') : joined;
 }
 
-// entries: [{ id, text }]. marks: { [id]: 'accept' | 'reject' } set by the host.
-// Returns [{ id, text, status, points }] where status is one of
-// blank, invalid, duplicate, ok, accepted, rejected.
-function scoreCategory(entries, letter, bonus, marks = {}) {
-  const L = String(letter).toLowerCase();
-  const info = entries.map((e) => {
-    const text = String(e.text || '').trim();
+// entries: [{ id, text }]. Blank answers are left out; identical answers share one card.
+// Returns [{ text, authors: [id], off, votes }]; off = does not begin with the round's letter.
+function buildCards(entries, letter) {
+  const L = letter ? String(letter).toLowerCase() : null;
+  const byKey = new Map();
+  for (const e of entries) {
+    const text = String(e.text || '').replace(/\s+/g, ' ').trim();
+    if (!text) continue;
     const words = wordsOf(text);
-    const blank = words.length === 0;
-    const valid = !blank && words[0][0] === L;
-    const qualifying = words.filter((w) => w[0] === L).length;
-    return { id: e.id, text, blank, valid, qualifying, key: keyOf(words) };
-  });
-
-  const counts = new Map();
-  for (const i of info) {
-    if (i.valid && marks[i.id] !== 'reject') counts.set(i.key, (counts.get(i.key) || 0) + 1);
+    const key = words.length ? keyOf(words) : text;
+    let card = byKey.get(key);
+    if (!card) {
+      card = { text, authors: [], off: !!L && (!words.length || words[0][0] !== L), votes: 0 };
+      byKey.set(key, card);
+    }
+    card.authors.push(e.id);
   }
-
-  return info.map((i) => {
-    const full = bonus ? Math.max(1, i.qualifying) : 1;
-    let status;
-    let points = 0;
-    if (i.blank) status = 'blank';
-    else if (marks[i.id] === 'reject') status = 'rejected';
-    else if (marks[i.id] === 'accept') { status = 'accepted'; points = full; }
-    else if (!i.valid) status = 'invalid';
-    else if (counts.get(i.key) > 1) status = 'duplicate';
-    else { status = 'ok'; points = full; }
-    return { id: i.id, text: i.text, status, points };
-  });
+  return [...byKey.values()];
 }
 
-module.exports = { wordsOf, keyOf, scoreCategory };
+// votes: { voterId: cardIndex }. Sets each card's votes and returns points per author.
+// Everyone who wrote a card scores that card's votes.
+function tally(cards, votes) {
+  for (const c of cards) c.votes = 0;
+  for (const i of Object.values(votes)) if (cards[i]) cards[i].votes += 1;
+  const points = {};
+  for (const c of cards) for (const id of c.authors) points[id] = (points[id] || 0) + c.votes;
+  return points;
+}
+
+module.exports = { wordsOf, keyOf, buildCards, tally };

@@ -1,39 +1,35 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { scoreCategory } = require('../scoring');
+const { buildCards, tally } = require('../scoring');
 
-const score = (texts, letter = 'B', bonus = true, marks = {}) =>
-  scoreCategory(texts.map((text, i) => ({ id: String(i), text })), letter, bonus, marks);
+const entries = (texts) => texts.map((text, i) => ({ id: 'p' + i, text }));
 
-test('valid unique answer scores 1', () => {
-  assert.deepStrictEqual(score(['Badger', 'Bear']).map((r) => r.points), [1, 1]);
+test('blank answers make no card', () => {
+  assert.strictEqual(buildCards(entries(['', '   ', 'Beer']), 'B').length, 1);
 });
 
-test('same answer scores 0, ignoring capitals, spacing and plurals', () => {
-  const r = score(['Boots', ' boot ', 'BIRD BATH', 'birdbath', 'Bus']);
-  assert.deepStrictEqual(r.map((x) => x.status), ['duplicate', 'duplicate', 'duplicate', 'duplicate', 'ok']);
-  assert.deepStrictEqual(r.map((x) => x.points), [0, 0, 0, 0, 1]);
+test('the same answer is one card shared by its authors', () => {
+  const cards = buildCards(entries(['Boots', ' boot ', 'BIRD BATH', 'birdbath', 'Bus']), 'B');
+  assert.deepStrictEqual(cards.map((c) => c.authors), [['p0', 'p1'], ['p2', 'p3'], ['p4']]);
+  assert.strictEqual(cards[0].text, 'Boots');
 });
 
-test('wrong letter and blank score 0', () => {
-  const r = score(['Apple', '', '   ']);
-  assert.deepStrictEqual(r.map((x) => x.status), ['invalid', 'blank', 'blank']);
+test('answers off the letter are flagged but kept', () => {
+  const cards = buildCards(entries(['Zebra', 'The Beatles', '🍺']), 'B');
+  assert.deepStrictEqual(cards.map((c) => c.off), [true, false, true]);
+  assert.deepStrictEqual(buildCards(entries(['Zebra']), null).map((c) => c.off), [false]);
 });
 
-test('bonus points for extra qualifying words', () => {
-  assert.strictEqual(score(['Bob Barker'])[0].points, 2);
-  assert.strictEqual(score(['Big Bad Bear'])[0].points, 3);
-  assert.strictEqual(score(['Bradley Walsh'])[0].points, 1);
-  assert.strictEqual(score(['Bob Barker'], 'B', false)[0].points, 1);
+test('each vote is a point for everyone who wrote the card', () => {
+  const cards = buildCards(entries(['Beer', 'beer', 'BBQ']), 'B');
+  const points = tally(cards, { p0: 1, p1: 1, p2: 0 });
+  assert.deepStrictEqual(cards.map((c) => c.votes), [1, 2]);
+  assert.deepStrictEqual(points, { p0: 1, p1: 1, p2: 2 });
 });
 
-test('leading article is ignored', () => {
-  assert.strictEqual(score(['The Beatles'])[0].status, 'ok');
-  assert.strictEqual(score(['A Bug\'s Life'])[0].status, 'ok');
-});
-
-test('host can reject or accept', () => {
-  const r = score(['Banana', 'Banana', 'Apple'], 'B', true, { 0: 'reject', 2: 'accept' });
-  assert.deepStrictEqual(r.map((x) => x.status), ['rejected', 'ok', 'accepted']);
-  assert.deepStrictEqual(r.map((x) => x.points), [0, 1, 1]);
+test('every question about a player has a name slot, and no other question does', () => {
+  const { PROMPTS, NAMED } = require('../prompts');
+  assert.ok(NAMED.length >= 20 && NAMED.every((q) => q.includes('{name}')));
+  assert.ok(PROMPTS.every((q) => !q.includes('{name}')));
+  assert.strictEqual(new Set([...PROMPTS, ...NAMED]).size, PROMPTS.length + NAMED.length);
 });

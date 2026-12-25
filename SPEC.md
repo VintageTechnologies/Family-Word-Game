@@ -1,8 +1,10 @@
-# Family Word Game — Specification Rev E
+# Family Word Game — Specification Rev F
 
 Status: approved, 25 December 2026. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
 
-Changes from Rev D, from the first family test: the rules are explained on screen before the game starts; questions are given one at a time with a Pass button; at the end of the questions all of a player's answers are shown on one page so the passed ones can be filled in.
+Changes from Rev E, from the first family test: the game is now about being funny, not about unique answers. Every question is a funny prompt, about half of them name the people playing, every question is voted on, and votes are the points. Uniqueness scoring, bonus words, wrong-letter marking and host overrules are removed. The letter becomes an optional constraint, on by default. Sections 3 to 6 are rewritten; where later sections still describe the old scoring, sections 3 to 6 take precedence.
+
+Changes from Rev D, also from the first family test: the rules are explained on screen before the game starts; questions are given one at a time with a Pass button; at the end of the questions all of a player's answers are shown on one page so the passed ones can be filled in.
 
 Changes from Rev C: a design principle is added; answers are revealed anonymously; duplicates are shown once as "N teams said this"; one funniest-answer vote per round is added; every round includes one wildcard category; game presets are added; live reactions are added, with the flag reaction starting a challenge; the build plan is split into a working baseline and separate tasks; the second game is recorded in the platform roadmap as Phase 3.
 
@@ -38,98 +40,61 @@ When a feature is being weighed up, this principle decides.
 ## 3. How to play
 
 1. One person creates a game.
-2. Everyone joins and enters their name.
-3. The host picks a preset or sets the game settings, including the tie-breaker.
-4. The host sets the number of teams and who is on each. By default every player is their own team.
-5. The rules are shown on every device. The host starts round one when everyone is ready.
-6. A random letter is revealed simultaneously.
-7. Each player is given the categories one at a time, and answers or passes each one.
-8. After the last one, the player sees all their answers on one page and can fill in any they passed, until time expires or they finish.
-9. Each category is revealed in turn: answers appear anonymously one at a time, then the names and points are shown.
-10. On the wildcard category, everyone votes for the funniest answer before the names are shown.
-11. Everyone reviews the answers and resolves any challenges.
-12. Scores are calculated and the leaderboard updates.
-13. The next round begins.
+2. Everyone joins and enters the name the family knows them by, such as Mam, Dad or Nan.
+3. The host sets the game settings.
+4. The rules are shown on every device. The host starts round one when everyone is ready.
+5. If the letter is switched on, a random letter is revealed simultaneously.
+6. Each player is given the questions one at a time, and answers or passes each one.
+7. After the last one, the player sees all their answers on one page and can fill in any they passed, until time expires or they finish.
+8. For each question, the host turns the answers over one at a time with no names attached.
+9. Everyone votes for their favourite answer. Nobody can vote for their own.
+10. The names are revealed, with the votes each answer received.
+11. The leaderboard updates and the next round begins.
 
 ## 4. Example round
 
-Letter B · 120 seconds
+Letter B · 5 questions · 120 seconds
 
-| Category | Example answer |
+| Question | Example answer |
 |---|---|
-| An animal | Badger |
-| Something in the kitchen | Blender |
-| A country | Belgium |
-| A famous person | Bradley Walsh |
-| Something you wear | Boots |
-| A food | Banana |
-| A job | Builder |
-| Something in the garden | Birdbath |
-| A film | Brave |
-| Something that makes a noise | Bell |
-| A vehicle | Bus |
-| Wildcard: something Dad would take on holiday | Britain's entire supply of biscuits |
+| Something Mam would say in the kitchen | "Bloody hell, who moved my good knife?" |
+| Something Dad would get wrong on the supermarket shopping list | Bin bags instead of bagels |
+| A terrible name for a baby | Brian the Third |
+| Christmas was going perfectly until Grandad arrived with ________ | Bagpipes |
+| Something you shouldn't put in a microwave | Budgie |
 
 ## 5. Scoring
 
 | Answer | Points |
 |---|---|
-| Valid unique answer | +1 |
-| Same answer as another team | 0 |
-| Incorrect answer | 0 |
-| Blank answer | 0 |
-| Two qualifying words, e.g. Bob Barker | +2 |
-| Three qualifying words | +3 |
-| Funniest answer of the round | +2 bonus |
+| Each vote an answer receives | +1 |
+| Passed or blank | 0 |
 
-The game recognises capitalisation differences, minor spelling variations and potential duplicates, with the family having the final say.
-
-Each team gives one answer per category and scores as a single entry on the leaderboard, whether it has one player or several.
-
-### Funniest-answer bonus
-
-- There is one funniest-answer vote per round, held on the wildcard category.
-- Each team has one vote and cannot vote for its own answer.
-- Voting is anonymous, and team identities stay hidden until the vote has closed.
-- The winning answer earns 2 bonus points on top of its normal score. Normal scoring is unchanged.
-- The vote needs at least three teams; with fewer it is skipped.
-- The host can switch the bonus off.
-- Proposed, to confirm after play-testing: if the vote is tied, every tied answer earns the bonus.
+- Every question is voted on. Each player has one vote per question and cannot vote for their own answer.
+- If two or more players wrote the same answer, it is shown once and each of them scores its votes.
+- The vote closes by itself when everyone has voted, or when the host closes it.
+- Names are never shown before the vote on that question has closed.
+- Voting needs at least three players. With fewer, answers are revealed but nobody scores.
+- With the letter on, an answer that does not begin with the letter is flagged when names are revealed, but still counts. The family decides with its votes.
 
 ## 6. Game settings
 
 | Setting | Options | Default |
 |---|---|---|
-| Preset | See below, or Custom | Family classic |
-| Teams | Number of teams, and who is on each | Every player on their own |
 | Rounds | 1–10 | 3 |
-| Categories | 5, 8, 10, 12, 15 | 12 |
+| Questions a round | 3, 5, 8, 10 | 5 |
 | Timer | 60, 90, 120, 180 seconds or unlimited | 120 seconds |
-| Extra time | Off, or +30 / +60 seconds for chosen players | Off |
-| Difficulty | Children, Family, Adults, Expert | Family |
-| Difficult letters | Include or exclude | Exclude |
-| Bonus points | On/off | On |
-| Funniest-answer bonus | On/off | On |
-| Answer challenges | Host alone or majority vote | Majority vote |
-| Tie-breaker | Host or AI | Host |
-| Custom categories | On/off | On |
+| Letter | On: answers must begin with the round's letter. Off: anything goes | On |
 
-All settings are chosen by the host on the game setup screen before round one. The tie-breaker stays fixed for the whole game.
+All settings are chosen by the host before round one.
 
-### Presets
+### Questions
 
-A preset fills in the settings in one tap; the host can still change any of them afterwards.
+- Every question is written to invite a funny answer. Some are fill-in-the-blank sentences.
+- About half the questions in each round are about the people playing, using the names they joined with, shared round fairly. Examples: "Something Mam would say in the kitchen", "Something Dad would get wrong on the supermarket shopping list".
+- No question repeats within a game until the list runs out.
 
-| Preset | Categories | Timer | Rounds |
-|---|---|---|---|
-| Quick game | 5 | 60 seconds | 3 |
-| Family classic | 12 | 120 seconds | 3 |
-| Party game | 5 | 60 seconds | 5 |
-| Children's game | 5 | 180 seconds | 3 |
-| Expert | 15 | 120 seconds | 5 |
-| Relaxed | 10 | Unlimited | 3 |
-
-Party game favours humorous categories.
+Still to come from earlier revisions: presets, teams, extra time, challenge flags, the AI tie-breaker and saved family packs. These will be revisited against how the game now plays.
 
 ## 7. Category packs
 
@@ -266,6 +231,8 @@ At the end of the game, award titles including:
 | Voting anonymity | Team identities hidden until the funniest-answer vote has closed |
 | Wildcard | One per round, counted within the selected number of categories |
 | Challenges | Started with the flag reaction; one mechanism, not two |
+| Game style of play | Funniest answer wins; every question voted on; votes are points |
+| Personal questions | About half the questions name the people playing |
 | Question flow | Rules first; one question at a time with Pass; all answers on one page at the end |
 | Hosting | Railway, deployed from the `main` branch of the GitHub repository |
 
@@ -275,16 +242,15 @@ The immediate priority is getting the family playing together on their iPads. Ga
 
 ### Baseline — built
 
-The first playable version, kept working on `main` at all times:
+Kept working on `main` at all times:
 
 - Create and join by four-letter code or shared link
-- Host settings: rounds, categories, timer, difficult letters, bonus points
+- Host settings: rounds, questions a round, timer, letter on or off
 - Rules explained on every device before round one
-- Letter revealed to everyone together
 - Questions one at a time with Pass, then all answers on one page to fill in the passed ones
-- Typed answers, saved automatically, private until the round ends
-- Automatic scoring: wrong letters, blanks, duplicates, bonus words
-- Review one category at a time, with the host able to overrule any score
+- Funny questions, about half of them naming the people playing
+- Host turns answers over one at a time, anonymously
+- A vote on every question, then names and votes revealed
 - Leaderboard and final results
 - Reconnection without losing answers
 

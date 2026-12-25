@@ -4,8 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
-const { CATEGORIES } = require('./categories');
-const { scoreCategory } = require('./scoring');
+const { PROMPTS, NAMED } = require('./prompts');
+const { buildCards, tally } = require('./scoring');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -13,15 +13,15 @@ const MAX_PLAYERS = 16;
 const REVEAL_MS = 3500;
 const ROOM_IDLE_MS = 3 * 60 * 60 * 1000;
 
-const EASY_LETTERS = 'ABCDEFGHLMNOPRSTW'.split('');
-const ALL_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+const LETTERS = 'ABCDEFGHLMNOPRSTW'.split('');
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+const MIN_VOTERS = 3; // with fewer players a vote is meaningless
 
 const ALLOWED = {
-  categories: [5, 8, 10, 12, 15],
+  questions: [3, 5, 8, 10],
   timer: [60, 90, 120, 180, 0] // 0 = unlimited
 };
-const DEFAULTS = { rounds: 3, categories: 12, timer: 120, difficultLetters: false, bonus: true };
+const DEFAULTS = { rounds: 3, questions: 5, timer: 120, letter: true };
 
 const rooms = new Map();
 
@@ -112,35 +112,29 @@ function resetGame(room) {
   room.phase = 'lobby';
   room.round = 0;
   room.usedLetters = [];
-  room.usedCategories = [];
+  room.usedPrompts = [];
   room.letter = null;
-  room.categories = [];
+  room.questions = [];
   room.answers = {};
   room.done = new Set();
   room.endsAt = null;
-  room.catIndex = 0;
-  room.marks = [];
-  room.results = [];
+  room.q = 0;          // which question is on stage during review
+  room.stage = null;   // reveal -> vote -> names
+  room.cardSets = [];  // one list of anonymous answer cards per question
+  room.revealed = 0;
+  room.votes = {};
   room.roundPoints = {};
   for (const p of room.players) p.score = 0;
 }
 
-function computeResults(room) {
-  room.results = room.categories.map((_, c) =>
-    scoreCategory(
-      room.players.map((p) => ({ id: p.id, text: (room.answers[p.id] || [])[c] || '' })),
-      room.letter,
-      room.settings.bonus,
-      room.marks[c] || {}
-    )
-  );
-  room.roundPoints = {};
-  for (const p of room.players) room.roundPoints[p.id] = 0;
-  for (const cat of room.results) for (const r of cat) room.roundPoints[r.id] += r.points;
-}
+const cardsNow = (room) => room.cardSets[room.q] || [];
+const canVote = (room) => cardsNow(room).length >= 2 && room.players.length >= MIN_VOTERS;
+const mayVote = (room, p) => cardsNow(room).some((c) => !c.authors.includes(p.id));
 
-// What one player is allowed to see. Other people's answers stay private until review.
+// What one player is allowed to see. Answers stay private while playing, and
+// nobody is told who wrote a card until the vote on it has closed.
 function viewFor(room, player) {
+  const voting = room.phase === 'review' && room.stage === 'vote';
   const v = {
     t: 'state',
     now: Date.now(),
@@ -155,21 +149,38 @@ function viewFor(room, player) {
       name: p.name,
       score: p.score,
       connected: !!p.ws,
-      done: room.done.has(p.id)
+      done: voting ? room.votes[p.id] !== undefined : room.done.has(p.id)
     }))
   };
   if (['playing', 'review', 'scores'].includes(room.phase)) {
     v.letter = room.letter;
-    v.categories = room.categories;
+    v.questions = room.questions;
   }
   if (room.phase === 'playing') {
     v.endsAt = room.endsAt;
     v.myAnswers = room.answers[player.id] || [];
   }
   if (room.phase === 'review') {
-    v.catIndex = room.catIndex;
-    v.entries = room.results[room.catIndex];
-    v.marks = room.marks[room.catIndex] || {};
+    const named = room.stage === 'names';
+    v.q = room.q;
+    v.stage = room.stage;
+    v.revealed = room.revealed;
+    v.canVote = canVote(room);
+    v.cards = cardsNow(room).map((c, i) => {
+      const card = { text: room.stage !== 'reveal' || i < room.revealed ? c.text : null };
+      if (room.stage !== 'reveal') card.mine = c.authors.includes(player.id);
+      if (named) Object.assign(card, { authors: c.authors, votes: c.votes, off: c.off });
+      return card;
+    });
+    if (voting) {
+      v.myVote = room.votes[player.id] === undefined ? null : room.votes[player.id];
+      v.voters = room.players.filter((p) => p.ws && mayVote(room, p)).length;
+      v.voted = Object.keys(room.votes).length;
+    }
+    if (named) {
+      const wrote = new Set(cardsNow(room).flatMap((c) => c.authors));
+      v.passed = room.players.filter((p) => !wrote.has(p.id)).map((p) => p.id);
+    }
   }
   if (room.phase === 'scores' || room.phase === 'results') v.roundPoints = room.roundPoints;
   return v;
@@ -186,22 +197,38 @@ function startRound(room) {
   clearTimeout(room.timer);
   room.round += 1;
 
-  const pool = room.settings.difficultLetters ? ALL_LETTERS : EASY_LETTERS;
-  let letters = pool.filter((l) => !room.usedLetters.includes(l));
-  if (!letters.length) { room.usedLetters = []; letters = pool; }
-  room.letter = pick(letters);
-  room.usedLetters.push(room.letter);
+  room.letter = null;
+  if (room.settings.letter) {
+    let letters = LETTERS.filter((l) => !room.usedLetters.includes(l));
+    if (!letters.length) { room.usedLetters = []; letters = LETTERS; }
+    room.letter = pick(letters);
+    room.usedLetters.push(room.letter);
+  }
 
-  const count = room.settings.categories;
-  let fresh = CATEGORIES.filter((c) => !room.usedCategories.includes(c));
-  if (fresh.length < count) { room.usedCategories = []; fresh = CATEGORIES; }
-  room.categories = shuffle(fresh).slice(0, count);
-  room.usedCategories.push(...room.categories);
+  // About half the questions are about the people playing, sharing the names round fairly.
+  const count = room.settings.questions;
+  const unused = (list, n) => {
+    let fresh = list.filter((c) => !room.usedPrompts.includes(c));
+    if (fresh.length < n) {
+      room.usedPrompts = room.usedPrompts.filter((c) => !list.includes(c));
+      fresh = list;
+    }
+    const chosen = shuffle(fresh).slice(0, n);
+    room.usedPrompts.push(...chosen);
+    return chosen;
+  };
+  const aboutUs = Math.ceil(count / 2);
+  const names = shuffle(room.players.map((p) => p.name));
+  room.questions = shuffle([
+    ...unused(NAMED, aboutUs).map((q, i) => q.split('{name}').join(names[i % names.length])),
+    ...unused(PROMPTS, count - aboutUs)
+  ]);
 
   room.answers = {};
   room.done = new Set();
-  room.marks = [];
-  room.results = [];
+  room.cardSets = [];
+  room.roundPoints = {};
+  for (const p of room.players) room.roundPoints[p.id] = 0;
   room.endsAt = null;
   room.phase = 'reveal';
   broadcast(room);
@@ -218,20 +245,49 @@ function startRound(room) {
 function endRound(room) {
   if (room.phase !== 'playing') return;
   clearTimeout(room.timer);
+  // Shuffle each question's cards so their order gives nothing away.
+  room.cardSets = room.questions.map((_, q) =>
+    shuffle(buildCards(
+      room.players.map((p) => ({ id: p.id, text: (room.answers[p.id] || [])[q] || '' })),
+      room.letter
+    ))
+  );
   room.phase = 'review';
-  room.catIndex = 0;
-  computeResults(room);
+  room.q = 0;
+  stageQuestion(room);
   broadcast(room);
+}
+
+function stageQuestion(room) {
+  room.revealed = 0;
+  room.votes = {};
+  room.stage = cardsNow(room).length ? 'reveal' : 'names';
+}
+
+// Close the vote, count it, and let everyone see who wrote what.
+function showNames(room) {
+  const points = tally(cardsNow(room), room.votes);
+  for (const p of room.players) {
+    const n = points[p.id] || 0;
+    p.score += n;
+    room.roundPoints[p.id] = (room.roundPoints[p.id] || 0) + n;
+  }
+  room.stage = 'names';
 }
 
 function next(room) {
   if (room.phase === 'rules') return startRound(room);
   if (room.phase === 'review') {
-    if (room.catIndex < room.categories.length - 1) {
-      room.catIndex += 1;
+    if (room.stage === 'reveal') {
+      if (room.revealed < cardsNow(room).length) room.revealed += 1;
+      else if (canVote(room)) room.stage = 'vote';
+      else showNames(room);
+    } else if (room.stage === 'vote') {
+      showNames(room);
+    } else if (room.q < room.questions.length - 1) {
+      room.q += 1;
+      stageQuestion(room);
     } else {
-      computeResults(room);
-      for (const p of room.players) p.score += room.roundPoints[p.id] || 0;
       room.phase = room.round >= room.settings.rounds ? 'results' : 'scores';
     }
     broadcast(room);
@@ -248,10 +304,9 @@ function applySettings(room, s) {
   const out = { ...room.settings };
   const rounds = Number(s.rounds);
   if (Number.isInteger(rounds) && rounds >= 1 && rounds <= 10) out.rounds = rounds;
-  if (ALLOWED.categories.includes(Number(s.categories))) out.categories = Number(s.categories);
+  if (ALLOWED.questions.includes(Number(s.questions))) out.questions = Number(s.questions);
   if (ALLOWED.timer.includes(Number(s.timer))) out.timer = Number(s.timer);
-  if (typeof s.difficultLetters === 'boolean') out.difficultLetters = s.difficultLetters;
-  if (typeof s.bonus === 'boolean') out.bonus = s.bonus;
+  if (typeof s.letter === 'boolean') out.letter = s.letter;
   room.settings = out;
 }
 
@@ -301,7 +356,7 @@ function onMessage(ws, m) {
   switch (m.t) {
     case 'answers':
       if (room.phase !== 'playing' || !Array.isArray(m.answers)) return;
-      room.answers[player.id] = room.categories.map((_, i) => String(m.answers[i] || '').slice(0, 60));
+      room.answers[player.id] = room.questions.map((_, i) => String(m.answers[i] || '').slice(0, 60));
       room.touched = Date.now();
       return;
     case 'done':
@@ -322,15 +377,13 @@ function onMessage(ws, m) {
     case 'endRound':
       if (!isHost) return;
       return endRound(room);
-    case 'mark': {
-      if (!isHost || room.phase !== 'review') return;
-      if (!room.players.some((p) => p.id === m.id)) return;
-      const marks = (room.marks[room.catIndex] = room.marks[room.catIndex] || {});
-      const order = [undefined, 'reject', 'accept'];
-      const nextMark = order[(order.indexOf(marks[m.id]) + 1) % order.length];
-      if (nextMark) marks[m.id] = nextMark;
-      else delete marks[m.id];
-      computeResults(room);
+    case 'vote': {
+      if (room.phase !== 'review' || room.stage !== 'vote') return;
+      const card = cardsNow(room)[m.card];
+      if (!card || card.authors.includes(player.id)) return; // no voting for your own answer
+      room.votes[player.id] = m.card;
+      const waiting = room.players.filter((p) => p.ws && mayVote(room, p) && room.votes[p.id] === undefined);
+      if (!waiting.length) showNames(room);
       return broadcast(room);
     }
     case 'next':
