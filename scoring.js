@@ -22,14 +22,15 @@ function keyOf(words) {
   return joined.length > 3 ? joined.replace(/s$/, '') : joined;
 }
 
-// entries: [{ id, text }]. Blank answers are left out; identical answers share one card.
+// entries: [{ id, text }]. Blank and single-letter answers are left out; identical answers share one card.
 // Returns [{ text, authors: [id], points, raters }].
 function buildCards(entries) {
   const byKey = new Map();
   for (const e of entries) {
     const text = String(e.text || '').replace(/\s+/g, ' ').trim();
-    if (!text) continue;
     const words = wordsOf(text);
+    // Nothing, or a lone letter or digit, is not an answer: it counts as a pass.
+    if (!text || (text.length === 1 && words.length)) continue;
     const key = words.length ? keyOf(words) : text;
     let card = byKey.get(key);
     if (!card) {

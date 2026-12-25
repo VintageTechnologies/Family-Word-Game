@@ -6,6 +6,7 @@ const entries = (texts) => texts.map((text, i) => ({ id: 'p' + i, text }));
 
 test('blank answers make no card', () => {
   assert.strictEqual(buildCards(entries(['', '   ', 'Beer'])).length, 1);
+  assert.deepStrictEqual(buildCards(entries(['C', ' c ', '7', 'Ox', '🍺'])).map((c) => c.text), ['Ox', '🍺'], 'a lone letter is a pass');
 });
 
 test('the same answer is one card shared by its authors', () => {

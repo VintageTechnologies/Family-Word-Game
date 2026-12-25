@@ -26,6 +26,8 @@
       else localStorage.setItem(key, JSON.stringify(value));
     } catch { /* private browsing: carry on without saving */ }
   }
+  // A lone letter is not an answer.
+  const empty = (v) => v.trim().length < 2;
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
   ));
@@ -290,7 +292,7 @@
       <div class="card">
         <ol class="rules">
           <li><strong>Be the funniest.</strong> There are no right answers. The aim is to make everyone else laugh.</li>
-          <li><strong>${s.questions} questions, one at a time.</strong> Some are about the people in this room. Sharing a device? Agree on one answer between you. Type your funniest answer, then tap Next. Stuck? Tap Pass and move on.</li>
+          <li><strong>${s.questions} questions, one at a time.</strong> Some are about the people in this room. Sharing a device? Agree on one answer between you. Type your funniest answer, then tap Next. Stuck? Tap Pass and move on. A single letter doesn't count as an answer.</li>
           <li><strong>Then check your answers.</strong> After the last question you see all your answers on one page and can fill in any you passed.</li>
           <li><strong>You have ${timerText()} for the whole round.</strong> Tap "I've finished" when you're happy.</li>
           <li><strong>The big reveal.</strong> ${esc(hostOnly())} turns the answers over one at a time. Nobody knows who wrote what.</li>
@@ -332,11 +334,11 @@
     }
 
     // All the answers on one page, with the passed ones waiting to be filled in.
-    const passed = play.draft.filter((a) => !a.trim()).length;
+    const passed = play.draft.filter(empty).length;
     const items = state.questions.map((c, i) => `
       <div class="item">
         <label for="a${i}">${esc(c)}</label>
-        <input type="text" id="a${i}" data-answer="${i}" class="${play.draft[i].trim() ? '' : 'passed'}" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" value="${esc(play.draft[i])}" placeholder="Passed">
+        <input type="text" id="a${i}" data-answer="${i}" class="${empty(play.draft[i]) ? 'passed' : ''}" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" value="${esc(play.draft[i])}" placeholder="Passed">
       </div>`).join('');
     return `
       ${head}
@@ -649,7 +651,7 @@
       play.draft[play.step] = el.value;
     } else if (el.matches('[data-answer]')) {
       play.draft[Number(el.dataset.answer)] = el.value;
-      el.classList.toggle('passed', !el.value.trim());
+      el.classList.toggle('passed', empty(el.value));
     } else {
       return;
     }
