@@ -1,6 +1,20 @@
-# Family Word Game — Specification Rev F
+# Family Word Game — Specification Rev J
 
 Status: approved, 25 December 2026. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
+
+Changes from Rev I, agreed 25 December 2026:
+
+- Small-E can play as a competitor (a host setting, on by default). He puts one anonymous answer into every question, from his own list or, now and then, an answer the family liked earlier in the game. He has his own colour and place on the scores, celebrates when he wins and sulks when he loses, and teases players by name during reveals. He gives no stars. Because every device scores his card, one more than scores anyone else's, his stars are scaled down to match.
+- One question a round has two gaps, when the round has five or more questions. It gets two answer boxes; filling only one counts as a pass.
+- A single letter or digit is not an answer and counts as a pass.
+- /status reports how many games are being played, so a release can wait until nobody is playing.
+- Agreed for later, not built: rotating judge as an optional mode, ready-made answer cards, double-points finale, hall of fame, quick-fire rounds, photo rounds, audience reactions, family and adults question banks. Star scoring stays the default.
+
+Changes from Rev H, agreed 25 December 2026: a player can add the people sharing their device (up to five more) in the waiting room. A team such as "Dad & Lydia" has one answer sheet, one set of scores to give, one colour and one total, but every person on it can be named in the questions. Everybody is named once before anybody is named again, carrying on from round to round.
+
+Changes from Rev G, agreed 25 December 2026: the letter is removed altogether, so the only aim is to be funny. The single favourite vote is replaced by scoring: on their own device every player gives every answer except their own one to five stars, and a player's score is all the stars their answers receive. Scoring closes when everyone has scored every answer, or when the host closes it. Two players are now enough. Players stay in joining order on every screen, scores included, and each has their own colour tile. The awards become: funniest answer of the game, full marks, great minds, hardest to please, soft touch and pass master. Where sections 3 to 6 still mention the letter or a favourite vote, this paragraph takes precedence.
+
+Changes from Rev F, to make the game funnier: the question list grows from 82 to 175; each round includes one or two questions that set two players against each other ("What Mam really thinks of Dad's cooking"); the host character (now Small-E) comments on every reveal and result, with the same line on every device; the scores screen shows the answer of the round; the final screen gives family awards (funniest answer of the game, clean sweep, great minds, ahead of their time, pass master). Rules and scoring are unchanged.
 
 Changes from Rev E, from the first family test: the game is now about being funny, not about unique answers. Every question is a funny prompt, about half of them name the people playing, every question is voted on, and votes are the points. Uniqueness scoring, bonus words, wrong-letter marking and host overrules are removed. The letter becomes an optional constraint, on by default. Sections 3 to 6 are rewritten; where later sections still describe the old scoring, sections 3 to 6 take precedence.
 

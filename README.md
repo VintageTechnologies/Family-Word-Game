@@ -8,13 +8,17 @@ The agreed specification is in [SPEC.md](SPEC.md).
 
 - Create a game and join by four-letter code or shared link, no sign-up
 - Up to 16 players, each on their own device
-- Host settings: rounds, questions a round, timer, and whether answers must begin with the round's letter
+- Host settings: rounds, questions a round and timer
 - Rules explained on every device before the game starts
 - Funny questions, about half of them about the people playing ("Something Mam would say in the kitchen")
 - Questions one at a time with a Pass button, then all your answers on one page to fill in the ones you passed
 - The host turns the answers over one at a time, with no names
-- Everyone votes for their favourite, never their own; every vote is a point
-- Names revealed after each vote, leaderboard after each round, final results
+- Everyone scores every answer but their own out of five stars on their own device; every star is a point
+- Names revealed after each question is scored, scores after each round, family awards at the end
+- Add the people sharing your device; you answer as a team and all of you can be named in the questions
+- Small-E can play too, with his own answers and score; one question a round has two gaps
+- /status shows how many games are in play
+- Players keep the same order and their own colour on every screen
 - A device that drops out can rejoin without losing its answers
 
 ## Not built yet
