@@ -5,8 +5,8 @@ const { spawn } = require('node:child_process');
 const path = require('node:path');
 const WebSocket = require('ws');
 const { ROBOT_ANSWERS } = require('../prompts');
-const { CHEEKY, ADULT, RUDE } = require('../styles');
-const PROMPTS = [...require('../prompts').PROMPTS, ...CHEEKY.PROMPTS];
+const { KIDS, ADULT, X } = require('../styles');
+const { PROMPTS } = require('../prompts');
 
 const gaps = (q) => (q.match(/_{4,}/g) || []).length;
 
@@ -56,7 +56,7 @@ test('a full game from create to results', async () => {
     await Promise.all([host.open, nan.open, dad.open]);
 
     host.send({ t: 'create', name: 'Mum' });
-    host.send({ t: 'settings', settings: { robot: false } }); // this game is humans only
+    host.send({ t: 'settings', settings: { robot: false, packs: ['family'] } }); // this game is humans only
     const lobby = await host.until((s) => s.phase === 'lobby' && s.players.length === 1);
     const code = lobby.code;
     assert.match(code, /^[A-Z]{4}$/);
@@ -176,14 +176,11 @@ test('a full game from create to results', async () => {
     assert.strictEqual(host.state.stage, 'vote', 'the host moves things on, not the last score');
     dad.send({ t: 'next' });
     host.send({ t: 'next' });
-    const names1 = await host.until((s) => s.q === 0 && s.stage === 'names');
-    assert.ok(names1.cards.every((c) => c.authors === undefined), 'authors stay secret after the scoring too');
-    assert.ok(!('passed' in names1) && names1.outcome === 'jokeWin');
-    assert.strictEqual(names1.cards[find(names1, 'Beer')].points, 3);
-    assert.strictEqual(names1.cards[find(names1, 'BBQ')].points, 9);
+    // Straight on to the next question: nobody sees how an answer scored.
+    const onward = await host.until((s) => s.q === 1 && s.stage === 'reveal');
+    assert.ok(!/points|outcome|authors/.test(JSON.stringify([onward.cards, onward.outcome])));
 
     // Question 2: three different answers, so everyone scores two.
-    host.send({ t: 'next' });
     await revealAll(1, 3);
     rate(host, 'Binoculars', 1);
     rate(host, 'Bloody everything', 5);
@@ -195,9 +192,6 @@ test('a full game from create to results', async () => {
     assert.strictEqual(half.stage, 'vote', 'Dad still has one to score');
     rate(dad, 'Binoculars', 1);
     await host.until((s) => s.allScored);
-    host.send({ t: 'next' });
-    await host.until((s) => s.q === 1 && s.stage === 'names');
-
     // Question 3: Mum passed. Nan has wandered off, so the host skips her scores.
     host.send({ t: 'next' });
     await revealAll(2, 2);
@@ -210,9 +204,6 @@ test('a full game from create to results', async () => {
     host.send({ t: 'skip', id: nanId });
     await host.until((s) => s.allScored && s.scoring[nanId].skipped);
     host.send({ t: 'next' });
-    await host.until((s) => s.q === 2 && s.stage === 'names');
-
-    host.send({ t: 'next' });
     const end = await dad.until((s) => s.phase === 'results');
     assert.ok(end.finale === 'board' && !end.jokes && !end.awards, 'the leaderboard comes first, on its own');
     // Mum: 3 + 3 + 0. Nan: 3 + 2 + 8. Dad: 9 + 10 + 1.
@@ -220,14 +211,16 @@ test('a full game from create to results', async () => {
     host.send({ t: 'next' });
     const best = await dad.until((s) => s.finale === 'jokes');
     assert.deepStrictEqual(best.jokes.map((j) => [j.text, j.names, j.points]),
-      [['Bloody everything', 'Nan 2', 10], ['BBQ', 'Nan 2', 9], ['Bananas', 'Nan', 8], ['Beer', 'Mum and Nan', 3], ['Biscuits', 'Mum', 3]]);
+      [['Bloody everything', 'Nan 2', undefined], ['BBQ', 'Nan 2', undefined], ['Bananas', 'Nan', undefined], ['Beer', 'Mum and Nan', undefined], ['Biscuits', 'Mum', undefined]], 'best first, without their stars');
+    assert.ok(!JSON.stringify(best.whoSaid).includes('points'));
     assert.strictEqual(best.whoSaid.length, 3);
-    assert.deepStrictEqual(best.whoSaid[2].cards.map((c) => c.by), [['Nan'], ['Nan 2']]);
+    assert.deepStrictEqual(best.whoSaid[2].cards.map((c) => c.by[0]).sort(), ['Nan', 'Nan 2']);
     host.send({ t: 'next' });
     const last = await dad.until((s) => s.finale === 'awards');
     const award = (title) => last.awards.find((a) => a.title === title);
     assert.strictEqual(award('Funniest answer of the game').names, 'Nan 2');
     assert.match(award('Funniest answer of the game').detail, /bloody everything/i);
+    assert.doesNotMatch(award('Funniest answer of the game').detail, /stars/);
     assert.strictEqual(award('Full marks').names, 'Nan 2');
     assert.strictEqual(award('Great minds').names, 'Mum and Nan');
     assert.strictEqual(award('Pass master').names, 'Mum');
@@ -271,7 +264,7 @@ test('people sharing a device all appear in the questions', async () => {
     nan.send({ t: 'removeMate', name: 'lydia 2' });
     await dad.until((s) => s.players[1].mates.length === 0);
     // Three questions name a person, one of them two people: enough for everybody.
-    dad.send({ t: 'settings', settings: { questions: 5, robot: false } });
+    dad.send({ t: 'settings', settings: { questions: 5, robot: false, packs: ['family'] } });
     dad.send({ t: 'start' });
     await dad.until((s) => s.phase === 'rules');
     dad.send({ t: 'next' });
@@ -306,7 +299,7 @@ test('Small-E plays as a competitor, and half a two-gap answer is a pass', async
     assert.ok(lobby.players[2].robot && lobby.settings.robot, 'Small-E plays by default, last in the list');
     assert.deepStrictEqual(await status(), { games: 1, inPlay: 0, devices: 2 });
 
-    mam.send({ t: 'settings', settings: { rounds: 1, questions: 5 } });
+    mam.send({ t: 'settings', settings: { rounds: 1, questions: 5, packs: ['family'] } });
     mam.send({ t: 'start' });
     await mam.until((s) => s.phase === 'rules');
     mam.send({ t: 'next' });
@@ -331,16 +324,14 @@ test('Small-E plays as a competitor, and half a two-gap answer is a pass', async
       await mam.until((s) => s.allScored);
       const theirs = vote.cards.map((c, i) => c.mine || mam.state.cards[i].mine);
       mam.send({ t: 'next' });
-      const named = await mam.until((s) => s.q === q && s.stage === 'names');
-      const his = named.cards[theirs.indexOf(false)];
+      const his = vote.cards[theirs.indexOf(false)];
       const [a, b] = his.text.split(' + ');
       assert.ok(q === two ? isHis(a) && isHis(b) : isHis(his.text) || /^Mam \d$/.test(his.text),
         'his answer is one of his own or one brought back from earlier: ' + his.text);
-      assert.strictEqual(his.points, 2, 'two devices score his card, but he gets what one score would give, like a family card');
-      mam.send({ t: 'next' });
     }
     // Play again starts a fresh game: Small-E can only bring back answers from the game in hand.
     const end = await mam.until((s) => s.phase === 'results');
+    assert.strictEqual(end.players[2].score, 10, 'two devices score his card, but he gets what one score would give, like a family card');
     mam.send({ t: 'next' });
     await mam.until((s) => s.finale === 'jokes');
     assert.deepStrictEqual(mam.state.whoSaid[two].cards.flatMap((c) => c.by).sort(), ['Small-E', 'small-e 2'], 'half an answer is a pass');
@@ -365,14 +356,12 @@ test('Small-E plays as a competitor, and half a two-gap answer is a pass', async
       assert.ok(vote.cards.every((c) => c.authors === undefined), 'no authors reach a device before scoring closes');
       vote.cards.forEach((_, i) => mam.send({ t: 'rate', card: i, stars: 5 }));
       await mam.until((s) => s.allScored);
-      mam.send({ t: 'next' });
-      const named = await mam.until((s) => s.q === q && s.stage === 'names');
-      const his = named.cards.find((c) => !c.mine);
+      const his = vote.cards.find((c) => !c.mine);
       assert.ok(isHis(his.text), 'nothing from the last game comes back: ' + his.text);
-      assert.strictEqual(his.points, 5, 'with Dad gone, one device scored him and nothing is scaled away');
       mam.send({ t: 'next' });
     }
-    assert.strictEqual(end.players[2].score > 0, true, 'Small-E has a score on the leaderboard');
+    const second = await mam.until((s) => s.phase === 'results' || s.phase === 'scores');
+    assert.strictEqual(second.players[2].score, 15, 'with Dad gone, one device scored him and nothing is scaled away');
     assert.strictEqual(end.players[2].score, end.roundPoints['small-e']);
     mam.ws.close();
   } finally {
@@ -674,7 +663,7 @@ test('everybody is described by who they are to the youngest player', async () =
     const peter = device(port);
     await Promise.all([steven.open, peter.open]);
     steven.send({ t: 'create', name: 'Steven', age: 45, mates: [{ name: 'Lydia', age: 8 }] });
-    steven.send({ t: 'settings', settings: { rounds: 2, questions: 10, robot: false } });
+    steven.send({ t: 'settings', settings: { rounds: 2, questions: 10, robot: false, packs: ['family'] } });
     const { code } = await steven.until((s) => s.phase === 'lobby' && s.youngest);
     peter.send({ t: 'join', code, name: 'Peter', age: 74, mates: [{ name: 'Auntie Jean' }] });
     const lobby = await peter.until((s) => s.players.length === 2);
@@ -744,53 +733,70 @@ test('a question moves on by itself when the time is up', async () => {
   }
 });
 
-test('the host picks the type of questions, and the rude ones are never asked with a child playing', async () => {
+test('each pack has its own switch, hands are dealt from the ones that are on, and a child locks the rude ones', async () => {
   const port = PORT + 10;
   const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
     env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((resolve) => server.stdout.once('data', resolve));
-  // A question as it was written, before the names went in.
-  const asWritten = (list, q) => list.some((t) => new RegExp('^' + t.split(/\{\w+\}/).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.+') + '$')
-    .test(q) || t.replace(/\b(Dad|Mum|Nan)\b/g, 'X') === q.replace(/\b(Dad|Mum|Nan|Kev|Jo)\b/g, 'X'));
-  const all = (s) => Object.values(s).flat();
+  const packs = (d, list) => d.send({ t: 'settings', settings: { packs: list } });
+  const are = (list) => (s) => s.settings.packs.join() === list;
+  const questions = (s) => [...s.PROMPTS, ...(s.NAMED || []), ...(s.PAIRS || []), ...s.DOUBLES]
+    .map((q) => new RegExp('^' + q.split(/\{\w+\}/).map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\b(Dad|Mum|Nan|Grandad)\b/g, '.+')).join('.+') + '$'));
+  const isFrom = (s, q) => questions(s).some((r) => r.test(q));
   try {
     const kev = device(port);
     const jo = device(port);
     await Promise.all([kev.open, jo.open]);
     kev.send({ t: 'create', name: 'Kev' });
     const { code } = await kev.until((s) => s.phase === 'lobby');
-    assert.strictEqual(kev.state.settings.style, 'cheeky');
-    kev.send({ t: 'settings', settings: { style: 'filthy' } });
-    kev.send({ t: 'settings', settings: { style: 'adult', rounds: 10, questions: 10 } });
-    await kev.until((s) => s.settings.style === 'adult');
-    // A child arriving, on any device, puts it back.
+    assert.deepStrictEqual(kev.state.settings.packs, ['kids']);
+    packs(kev, ['x', 'filth', 'adult', 'kids']);
+    await kev.until(are('kids,adult,x'));
+    // A child arriving, on any device, switches the rude ones off.
     jo.send({ t: 'join', code, name: 'Jo', mates: [{ name: 'Lydia', age: 8 }] });
-    await kev.until((s) => s.players.length === 3 && s.settings.style === 'cheeky');
-    assert.ok(kev.state.childIn);
-    kev.send({ t: 'settings', settings: { style: 'adult' } });
-    jo.send({ t: 'settings', settings: { style: 'adult' } });
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    assert.strictEqual(kev.state.settings.style, 'cheeky');
+    await kev.until((s) => s.players.length === 3 && s.childIn && are('kids')(s));
+    packs(kev, ['adult']);
+    packs(kev, ['x', 'family']);
+    await kev.until(are('family'));
+    packs(kev, []); // one always stays on
+    packs(jo, ['x']); // only the host
     jo.send({ t: 'removeMate', name: 'Lydia' });
     await kev.until((s) => !s.childIn);
-    kev.send({ t: 'settings', settings: { style: 'adult' } });
-    await kev.until((s) => s.settings.style === 'adult');
+    assert.deepStrictEqual(kev.state.settings.packs, ['family']);
+    packs(kev, ['x']);
+    await kev.until(are('x'));
     jo.send({ t: 'addMate', name: 'Sam', age: 12 });
-    await kev.until((s) => s.settings.style === 'cheeky');
+    await kev.until(are('kids'));
     jo.send({ t: 'removeMate', name: 'Sam' });
     await kev.until((s) => !s.childIn);
 
-    for (const style of ['adult', 'cheeky', 'sweet']) {
-      kev.send({ t: 'settings', settings: { style, rounds: 1, questions: 10 } });
-      await kev.until((s) => s.settings.style === style);
+    for (const [list, sets] of [[['kids'], [KIDS]], [['adult'], [ADULT]], [['x'], [X]], [['adult', 'x'], [ADULT, X]], [['family'], []]]) {
+      packs(kev, list);
+      kev.send({ t: 'settings', settings: { rounds: 1, questions: 10 } });
+      await kev.until((s) => are(list.join())(s) && s.settings.questions === 10);
       kev.send({ t: 'start' });
       kev.send({ t: 'next' });
-      const round = await kev.until((s) => s.phase === 'playing');
-      assert.strictEqual(round.questions.length, 10);
-      assert.strictEqual(new Set(round.questions).size, 10);
-      const rude = round.questions.filter((q) => asWritten(all(ADULT), q)).length;
-      assert.strictEqual(rude, style === 'adult' ? 10 : 0, style + ': ' + round.questions.join(' | '));
-      if (style === 'sweet') assert.ok(!round.questions.some((q) => asWritten(all(CHEEKY), q)));
+      const first = await kev.until((s) => s.phase === 'playing');
+      await jo.until((s) => s.phase === 'playing');
+      assert.strictEqual(new Set(first.questions).size, 10);
+      if (sets.length) {
+        for (const q of first.questions) assert.ok(sets.some((s) => isFrom(s, q)), list + ': ' + q);
+        const cards = [...sets.flatMap((s) => s.CARDS), ...KIDS.CARDS];
+        assert.ok(first.hand.length === 6 && first.hand.every((c) => cards.includes(c)));
+        assert.strictEqual(new Set([...first.hand, ...jo.state.hand]).size, 12, 'nobody holds the same card');
+        if (list.includes('x')) assert.ok(!first.questions.some((q) => /Kev|Jo\b/.test(q)), 'X-rated names nobody');
+        else assert.ok([2, 3, 4].includes(first.questions.filter((q) => /Kev|Jo\b/.test(q)).length), 'a roast now and then');
+        // Playing a card brings two new ones: that one and the oldest are replaced.
+        const [oldest, , played] = first.hand;
+        kev.send({ t: 'answers', answers: [played] });
+        kev.send({ t: 'done', q: 0 });
+        jo.send({ t: 'done', q: 0 });
+        const second = await kev.until((s) => s.ask === 1);
+        assert.strictEqual(second.hand.length, 6);
+        assert.ok(!second.hand.includes(oldest) && !second.hand.includes(played));
+        assert.strictEqual(second.hand.filter((c) => first.hand.includes(c)).length, 4);
+        await jo.until((s) => s.ask === 1);
+      } else assert.strictEqual(first.hand, undefined, 'the family questions are typed');
       finishRound(kev);
       while (kev.state.phase !== 'lobby') {
         const was = JSON.stringify([kev.state.phase, kev.state.q, kev.state.stage, kev.state.revealed, kev.state.finale]);
@@ -800,12 +806,56 @@ test('the host picks the type of questions, and the rude ones are never asked wi
             d.state.cards.forEach((_, card) => d.send({ t: 'rate', card, stars: 3 }));
           }
           await kev.until((s) => s.allScored);
-          if (style !== 'adult') assert.ok(!kev.state.cards.some((c) => Object.values(RUDE).flat().includes(c.text)));
         }
         kev.send({ t: 'next' });
         await kev.until((s) => JSON.stringify([s.phase, s.q, s.stage, s.revealed, s.finale]) !== was);
       }
     }
+    for (const d of [kev, jo]) d.ws.close();
+  } finally {
+    server.kill();
+  }
+});
+
+test('each player can scrap one question a game, and everybody gets a new one', async () => {
+  const port = PORT + 11;
+  const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+    env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'inherit'] });
+  await new Promise((resolve) => server.stdout.once('data', resolve));
+  try {
+    const kev = device(port);
+    const jo = device(port);
+    await Promise.all([kev.open, jo.open]);
+    kev.send({ t: 'create', name: 'Kev' });
+    const { code } = await kev.until((s) => s.phase === 'lobby');
+    jo.send({ t: 'join', code, name: 'Jo' });
+    await kev.until((s) => s.players.length === 3);
+    kev.send({ t: 'settings', settings: { questions: 3 } });
+    kev.send({ t: 'start' });
+    kev.send({ t: 'next' });
+    const first = await kev.until((s) => s.phase === 'playing');
+    await jo.until((s) => s.phase === 'playing');
+    kev.send({ t: 'answers', answers: ['Something about the old one'], swaps: 0 });
+    kev.send({ t: 'done', q: 0, swaps: 0 });
+    await jo.until((s) => s.players[0].done);
+    jo.send({ t: 'scrap', q: 0, swaps: 0 });
+    const second = await kev.until((s) => s.swaps === 1);
+    assert.notStrictEqual(second.questions[0], first.questions[0]);
+    assert.deepStrictEqual(second.questions.slice(1), first.questions.slice(1));
+    assert.ok(second.ask === 0 && !second.players[0].done && !second.myAnswers[0], 'everyone starts it afresh');
+    assert.strictEqual(second.scrappedBy, second.players[1].id);
+    await jo.until((s) => s.swaps === 1);
+    assert.ok(second.canScrap && !jo.state.canScrap);
+    // A late answer to the old question, and a second go at scrapping, do nothing.
+    kev.send({ t: 'answers', answers: ['Something about the old one'], swaps: 0 });
+    kev.send({ t: 'done', q: 0, swaps: 0 });
+    jo.send({ t: 'scrap', q: 0, swaps: 1 });
+    kev.send({ t: 'scrap', q: 0, swaps: 0 });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.ok(kev.state.swaps === 1 && !kev.state.players[0].done);
+    kev.send({ t: 'moveOn', q: 0 });
+    const next = await kev.until((s) => s.ask === 1);
+    assert.ok(next.scrappedBy === null && next.canScrap, 'the note goes, and Kev still has his');
     for (const d of [kev, jo]) d.ws.close();
   } finally {
     server.kill();
