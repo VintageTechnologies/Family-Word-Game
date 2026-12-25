@@ -34,6 +34,7 @@ const TYPES = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.webp': 'image/webp',
+  '.webmanifest': 'application/manifest+json',
   '.ico': 'image/x-icon'
 };
 
@@ -431,4 +432,5 @@ setInterval(() => {
 }, 30000).unref();
 
 server.listen(PORT, () => console.log(`Family Word Game listening on ${PORT}`));
+
 

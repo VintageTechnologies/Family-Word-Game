@@ -8,7 +8,7 @@ Help players look up from their iPads and play together. Use British English, cl
 
 ## Artwork
 
-Pip is the sky-blue baby dragon from Bernie Town. Keep his star pendant, lilac wings and gold markings. The original character is in public/pip.webp. Use public/village.webp behind gameplay and public/welcome.webp for the title and illustrated actions. The home layout crops that image in CSS. Check both orientations if its proportions change. Keep fields, buttons and scores as accessible HTML and respect reduced motion.
+Small-E is the yellow robot host with a star antenna, cyan smile and blue bow tie. Use public/workshop.webp behind play, public/small-e.webp for the host and public/console.webp for the title and action illustrations. Keep the example B out of live rounds. Check the real HTML controls in both orientations and respect reduced motion.
 
 ## Code and checks
 
@@ -20,3 +20,4 @@ Pip is the sky-blue baby dragon from Bernie Town. Keep his star pendant, lilac w
 ## Releases and handover
 
 Check the latest main and open pull requests before editing. Record changes, tests and remaining questions in GitHub. For a production release check the Railway family-word-game service, deployed revision, /health and the actual game page. Restarting the server clears in-memory rooms. Keep secrets and player data out of logs and issues.
+
