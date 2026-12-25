@@ -177,10 +177,22 @@ input.passed { border-style: dashed; border-color: var(--yellow); background: #f
   --pearl:linear-gradient(#fffef7,#fff1dd 68%,#ffddaf);
   --rim:0 0 0 2px #ae580c, inset 0 0 0 2px #fff8cf, 0 5px 10px #1c063b55;
 }
-body { background:#081a50; }
+body { background:#431a18; }
+/* The stage belongs to the page rather than being fixed to the window: iPhone Safari cuts
+   fixed layers off at its toolbar but lets the page run on underneath. The arch and the floor
+   keep their size and only the curtains between them stretch on a longer page. */
+body {position:relative;min-height:max(100dvh,var(--page,0px))}
 body::before {
-  content:""; position:fixed; inset:0; z-index:-1;
-  background:url(stage.webp) center/100% 100% no-repeat;
+  content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;
+  --screen:max(100lvh,var(--page,0px));
+  border-style:solid; border-color:transparent;
+  border-width:calc(var(--screen)*.25) 0 calc(var(--screen)*.3);
+  border-image:url(stage.webp) 25% 0 30% 0 fill stretch;
+}
+/* Melt the top edge into the strip behind the clock, which Safari fills with a plain colour. */
+body::after {
+  content:""; position:absolute; inset:0 0 auto; height:46px; z-index:-1; pointer-events:none;
+  background:linear-gradient(#431a18,#431a1800);
 }
 #app {max-width:680px}
 .card,.topbar,button:not(.badge),.letter {
@@ -452,3 +464,34 @@ button.star[aria-pressed=true] {box-shadow:0 0 0 2px #243772}
 .roster button.ghost {flex:none;width:44px;height:44px;min-height:0;padding:0;font-size:1rem}
 .confirm p {margin:8px 0 12px}
 @media(prefers-reduced-motion:no-preference){.roster li.new {animation:pop .5s cubic-bezier(.2,1.6,.4,1)}}
+
+/* scoring: slide along the stars, or thumbs-down */
+.starrow {touch-action:pan-y;user-select:none;-webkit-user-select:none}
+button.down {width:auto;min-height:44px;padding:6px 16px;font-size:.95rem;background:#e5ebfc;color:var(--ink);border:1px solid #b0bce2;box-shadow:none;border-radius:999px}
+button.down.on {background:#ffd0d0;border-color:var(--red)}
+
+/* joining: who is playing, then the game code */
+#app[data-phase=enter] {max-width:560px}
+.marquee {margin:0 auto 10px;max-width:min(100%,46vh)}
+.marquee img {width:100%;height:auto;display:block;border-radius:18px}
+.enter {display:grid;gap:6px}
+.enter .step {margin:0;font-weight:900;font-size:.85rem;letter-spacing:.08em;text-transform:uppercase;color:var(--purple)}
+.enter h2 {margin:0 0 6px;font-size:1.5rem}
+.enter h3 {margin:14px 0 0;font-size:1.1rem}
+.enter label {font-weight:900;margin-top:8px}
+.enter h2 label {margin:0}
+.enter .hint {margin:0}
+.enter #age {max-width:8em}
+.enter #code {text-transform:uppercase;letter-spacing:.3em;text-align:center;font-size:2rem;font-weight:900}
+.enter #code::placeholder {opacity:.35}
+.addmate input.age {flex:none;width:4.6em;text-align:center}
+.enter .addmate button {flex:none;width:auto;padding-inline:18px}
+.enter .error {margin:8px 0 0}
+@media(max-height:520px) and (orientation:landscape) {.marquee {display:none}}
+
+/* questions players write */
+.gift {display:grid;gap:6px}
+.gift label {font-weight:900;margin-top:6px}
+.given {margin:0;padding-left:1.2em;overflow-wrap:anywhere}
+.gift textarea {width:100%;padding:12px 14px;border:3px solid #cfc8ee;border-radius:14px;font:inherit;font-weight:700;color:var(--ink);background:#fff;resize:vertical}
+.gift textarea:focus {border-color:var(--purple);outline:4px solid #119ae9}

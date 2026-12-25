@@ -4,7 +4,11 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "theme_color": "#081a50",
-  "background_color": "#081a50",
-  "icons": [{"src":"robot.png","sizes":"180x180","type":"image/png"}]
+  "theme_color": "#431a18",
+  "background_color": "#431a18",
+  "icons": [
+    {"src":"icon-180.png","sizes":"180x180","type":"image/png"},
+    {"src":"icon-512.png","sizes":"512x512","type":"image/png"},
+    {"src":"icon-mask-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
+  ]
 }

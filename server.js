@@ -4,14 +4,19 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
-const { PROMPTS, NAMED, PAIRS, DOUBLES, ORIGINALS, materialFor } = require('./prompts');
+const { PROMPTS, NAMED, PAIRS, DOUBLES, ORIGINALS, materialFor, shapeOf } = require('./prompts');
+const learn = require('./learn');
+const added = require('./added');
 const { buildCards, tally, bestAnswer, awards, MAX_STARS } = require('./scoring');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
 const MAX_PLAYERS = 16;
 const ROBOT = { id: 'small-e', name: 'Small-E' }; // the host, when he plays as a competitor
-const MAX_MATES = 5; // extra people sharing one player's device
+const MAX_MATES = 5;
+const MAX_ADDED = 20;   // questions one device can add for the next game
+const YOUNG = 10;       // anyone under this age gets extra time
+const EXTRA_TIME = 0.5; // half as long again // extra people sharing one player's device
 const REVEAL_MS = 3500;
 const ROOM_IDLE_MS = 3 * 60 * 60 * 1000;
 
@@ -52,11 +57,22 @@ const server = http.createServer((req, res) => {
       devices: live.reduce((n, r) => n + r.players.filter((p) => p.ws).length, 0)
     }));
   }
+  if (url.pathname === '/api/added' && req.method === 'POST') {
+    let body = '';
+    req.on('data', (d) => { body += d; if (body.length > 4096) req.destroy(); });
+    req.on('end', () => {
+      let answer;
+      try { answer = added.owner(JSON.parse(body) || {}); } catch (err) { answer = [400, { error: 'Something went wrong. Try again.' }]; }
+      res.writeHead(answer[0], { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(answer[1]));
+    });
+    return;
+  }
   if (url.pathname === '/health') {
     res.writeHead(200, { 'Content-Type': 'text/plain' });
     return res.end('ok');
   }
-  const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+  const rel = url.pathname === '/' ? 'index.html' : url.pathname === '/questions' ? 'questions.html' : url.pathname.slice(1);
   const file = path.normalize(path.join(PUBLIC, rel));
   if (!file.startsWith(PUBLIC + path.sep)) {
     res.writeHead(403);
@@ -117,12 +133,33 @@ function send(ws, msg) {
 
 // ---------- room state ----------
 
+// Ages are optional, stay in memory for the game only, and are never sent to other players.
+const cleanAge = (raw) => {
+  const age = Math.floor(Number(raw));
+  return raw !== '' && raw != null && age >= 1 && age <= 120 ? age : null;
+};
+// A device gets extra time when anyone playing on it is young.
+const isYoung = (p) => [p.age, ...Object.values(p.mateAges)].some((a) => a !== null && a < YOUNG);
+
+// Who is playing on a new device: the player's age, and their team with ages.
+function describe(player, m, room) {
+  player.age = cleanAge(m.age);
+  for (const mate of Array.isArray(m.mates) ? m.mates.slice(0, MAX_MATES) : []) {
+    if (!mate || !String(mate.name || '').trim()) continue;
+    const name = cleanName(mate.name, room);
+    player.mates.push(name);
+    player.mateAges[name] = cleanAge(mate.age);
+  }
+}
+
 function newPlayer(name) {
   return {
     id: crypto.randomBytes(6).toString('hex'),
     token: crypto.randomBytes(16).toString('hex'),
     name,
     mates: [],
+    age: null,
+    mateAges: {},
     score: 0,
     ws: null
   };
@@ -134,13 +171,17 @@ function resetGame(room) {
   room.showSeed = crypto.randomInt(1000000);
   room.usedPrompts = [];
   room.nameQueue = [];
+  room.questionChoice = {}; // at the end: 'writing', 'added' or 'no' for each player
   room.robotScore = 0;
   room.robotAnswers = [];
   room.robotUsed = [];
+  room.borrowed = [];  // family answers Small-E has brought back: never learnt from
+  room.templates = [];
   room.questions = [];
   room.answers = {};
   room.done = new Set();
   room.endsAt = null;
+  room.lateEndsAt = null;
   room.q = 0;          // which question is on stage during review
   room.stage = null;   // reveal -> vote -> names
   room.cardSets = [];  // one list of anonymous answer cards per question
@@ -152,10 +193,28 @@ function resetGame(room) {
 }
 
 const cardsNow = (room) => room.cardSets[room.q] || [];
+// Small-E's card, when it is one of his own lines and nobody else wrote the same.
+const robotCard = (room) => cardsNow(room).find((c) =>
+  c.authors.length === 1 && c.authors[0] === ROBOT.id && !room.borrowed.includes(c.text));
+
+// When the host moves on from a question, note how Small-E's answer went down.
+function learnFrom(room) {
+  const card = robotCard(room);
+  if (!card || !room.templates[room.q]) return;
+  learn.record({
+    answer: card.text,
+    shape: shapeOf(room.templates[room.q]),
+    stars: card.stars || 0,
+    raters: card.raters,
+    // A thumbs-down is a score of 0: the answer did not fit the question.
+    downs: Object.values(room.ratings).filter((given) => given[cardsNow(room).indexOf(card)] === 0).length,
+    devices: card.raters
+  });
+}
 // The cards a player scores: every one they did not write.
 const toScore = (room, p) => cardsNow(room).map((c, i) => (c.authors.includes(p.id) ? -1 : i)).filter((i) => i >= 0);
 const mayVote = (room, p) => toScore(room, p).length > 0;
-const finished = (room, p) => toScore(room, p).every((i) => (room.ratings[p.id] || {})[i]);
+const finished = (room, p) => toScore(room, p).every((i) => (room.ratings[p.id] || {})[i] !== undefined);
 const canVote = (room) => room.players.length >= MIN_SCORERS && room.players.some((p) => p.ws && mayVote(room, p));
 
 // What one player is allowed to see. Answers stay private while playing, and
@@ -188,9 +247,21 @@ function viewFor(room, player) {
   }
   if (['playing', 'review', 'scores'].includes(room.phase)) {
     v.questions = room.questions;
+    v.questionBy = room.questionBy;
+  }
+  if (room.phase === 'lobby' || room.phase === 'results') {
+    v.addedCount = room.added.filter((a) => !a.asked).length;
+  }
+  if (room.phase === 'results') {
+    // Everyone is asked if they want to write a question for the next game.
+    v.myAdded = room.added.filter((a) => a.player === player.id && !a.asked).map((a) => ({ text: a.text, by: a.by }));
+    v.questionChoice = Object.fromEntries(room.players.map((p) => [p.id, room.questionChoice[p.id] || 'asked']));
   }
   if (room.phase === 'playing') {
-    v.endsAt = room.endsAt;
+    // Younger players' devices run to the later time.
+    v.endsAt = isYoung(player) ? room.lateEndsAt : room.endsAt;
+    v.extraTime = !!room.endsAt && isYoung(player);
+    v.othersHaveLonger = room.lateEndsAt !== room.endsAt;
     v.myAnswers = room.answers[player.id] || [];
   }
   if (room.phase === 'review') {
@@ -236,37 +307,46 @@ function broadcast(room) {
 // Small-E's answer: usually one of his own, but now and then he brings back
 // an answer the family liked earlier in the game.
 function robotAnswer(room, question) {
-  const options = materialFor(question, room.robotUsed);
-  const tailored = () => {
-    const answer = pick(options);
-    const parts = Array.isArray(answer) ? answer : [answer];
+  const shape = shapeOf(question);
+  const random = () => crypto.randomInt(1000000) / 1000000;
+  const use = (answer) => {
+    const parts = [].concat(answer);
     room.robotUsed.push(...parts);
     return parts.join(' + ');
   };
+  // Lines written for this kind of question first; his general list is made of things.
   const own = () => {
-    let fresh = ORIGINALS.filter((a) => !room.robotUsed.includes(a));
+    let fresh = materialFor(question, room.robotUsed);
+    if (!fresh.length && shape !== 'thing' && shape !== 'pair') fresh = materialFor(question, []);
+    if (!fresh.length) fresh = ORIGINALS.filter((a) => !room.robotUsed.includes(a));
     if (!fresh.length) { room.robotUsed = []; fresh = ORIGINALS; }
-    const a = pick(fresh);
-    room.robotUsed.push(a);
-    return a;
+    return use(learn.choose(fresh, shape, random));
   };
-  if ((question.match(/_{4,}/g) || []).length > 1) return options.length ? tailored() : own() + ' + ' + own();
+  if (shape === 'pair') return materialFor(question, room.robotUsed).length ? own() : own() + ' + ' + own();
+  // Now and then he brings back a family favourite, but only where a thing fits the question.
   const hits = room.history.flatMap((h) => h.cards)
     .filter((c) => c.points > 0 && !c.authors.includes(ROBOT.id) && !room.robotUsed.includes(c.text));
-  if (hits.length && crypto.randomInt(3) === 0) {
+  if (shape === 'thing' && hits.length && crypto.randomInt(3) === 0) {
     const best = hits.reduce((a, b) => (b.points > a.points ? b : a));
-    room.robotUsed.push(best.text);
-    return best.text;
+    room.borrowed.push(best.text);
+    return use(best.text);
   }
-  return options.length ? tailored() : own();
+  return own();
 }
 
 function startRound(room) {
   clearTimeout(room.timer);
   room.round += 1;
 
-  // About half the questions are about the people playing, sharing the names round fairly.
-  const count = room.settings.questions;
+  // Questions the players wrote come first, taking turns between devices if there are too many.
+  const turns = {};
+  const theirs = shuffle(room.added.filter((a) => !a.asked))
+    .map((a) => ({ a, turn: (turns[a.player] = (turns[a.player] || 0) + 1) }))
+    .sort((x, y) => x.turn - y.turn).slice(0, room.settings.questions).map((x) => x.a);
+  for (const a of theirs) a.asked = true;
+
+  // About half the rest are about the people playing, sharing the names round fairly.
+  const count = room.settings.questions - theirs.length;
   const unused = (list, n) => {
     let fresh = list.filter((c) => !room.usedPrompts.includes(c));
     if (fresh.length < n) {
@@ -293,13 +373,18 @@ function startRound(room) {
   };
   // One question a round has two gaps to fill.
   const doubles = count - aboutUs >= 2 ? 1 : 0;
-  room.questions = shuffle([
-    ...unused(PAIRS, pairs).map(fill),
-    ...unused(NAMED, aboutUs - pairs).map(fill),
-    ...unused(DOUBLES, doubles).map((q) => (q.includes('{name}') ? fill(q) : q)),
-    ...unused(PROMPTS, count - aboutUs - doubles)
+  // The wording without names is kept beside each question: it is what Small-E learns from.
+  const list = shuffle([
+    ...theirs.map((a) => ({ q: a.text, by: a.by })),
+    ...[...unused(PAIRS, pairs),
+    ...unused(NAMED, aboutUs - pairs),
+    ...unused(DOUBLES, doubles),
+    ...unused(PROMPTS, count - aboutUs - doubles)].map((q) => ({ q, by: null }))
   ]);
-  room.robotAnswers = room.settings.robot ? room.questions.map((q) => robotAnswer(room, q)) : [];
+  room.templates = list.map((x) => x.q);
+  room.questionBy = list.map((x) => x.by);
+  room.questions = room.templates.map((q) => (q.includes('{name}') ? fill(q) : q));
+  room.robotAnswers = room.settings.robot ? room.templates.map((q) => robotAnswer(room, q)) : [];
 
   room.answers = {};
   room.done = new Set();
@@ -311,13 +396,22 @@ function startRound(room) {
   room.phase = 'reveal';
   broadcast(room);
 
-  room.timer = setTimeout(() => {
-    room.phase = 'playing';
-    const secs = room.settings.timer;
-    room.endsAt = secs ? Date.now() + secs * 1000 : null;
-    if (secs) room.timer = setTimeout(() => endRound(room), secs * 1000 + 400);
-    broadcast(room);
-  }, REVEAL_MS);
+  room.timer = setTimeout(() => beginPlaying(room), REVEAL_MS);
+}
+
+function beginPlaying(room) {
+  room.phase = 'playing';
+  const secs = room.settings.timer;
+  const extra = room.players.some(isYoung) ? secs * EXTRA_TIME : 0;
+  room.endsAt = secs ? Date.now() + secs * 1000 : null;
+  room.lateEndsAt = secs ? room.endsAt + extra * 1000 : null;
+  timeRound(room);
+  broadcast(room);
+}
+
+function timeRound(room) {
+  clearTimeout(room.timer);
+  if (room.endsAt) room.timer = setTimeout(() => endRound(room), room.lateEndsAt - Date.now() + 400);
 }
 
 function endRound(room) {
@@ -366,6 +460,7 @@ function showNames(room) {
   const family = cards.filter((c) => !c.authors.includes(ROBOT.id) && c.raters > 0);
   for (const c of cards) {
     if (c.authors.length === 1 && c.authors[0] === ROBOT.id && c.raters > 0) {
+      c.stars = c.points; // the unscaled total, which is what he learns from
       const typical = family.length
         ? family.reduce((n, f) => n + f.raters, 0) / family.length
         : Math.max(1, c.raters - 1);
@@ -394,9 +489,11 @@ function next(room) {
     } else if (room.stage === 'vote') {
       showNames(room);
     } else if (room.q < room.questions.length - 1) {
+      learnFrom(room);
       room.q += 1;
       stageQuestion(room);
     } else {
+      learnFrom(room);
       room.phase = room.round >= room.settings.rounds ? 'results' : 'scores';
     }
     broadcast(room);
@@ -448,7 +545,8 @@ function onMessage(ws, m) {
   if (m.t === 'create') {
     const code = makeCode();
     const player = newPlayer(cleanName(m.name));
-    const room = { code, players: [player], hostId: player.id, settings: { ...DEFAULTS }, timer: null };
+    const room = { code, players: [player], hostId: player.id, settings: { ...DEFAULTS }, timer: null, added: [] };
+    describe(player, m, room);
     resetGame(room);
     rooms.set(code, room);
     return attach(ws, room, player);
@@ -465,6 +563,7 @@ function onMessage(ws, m) {
     if (room.players.length >= MAX_PLAYERS) return send(ws, { t: 'error', msg: 'That game is full (16 players).' });
     const player = newPlayer(cleanName(m.name, room));
     room.players.push(player);
+    describe(player, m, room);
     return attach(ws, room, player);
   }
 
@@ -488,9 +587,32 @@ function onMessage(ws, m) {
       if (!isHost || room.phase !== 'lobby') return;
       applySettings(room, m.settings);
       return broadcast(room);
+    case 'wantQuestion':
+      if (room.phase !== 'results') return;
+      room.questionChoice[player.id] = m.want ? 'writing'
+        : room.added.some((a) => a.player === player.id && !a.asked) ? 'added' : 'no';
+      return broadcast(room);
+    case 'addQuestion': {
+      // A question for the next game, recorded with the name of whoever wrote it.
+      if (room.phase !== 'results') return;
+      const text = String(m.text || '').replace(/[{}]/g, '').replace(/_{2,}/g, '________')
+        .replace(/\s+/g, ' ').trim().slice(0, 140);
+      const by = peopleOf(player).includes(m.by) ? m.by : player.name;
+      if (text.length < 4 || (text.match(/_{4,}/g) || []).length > 2) return;
+      if (room.added.filter((a) => a.player === player.id && !a.asked).length >= MAX_ADDED) return;
+      if (room.added.some((a) => a.text.toLowerCase() === text.toLowerCase())) return;
+      room.added.push({ text, by, player: player.id, asked: false });
+      added.add({ text, by, game: room.code });
+      room.questionChoice[player.id] = 'added';
+      return broadcast(room);
+    }
     case 'addMate':
       if (room.phase !== 'lobby' || player.mates.length >= MAX_MATES || !String(m.name || '').trim()) return;
-      player.mates.push(cleanName(m.name, room));
+      {
+        const name = cleanName(m.name, room);
+        player.mates.push(name);
+        player.mateAges[name] = cleanAge(m.age);
+      }
       return broadcast(room);
     case 'kick': {
       // The host can clear out anyone who joined twice or is not playing.
@@ -504,6 +626,7 @@ function onMessage(ws, m) {
     case 'removeMate':
       if (room.phase !== 'lobby') return;
       player.mates = player.mates.filter((n) => n !== m.name);
+      delete player.mateAges[m.name];
       return broadcast(room);
     case 'start':
       if (!isHost || room.phase !== 'lobby') return;
@@ -518,7 +641,7 @@ function onMessage(ws, m) {
       const card = cardsNow(room)[m.card];
       const stars = Number(m.stars);
       if (!card || card.authors.includes(player.id)) return; // no scoring your own answer
-      if (!Number.isInteger(stars) || stars < 1 || stars > MAX_STARS) return;
+      if (!Number.isInteger(stars) || stars < 0 || stars > MAX_STARS) return;
       (room.ratings[player.id] = room.ratings[player.id] || {})[m.card] = stars;
       // Scoring closes by itself once everyone has scored every answer.
       if (room.players.filter((p) => p.ws && mayVote(room, p)).every((p) => finished(room, p))) showNames(room);
@@ -566,5 +689,56 @@ setInterval(() => {
     }
   }
 }, 10000).unref(); // a device that vanishes shows as lost within about 20 seconds
+
+// Games in progress are written down every few seconds and picked up again after a release or
+// restart; everyone's device rejoins by itself. A game goes from the file when it is forgotten.
+const GAMES = process.env.DATA_DIR ? path.join(process.env.DATA_DIR, 'games.json') : null;
+let gamesSaved = '[]';
+
+function saveGames() {
+  if (!GAMES) return;
+  const list = [...rooms.values()].map((r) => ({
+    ...r,
+    timer: null,
+    done: [...r.done],
+    // Ages are never written down, only whether this device gets extra time.
+    players: r.players.map((p) => ({ ...p, ws: null, age: isYoung(p) ? 1 : null, mateAges: {} }))
+  }));
+  const text = JSON.stringify(list);
+  if (text === gamesSaved) return;
+  fs.writeFileSync(GAMES + '.tmp', JSON.stringify({ at: Date.now(), list }));
+  fs.renameSync(GAMES + '.tmp', GAMES);
+  gamesSaved = text;
+}
+
+function loadGames() {
+  if (!GAMES || !fs.existsSync(GAMES)) return;
+  const { at, list } = JSON.parse(fs.readFileSync(GAMES, 'utf8'));
+  const away = Date.now() - at;
+  for (const room of list) {
+    if (room.touched < Date.now() - ROOM_IDLE_MS) continue;
+    room.done = new Set(room.done);
+    rooms.set(room.code, room);
+    // Nobody loses thinking time to a restart.
+    if (room.phase === 'reveal') room.timer = setTimeout(() => beginPlaying(room), REVEAL_MS);
+    if (room.phase === 'playing' && room.endsAt) {
+      room.endsAt += away;
+      room.lateEndsAt += away;
+      timeRound(room);
+    }
+  }
+}
+
+const tryTo = (what, fn) => { try { fn(); } catch (err) { console.error('could not ' + what, err.message); } };
+if (GAMES) fs.mkdirSync(path.dirname(GAMES), { recursive: true });
+tryTo('pick up saved games', loadGames);
+setInterval(() => tryTo('save games', saveGames), 3000).unref();
+
+// Railway stops the old version on a release: write everything down first.
+process.on('SIGTERM', () => {
+  tryTo('save games', saveGames);
+  learn.save();
+  process.exit(0);
+});
 
 server.listen(PORT, () => console.log(`Funny Vs Family listening on ${PORT}`));

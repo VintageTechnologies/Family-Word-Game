@@ -157,7 +157,8 @@ test('a full game from create to results', async () => {
     await revealAll(1, 3);
     rate(host, 'Binoculars', 1);
     rate(host, 'Bloody everything', 5);
-    rate(nan2, 'Biscuits', 2);
+    rate(nan2, 'Biscuits', 0); // a thumbs-down: worth nothing, but it counts as scored
+    rate(nan2, 'Biscuits', -1);
     rate(nan2, 'Bloody everything', 5);
     rate(dad, 'Biscuits', 3);
     const half = await host.until((s) => s.voted === 2);
@@ -179,8 +180,8 @@ test('a full game from create to results', async () => {
 
     host.send({ t: 'next' });
     const end = await dad.until((s) => s.phase === 'results');
-    // Mum: 3 + 5 + 0. Nan: 3 + 2 + 8. Dad: 9 + 10 + 1.
-    assert.deepStrictEqual(end.players.map((p) => p.score), [8, 13, 20]);
+    // Mum: 3 + 3 + 0. Nan: 3 + 2 + 8. Dad: 9 + 10 + 1.
+    assert.deepStrictEqual(end.players.map((p) => p.score), [6, 13, 20]);
     const award = (title) => end.awards.find((a) => a.title === title);
     assert.strictEqual(award('Funniest answer of the game').names, 'Nan 2');
     assert.match(award('Funniest answer of the game').detail, /Bloody everything/);
@@ -233,7 +234,7 @@ test('people sharing a device all appear in the questions', async () => {
     dad.send({ t: 'next' });
     const round = await dad.until((s) => s.phase === 'playing');
     assert.strictEqual(round.questions.filter((q) => gaps(q) === 2).length, 1, 'one question has two gaps');
-    const about = round.questions.filter((q) => !PROMPTS.includes(q) && gaps(q) < 2).join(' | ');
+    const about = round.questions.filter((q) => !PROMPTS.includes(q)).join(' | ');
     for (const name of ['Dad', 'Lydia', 'Nan']) assert.ok(about.includes(name), name + ' is missing from ' + about);
     for (const d of [dad, nan]) d.ws.close();
   } finally {
@@ -359,5 +360,226 @@ test('the host sees everyone arrive, and can remove a duplicate', async () => {
     for (const d of [host, first, second, wrong]) d.ws.close();
   } finally {
     server.kill();
+  }
+});
+
+test('ages stay private, teams arrive with the player, and under-10s get extra time', async () => {
+  const port = PORT + 4;
+  const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+    env: { ...process.env, PORT: String(port) },
+    stdio: ['ignore', 'pipe', 'inherit']
+  });
+  await new Promise((resolve) => server.stdout.once('data', resolve));
+  try {
+    const dad = device(port);
+    const nan = device(port);
+    await Promise.all([dad.open, nan.open]);
+    dad.send({ t: 'create', name: 'Dad', age: '44', mates: [{ name: 'Lydia', age: 7 }, { name: ' ' }] });
+    dad.send({ t: 'settings', settings: { robot: false, timer: 60, questions: 3 } });
+    const { code } = await dad.until((s) => s.phase === 'lobby' && s.players.length === 1);
+    nan.send({ t: 'join', code, name: 'Nan', age: 'old enough', mates: [{ name: 'lydia', age: 80 }] });
+    const lobby = await nan.until((s) => s.players.length === 2);
+    assert.deepStrictEqual(lobby.players.map((p) => p.label), ['Dad & Lydia', 'Nan & lydia 2']);
+    assert.ok(!JSON.stringify(lobby).includes('"age"') && !JSON.stringify(lobby).includes('mateAges'), 'no ages are sent to devices');
+    dad.send({ t: 'start' });
+    await dad.until((s) => s.phase === 'rules');
+    dad.send({ t: 'next' });
+    const young = await dad.until((s) => s.phase === 'playing');
+    const older = await nan.until((s) => s.phase === 'playing');
+    assert.ok(young.extraTime && !older.extraTime && older.othersHaveLonger);
+    assert.strictEqual(young.endsAt - older.endsAt, 30000, 'half as long again for the device with a seven-year-old');
+    for (const d of [dad, nan]) d.ws.close();
+  } finally {
+    server.kill();
+  }
+});
+
+test('at the end players can add questions for the next game, asked in their game only, and the owner sees who wrote them', async () => {
+  const fs = require('node:fs');
+  const port = PORT + 5;
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'fvf-'));
+  const run = async () => {
+    const s = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+      env: { ...process.env, PORT: String(port), DATA_DIR: dir }, stdio: ['ignore', 'pipe', 'inherit'] });
+    await new Promise((resolve) => s.stdout.once('data', resolve));
+    return s;
+  };
+  const stop = async (s) => {
+    if (s.exitCode !== null || s.signalCode) return;
+    s.kill();
+    await new Promise((resolve) => s.once('exit', resolve));
+  };
+  const api = async (body) => {
+    const r = await fetch(`http://localhost:${port}/api/added`, { method: 'POST', body: JSON.stringify(body) });
+    return { status: r.status, ...(await r.json()) };
+  };
+  const begin = async (d) => {
+    d.send({ t: 'start' });
+    await d.until((s) => s.phase === 'rules');
+    d.send({ t: 'next' });
+    return d.until((s) => s.phase === 'playing');
+  };
+  let server = await run();
+  try {
+    const dad = device(port);
+    const nan = device(port);
+    await Promise.all([dad.open, nan.open]);
+    dad.send({ t: 'create', name: 'Dad', mates: [{ name: 'Lydia' }] });
+    dad.send({ t: 'settings', settings: { rounds: 1, questions: 3 } });
+    const { code } = await dad.until((s) => s.phase === 'lobby' && s.settings.questions === 3);
+    nan.send({ t: 'join', code, name: 'Nan' });
+    await nan.until((s) => s.phase === 'lobby');
+    const playTo = async (phase) => {
+      dad.send({ t: 'endRound' });
+      while (dad.state.phase !== phase) {
+        const was = JSON.stringify([dad.state.phase, dad.state.q, dad.state.stage, dad.state.revealed]);
+        if (dad.state.phase === 'review') dad.send({ t: 'next' });
+        await dad.until((s) => JSON.stringify([s.phase, s.q, s.stage, s.revealed]) !== was);
+      }
+    };
+
+    // Only the end of a game is the time to add one, and everybody is asked.
+    dad.send({ t: 'addQuestion', text: 'Far too early' });
+    await begin(dad);
+    await playTo('results');
+    assert.strictEqual(dad.state.addedCount, 0);
+    assert.deepStrictEqual(dad.state.players.filter((p) => !p.robot).map((p) => dad.state.questionChoice[p.id]), ['asked', 'asked']);
+    nan.send({ t: 'wantQuestion', want: false });
+    await dad.until((s) => s.questionChoice[s.players[1].id] === 'no');
+    nan.send({ t: 'wantQuestion', want: true });
+    await dad.until((s) => s.questionChoice[s.players[1].id] === 'writing');
+    for (const n of ['one', 'two', 'three']) dad.send({ t: 'addQuestion', text: `Lydia's  question ${n}`, by: 'Lydia' });
+    dad.send({ t: 'addQuestion', text: "LYDIA'S question one" });     // the same again
+    dad.send({ t: 'addQuestion', text: 'A __ B __ C __ D' });          // too many gaps
+    dad.send({ t: 'addQuestion', text: '  ' });
+    await dad.until((s) => s.addedCount === 3);
+    nan.send({ t: 'addQuestion', text: 'My {name} + ___ = ____', by: 'Lydia' }); // Lydia is not on this device
+    await dad.until((s) => s.addedCount === 4 && s.questionChoice[s.players[1].id] === 'added');
+    assert.strictEqual(dad.state.myAdded.length, 3);
+    await nan.until((s) => s.addedCount === 4);
+    assert.deepStrictEqual(nan.state.myAdded, [{ text: 'My name + ________ = ________', by: 'Nan' }]);
+    assert.ok(!JSON.stringify(nan.state).includes("Lydia's question"), 'nobody sees another device\'s questions early');
+
+    dad.send({ t: 'next' });
+    await dad.until((s) => s.phase === 'lobby' && s.addedCount === 4);
+    dad.send({ t: 'settings', settings: { rounds: 2 } });
+    const one = await begin(dad);
+    assert.strictEqual(one.questions.length, 3);
+    assert.ok(one.questions.includes('My name + ________ = ________'), 'every device gets a turn');
+    one.questions.forEach((q, i) => assert.strictEqual(one.questionBy[i], q.startsWith('Lydia') ? 'Lydia' : 'Nan'));
+
+    // Round two asks the one left over, then goes back to the game's own questions.
+    await playTo('scores');
+    dad.send({ t: 'next' });
+    const two = await dad.until((s) => s.phase === 'playing' && s.round === 2);
+    assert.strictEqual(two.questionBy.filter((b) => b === 'Lydia').length, 1);
+    assert.strictEqual(two.questionBy.filter((b) => b === null).length, 2);
+    assert.ok(!two.questions.some((q) => one.questions.includes(q)));
+
+    assert.strictEqual((await api({ action: 'list', pass: 'guess' })).status, 403);
+    assert.strictEqual((await api({ action: 'claim', pass: 'short' })).status, 400);
+    assert.strictEqual((await api({ action: 'claim', pass: 'test passcode' })).questions.length, 4);
+    assert.strictEqual((await api({ action: 'claim', pass: 'somebody else' })).status, 403);
+    const bad = await api({ action: 'list', pass: 'somebody else' });
+    assert.ok(bad.status === 403 && !bad.questions);
+    const { questions } = await api({ action: 'list', pass: 'test passcode' });
+    assert.deepStrictEqual([questions[0].text, questions[0].by, questions[0].game], ["Lydia's question one", 'Lydia', code]);
+    await api({ action: 'remove', pass: 'test passcode', id: questions[0].id });
+    assert.ok(!fs.readFileSync(path.join(dir, 'added-questions.json'), 'utf8').includes('test passcode'), 'the passcode is not stored');
+
+    // After a restart the list is still there, and another game never gets these questions.
+    dad.ws.close();
+    nan.ws.close();
+    await stop(server);
+    server = await run();
+    const sis = device(port);
+    await sis.open;
+    sis.send({ t: 'create', name: 'Sis' });
+    await sis.until((s) => s.phase === 'lobby');
+    assert.ok((await begin(sis)).questionBy.every((b) => b === null));
+    assert.strictEqual((await api({ action: 'list', pass: 'test passcode' })).questions.length, 3);
+    for (let i = 0; i < 10; i++) await api({ action: 'list', pass: 'wrong' + i });
+    assert.strictEqual((await api({ action: 'list', pass: 'test passcode' })).status, 429, 'guessing is slowed down');
+    sis.ws.close();
+  } finally {
+    await stop(server);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a game in progress carries on after a release', async () => {
+  const fs = require('node:fs');
+  const port = PORT + 6;
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'fvf-'));
+  const run = async () => {
+    const s = spawn('npm', ['start'], { cwd: path.join(__dirname, '..'), env: { ...process.env, PORT: String(port), DATA_DIR: dir }, stdio: ['ignore', 'pipe', 'ignore'] });
+    await new Promise((resolve) => s.stdout.on('data', (d) => /listening/.test(d) && resolve()));
+    return s;
+  };
+  const stop = (s) => new Promise((resolve) => {
+    if (s.exitCode !== null || s.signalCode) return resolve();
+    s.once('exit', resolve);
+    s.kill('SIGTERM');
+  });
+  const back = async (old) => {
+    const d = device(port);
+    await d.open;
+    d.send({ t: 'rejoin', code: old.joined.code, token: old.joined.token });
+    d.joined = old.joined;
+    await d.until((s) => s.code === old.joined.code);
+    return d;
+  };
+  let server = await run();
+  try {
+    let dad = device(port);
+    let nan = device(port);
+    await Promise.all([dad.open, nan.open]);
+    dad.send({ t: 'create', name: 'Dad', mates: [{ name: 'Lydia', age: 7 }] });
+    const { code } = await dad.until((s) => s.phase === 'lobby');
+    dad.send({ t: 'settings', settings: { rounds: 1, questions: 3, timer: 60 } });
+    nan.send({ t: 'join', code, name: 'Nan', age: 83 });
+    await nan.until((s) => s.phase === 'lobby');
+    dad.send({ t: 'start' });
+    await dad.until((s) => s.phase === 'rules');
+    dad.send({ t: 'next' });
+    const before = await dad.until((s) => s.phase === 'playing');
+    dad.send({ t: 'answers', answers: ['Bagpipes', 'Socks', 'Gravy'] });
+    nan.send({ t: 'done' });
+    await dad.until((s) => s.players[1].done);
+
+    await stop(server);
+    const file = fs.readFileSync(path.join(dir, 'games.json'), 'utf8');
+    assert.ok(!/"age":(7|83)|"Lydia":7/.test(file), 'ages are not written down');
+    server = await run();
+    dad = await back(dad);
+    nan = await back(nan);
+    await dad.until((s) => s.players[1].connected);
+    assert.strictEqual(dad.state.phase, 'playing');
+    assert.deepStrictEqual(dad.state.questions, before.questions);
+    assert.deepStrictEqual(dad.state.myAnswers, ['Bagpipes', 'Socks', 'Gravy']);
+    assert.ok(dad.state.extraTime && dad.state.players[1].done);
+    assert.ok(dad.state.endsAt >= before.endsAt && dad.state.endsAt - dad.state.now <= 90000);
+    dad.send({ t: 'done' });
+    await dad.until((s) => s.phase === 'review');
+
+    // And again part-way through scoring.
+    while (dad.state.stage !== 'vote') {
+      const was = dad.state.revealed + dad.state.stage;
+      dad.send({ t: 'next' });
+      await dad.until((s) => s.revealed + s.stage !== was);
+    }
+    const mine = dad.state.cards.findIndex((c) => !c.mine);
+    await nan.until((s) => s.stage === 'vote');
+    dad.send({ t: 'rate', card: mine, stars: 4 });
+    await dad.until((s) => s.myRatings[mine] === 4);
+    await stop(server);
+    server = await run();
+    dad = await back(dad);
+    assert.strictEqual(dad.state.stage, 'vote');
+    assert.strictEqual(dad.state.myRatings[mine], 4);
+    dad.ws.close();
+  } finally {
+    await stop(server);
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

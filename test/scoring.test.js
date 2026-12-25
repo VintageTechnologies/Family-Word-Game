@@ -46,3 +46,37 @@ test('every question about a player has a name slot, and no other question does'
   assert.ok(PROMPTS.every((q) => !q.includes('{name}')));
   assert.strictEqual(new Set([...PROMPTS, ...NAMED]).size, PROMPTS.length + NAMED.length);
 });
+
+test('Small-E has a suitable line for every kind of question', () => {
+  const { PROMPTS, NAMED, PAIRS, shapeOf, materialFor } = require('../prompts');
+  const shapes = {};
+  for (const q of [...PROMPTS, ...NAMED, ...PAIRS]) {
+    const shape = shapeOf(q);
+    shapes[shape] = (shapes[shape] || 0) + 1;
+    if (shape !== 'thing') assert.ok(materialFor(q, []).length >= 10, q);
+  }
+  assert.strictEqual(shapeOf('{name} was found asleep in ________'), 'place');
+  assert.strictEqual(shapeOf('What {name} would text {other} from the moon'), 'said');
+  assert.strictEqual(shapeOf('The elves went on strike because of ________'), 'reason');
+  assert.strictEqual(shapeOf('{name} dared {other} to ________'), 'verb');
+  assert.strictEqual(shapeOf('Something Nan keeps in her handbag'), 'thing');
+});
+
+test('Small-E drops an answer the room says does not fit, and favours the ones that score', () => {
+  const learn = require('../learn');
+  learn.load({});
+  const fresh = learn.weight('The good scissors', 'place');
+  learn.record({ answer: 'The good scissors', shape: 'place', stars: 4, raters: 2, downs: 2, devices: 3 });
+  assert.strictEqual(learn.weight('The good scissors', 'place'), 0, 'most of the room gave it a thumbs-down');
+  assert.ok(learn.weight('The good scissors', 'thing') > 0, 'it can still be used where a thing fits');
+  learn.record({ answer: 'Nan’s airing cupboard', shape: 'place', stars: 14, raters: 3, downs: 0, devices: 3 });
+  learn.record({ answer: 'Row Z, behind a pillar', shape: 'place', stars: 3, raters: 3, downs: 1, devices: 3 });
+  assert.ok(learn.weight('Nan’s airing cupboard', 'place') > fresh);
+  assert.ok(learn.weight('Row Z, behind a pillar', 'place') < fresh);
+  let n = 0;
+  const pick = () => learn.choose(['The good scissors', 'Nan’s airing cupboard', 'Row Z, behind a pillar'], 'place', () => (n++ % 100) / 100);
+  const picks = Array.from({ length: 100 }, pick);
+  assert.ok(!picks.includes('The good scissors'));
+  assert.ok(picks.filter((p) => p.startsWith('Nan')).length > 60);
+  learn.load({});
+});

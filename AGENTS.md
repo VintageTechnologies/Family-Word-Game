@@ -8,7 +8,7 @@ Help players look up from their iPads and play together. Use British English, cl
 
 ## Artwork
 
-Small-E is the yellow robot host with a star antenna, cyan smile and blue bow tie. public/stage.webp is the theatre, public/marquee.webp the title and public/console.webp the source for the two illustrated buttons. The four quadrants in public/expressions.webp are wave, think, cheer and sulk. Keep controls in HTML and respect reduced motion. Use public/show.js for commentary. Only public events may select jokes. Never hint at the author or react to a private rating before scoring closes.
+Small-E is the yellow robot host with a star antenna, cyan smile and blue bow tie. public/stage.webp is the theatre, public/marquee.webp the title, public/icon-180.png, icon-512.png and icon-mask-512.png the app icon and public/console.webp the source for the two illustrated buttons. The four quadrants in public/expressions.webp are wave, think, cheer and sulk. Keep controls in HTML and respect reduced motion. Use public/show.js for commentary. Only public events may select jokes. Never hint at the author or react to a private rating before scoring closes.
 
 ## Code and checks
 

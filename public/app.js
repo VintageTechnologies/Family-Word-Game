@@ -23,6 +23,16 @@
   let seen = null;          // players already shown in the waiting room
   let news = '';            // the latest arrival
 
+  // On an iPhone in Safari the page is made tall enough to reach the bottom of the glass, behind
+  // the toolbar. 47 points is the smallest strip that Safari keeps for the clock at the top.
+  function fitScreen() {
+    const phone = /iPhone/.test(navigator.userAgent) && matchMedia('(orientation: portrait)').matches;
+    const app = navigator.standalone;
+    document.documentElement.style.setProperty('--page', phone ? screen.height - (app ? 0 : 47) + 'px' : '0px');
+  }
+  fitScreen();
+  window.addEventListener('resize', fitScreen);
+
   // ---------- small helpers ----------
 
   function read(key) {
@@ -167,6 +177,7 @@
     confirming = false;
     seen = null;
     news = '';
+    entry.step = 'who';
     write(SESSION, null);
     if (reload) location.href = location.pathname;
   }
@@ -222,30 +233,123 @@
     }).join('');
   }
 
-  function home() {
-    const typedName = document.getElementById('name');
-    const typedCode = document.getElementById('code');
-    // Redrawing must never wipe what somebody has typed.
-    const name = typedName ? typedName.value : read(NAME) || '';
-    const code = typedCode ? typedCode.value : roomFromUrl();
-    return `
+  // Joining takes two steps: who is playing on this device, then the game code.
+  // What is typed lives here, so redrawing the screen never loses it.
+  const saved = read(NAME);
+  const entry = {
+    step: 'who',
+    name: (saved && saved.name) || (typeof saved === 'string' ? saved : ''),
+    age: (saved && saved.age) || '',
+    mates: (saved && Array.isArray(saved.mates)) ? saved.mates : [],
+    mate: '',
+    mateAge: '',
+    code: roomFromUrl()
+  };
+  const remember = () => write(NAME, { name: entry.name, age: entry.age, mates: entry.mates });
+  const whoAmI = () => ({ name: entry.name.trim(), age: entry.age, mates: entry.mates });
 
-      <h1><img src="marquee.webp" alt="Funny Vs Family" width="1536" height="1024"></h1>
-      <section class="entry">
-        <p class="host">${esc(SmallEShow.welcome)}</p>
-        <input aria-label="Your name" type="text" id="name" maxlength="20" autocomplete="off" autocorrect="off" spellcheck="false" value="${esc(name)}" placeholder="Your name">
-        <input aria-label="Room code" type="text" id="code" maxlength="200" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters" value="${esc(code)}" placeholder="Room code">
-        ${error ? `<p role="alert" class="error">${esc(error)}</p>` : ''}
-        <div class="doors">
-          <button data-act="join"${pending ? ' disabled' : ''}><span>${pending && pending.t === 'join' ? 'Joining…' : 'Join a game'}</span></button>
-          <button data-act="create"${pending ? ' disabled' : ''}><span>${pending && pending.t === 'create' ? 'Creating…' : 'Create a game'}</span></button>
-        </div>
+  function home() {
+    const marquee = '<h1 class="marquee"><img src="marquee.webp" alt="Funny Vs Family" width="1536" height="1024"></h1>';
+    const problem = error ? `<p role="alert" class="error">${esc(error)}</p>` : '';
+    if (entry.step === 'code') {
+      const team = [entry.name.trim(), ...entry.mates.map((m) => m.name)];
+      return `
+        ${marquee}
+        <section class="card enter">
+          <p class="step">Step 2 of 2</p>
+          <h2><label for="code">Enter the game code</label></h2>
+          <p class="muted">Playing as <strong>${esc(team.join(' & '))}</strong>. Ask the host for the four letters on their screen.</p>
+          <input type="text" id="code" data-entry="code" maxlength="200" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters" value="${esc(entry.code)}" placeholder="ABCD">
+          ${problem}
+          <button class="green" data-act="join"${pending ? ' disabled' : ''}>${pending ? 'Joining…' : 'Join the game'}</button>
+          <button class="ghost gap" data-act="toWho"${pending ? ' disabled' : ''}>Back</button>
+        </section>`;
+    }
+    return `
+      ${marquee}
+      <section class="card enter">
+        <p class="step">Step 1 of 2</p>
+        <h2>Who's playing?</h2>
+        <label for="name">Your name</label>
+        <input type="text" id="name" data-entry="name" maxlength="20" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words" value="${esc(entry.name)}" placeholder="The name the family calls you">
+        <label for="age">Your age</label>
+        <input type="text" id="age" data-entry="age" inputmode="numeric" maxlength="3" autocomplete="off" value="${esc(entry.age)}" placeholder="Optional">
+        <p class="muted hint">Under-10s get extra time. Nobody else sees your age.</p>
+        <h3>Anyone else on your team?</h3>
+        <p class="muted hint">Add people sharing this device. You answer together, and all of you can turn up in the questions.</p>
+        ${entry.mates.length ? `<ul class="mates">${entry.mates.map((m, i) => `
+          <li>${esc(m.name)}${m.age ? ', ' + esc(m.age) : ''} <button class="ghost" data-act="dropMate" data-i="${i}" aria-label="Remove ${esc(m.name)}">✕</button></li>`).join('')}</ul>` : ''}
+        ${entry.mates.length < 5 ? `<div class="row gap addmate">
+          <input type="text" id="mate" data-entry="mate" maxlength="20" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words" aria-label="Team-mate's name" value="${esc(entry.mate)}" placeholder="Their name">
+          <input type="text" id="mateAge" data-entry="mateAge" class="age" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="Team-mate's age" value="${esc(entry.mateAge)}" placeholder="Age">
+          <button class="ghost" data-act="keepMate">Add</button>
+        </div>` : ''}
+        ${problem}
+        <button class="green gap" data-act="toCode"${pending ? ' disabled' : ''}>Join a game</button>
+        <button class="ghost gap" data-act="create"${pending ? ' disabled' : ''}>${pending ? 'Creating…' : 'Host a new game'}</button>
       </section>`;
+  }
+
+  // At the end of a game each player is asked if they want to write a question for the next one.
+  const mineToAdd = { text: '', by: '', problem: '' };
+  function questionCard() {
+    const team = [me().name, ...me().mates];
+    if (!team.includes(mineToAdd.by)) mineToAdd.by = team[0];
+    const mine = state.myAdded;
+    const choice = state.questionChoice[state.you];
+    const list = mine.length ? `<ul class="given">${mine.map((g) => `<li>${esc(g.text)} <span class="muted">· ${esc(g.by)}</span></li>`).join('')}</ul>` : '';
+    if (choice === 'asked') {
+      return `
+      <div class="card gift">
+        <h2>Want to add a question for the next game?</h2>
+        <p class="muted">Make up something funny for everyone to answer.</p>
+        <button class="green" data-act="wantQuestion">Yes, I've got one</button>
+        <button class="ghost" data-act="noQuestion">No thanks</button>
+      </div>`;
+    }
+    if (choice !== 'writing') {
+      return `
+      <div class="card gift">
+        <h2>${mine.length ? 'Your question is in!' : 'No question this time'}</h2>
+        ${mine.length ? `<p class="muted">It'll be asked first in the next game. Keep it secret.</p>${list}` : ''}
+        <button class="ghost" data-act="wantQuestion">${mine.length ? 'Add another' : 'Changed your mind? Add one'}</button>
+      </div>`;
+    }
+    return `
+      <div class="card gift">
+        <h2>Your question for the next game</h2>
+        <p class="muted">Nobody sees it until it's asked. Tap Add a gap to leave a blank to fill in.</p>
+        <label for="gtext">Your question</label>
+        <textarea id="gtext" data-gift="text" rows="2" maxlength="140" placeholder="Something Grandad keeps in his shed">${esc(mineToAdd.text)}</textarea>
+        <button class="ghost" data-act="addGap">Add a gap ____</button>
+        ${team.length > 1 ? `<label for="gby">Who wrote it?</label>
+        <select id="gby" data-gift="by">${team.map((n) => option(esc(n), esc(n), esc(mineToAdd.by))).join('')}</select>` : ''}
+        <p role="alert" class="error" id="gproblem"${mineToAdd.problem ? '' : ' hidden'}>${esc(mineToAdd.problem)}</p>
+        <button class="green" data-act="addQuestion">Add question</button>
+        <button class="ghost" data-act="noQuestion">Cancel</button>
+        ${list}
+        <p class="muted hint">The game's owner can see what you add and who wrote it.</p>
+      </div>`;
+  }
+
+  // The host can see who is still deciding before starting the next game.
+  const deciding = () => people().filter((p) => p.connected && p.id !== state.you && ['asked', 'writing'].includes(state.questionChoice[p.id]));
+  function questionStatus() {
+    const words = { asked: 'Deciding…', writing: '✍️ Writing…', added: '✓ Question in', no: 'No thanks' };
+    return `
+      <div class="card">
+        <h2>Questions for the next game${state.addedCount ? ` (${state.addedCount})` : ''}</h2>
+        <ul class="roster">${people().map((p) => `
+          <li style="background:${colourOf(p.id)}"><span class="rname">${esc(p.label)}</span>
+            <span class="rstate">${p.connected ? words[state.questionChoice[p.id]] : 'Left'}</span></li>`).join('')}</ul>
+      </div>`;
   }
 
   function option(value, label, current) {
     return `<option value="${value}"${String(value) === String(current) ? ' selected' : ''}>${label}</option>`;
   }
+
+  const credit = (i) => (state.questionBy && state.questionBy[i] ? ' · written by ' + esc(state.questionBy[i]) : '');
 
   const people = () => state.players.filter((p) => !p.robot);
 
@@ -311,15 +415,17 @@
       <div class="card">
         <h2>Who's in (${people().length})</h2>
         ${roster()}
+        ${state.addedCount ? `<p class="muted hint gap">${state.addedCount} question${state.addedCount === 1 ? '' : 's'} written by players will be asked first.</p>` : ''}
         ${few}
       </div>
       <div class="card">
-        <h2>Who's sharing this device?</h2>
-        <p class="muted">Add anyone playing on your team. You share one set of answers, and all of you can turn up in the questions.</p>
+        <h2>Your team</h2>
+        <p class="muted">Forgotten someone? Add them here before the game starts.</p>
         <ul class="mates"><li>${esc(me().name)} (you)</li>${me().mates.map((n) => `
           <li>${esc(n)} <button class="ghost" data-act="removeMate" data-name="${esc(n)}" aria-label="Remove ${esc(n)}">✕</button></li>`).join('')}</ul>
         ${me().mates.length < 5 ? `<div class="row gap addmate">
           <input type="text" id="mate" maxlength="20" autocomplete="off" autocapitalize="words" aria-label="Name of someone on your team" placeholder="Their name">
+          <input type="text" id="lobbyAge" class="age" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="Their age" placeholder="Age">
           <button class="green" data-act="addMate">Add</button>
         </div>` : ''}
       </div>
@@ -359,15 +465,15 @@
       <div class="card">
         <ol class="rules">
           <li><strong>Be the funniest.</strong> There are no right answers. The aim is to make everyone else laugh.</li>
-          <li><strong>${s.questions} questions, one at a time.</strong> Some are about the people in this room. Sharing a device? Agree on one answer between you. Type your funniest answer, then tap Next. Stuck? Tap Pass and move on. A single letter doesn't count as an answer.</li>
+          <li><strong>${s.questions} questions, one at a time.</strong> Some are about the people in this room, and any you wrote after the last game are asked first. Sharing a device? Agree on one answer between you. Type your funniest answer, then tap Next. Stuck? Tap Pass and move on. A single letter doesn't count as an answer.</li>
           <li><strong>Then check your answers.</strong> After the last question you see all your answers on one page and can fill in any you passed.</li>
           <li><strong>You have ${timerText()} for the whole round.</strong> Tap "I've finished" when you're happy.</li>
           <li><strong>The big reveal.</strong> ${esc(hostOnly())} turns the answers over one at a time. Nobody knows who wrote what.</li>
-          <li><strong>Score every answer.</strong> On your own device, give each answer from one to five stars for how funny it is. You can't score your own. Then the names are revealed.</li>
+          <li><strong>Score every answer.</strong> On your own device, give each answer one to five stars for how funny it is: tap, or slide your finger along. If it doesn't fit the question, give it a thumbs-down, worth nothing. You can't score your own. Then the names are revealed.</li>
           <li><strong>Every star is a point.</strong> Your score is all the stars everyone gave your answers. If two of you wrote the same answer, you both get its stars.</li>
           ${s.questions >= 5 ? '<li><strong>Two gaps?</strong> Fill them both or it counts as a pass.</li>' : ''}
-          ${s.robot ? '<li><strong>Small-E plays too.</strong> One answer on every question is his. Score it like any other, and try not to lose to a robot.</li>' : ''}
-          <li><strong>Awards at the end.</strong> Funniest answer of the game, and a few you might not want.</li>
+          ${s.robot ? '<li><strong>Small-E plays too.</strong> One answer on every question is his. Score it like any other, and try not to lose to a robot. He learns from your scores.</li>' : ''}
+          <li><strong>Awards at the end.</strong> Funniest answer of the game, and a few you might not want. Then you can each add a question for the next game.</li>
         </ol>
         <p class="muted gap">${s.rounds} round${s.rounds === 1 ? '' : 's'}. Most points wins.</p>
         ${state.players.filter((p) => !p.robot).length < 2 ? '<p class="error">You need at least two players to score each other.</p>' : ''}
@@ -380,7 +486,7 @@
   function playing() {
     const n = state.questions.length;
     const head = topbar(
-      `<strong>Round ${state.round} of ${state.settings.rounds}</strong><div class="muted">Make them laugh</div>`,
+      `<strong>Round ${state.round} of ${state.settings.rounds}</strong><div class="muted">${state.extraTime ? 'Extra time on this device' : 'Make them laugh'}</div>`,
       '<div class="timer" id="timer"></div>');
     const endBtn = isHost() ? '<button class="ghost gap" data-act="endRound">End the round for everyone</button>' : '';
 
@@ -390,7 +496,7 @@
       return `
         ${head}
         <div class="card question">
-          <p class="cue">Question ${i + 1} of ${n}</p><progress value="${i+1}" max="${n}" aria-label="Question progress"></progress>
+          <p class="cue">Question ${i + 1} of ${n}${credit(i)}</p><progress value="${i+1}" max="${n}" aria-label="Question progress"></progress>
           <label for="cur">${esc(state.questions[i])}</label>
           ${twoGaps(state.questions[i]) ? `
           <input type="text" id="cur" maxlength="40" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="next" value="${esc(halves(play.draft[i])[0])}" placeholder="First gap">
@@ -437,7 +543,9 @@
     const done = me().done;
     list.innerHTML = chips();
     const btn = document.getElementById('done');
-    btn.textContent = done ? 'Change my answers' : 'I\'ve finished';
+    const up = !!app.dataset.timeup;
+    btn.textContent = up ? 'Time\'s up! Waiting for the others…' : done ? 'Change my answers' : 'I\'ve finished';
+    btn.disabled = up;
     btn.className = done ? 'ghost' : 'green';
     app.querySelectorAll('[data-answer]').forEach((el) => { el.disabled = done; });
   }
@@ -456,7 +564,7 @@
     const cards = state.cards;
     const last = state.q === state.questions.length - 1;
     const hostName = esc(hostOnly());
-    const head = topbar(`<strong>${esc(state.questions[state.q])}</strong><div class="muted">Question ${state.q + 1} of ${state.questions.length}</div>`);
+    const head = topbar(`<strong>${esc(state.questions[state.q])}</strong><div class="muted">Question ${state.q + 1} of ${state.questions.length}${credit(state.q)}</div>`);
     let body;
     let button;
     let waiting;
@@ -473,14 +581,15 @@
       body = quip(!state.revealed ? 'ready' : left ? 'turning' : state.canVote ? 'allOut' : 'noVote') + body;
     } else if (state.stage === 'vote') {
       const mine = state.myRatings;
-      const left = cards.filter((c, i) => !c.mine && !mine[i]).length;
+      const left = cards.filter((c, i) => !c.mine && mine[i] === undefined).length;
       body = `
-        <p class="votehint">${left ? 'How funny is each one? Tap the stars. You can\'t score your own.' : 'All scored. You can change them until scoring closes.'}</p>
+        <p class="votehint">${left ? 'How funny is each one? Tap or slide along the stars. You can\'t score your own.' : 'All scored. You can change them until scoring closes.'}</p>
         <div class="cards">${cards.map((c, i) => `
-          <div class="acard rate${c.mine ? ' mine' : ''}${mine[i] ? ' rated' : ''}">
+          <div class="acard rate${c.mine ? ' mine' : ''}${mine[i] === undefined ? '' : ' rated'}">
             <div class="atext">${esc(c.text)}</div>
             ${c.mine ? '<span class="tag">Yours</span>' : `<div class="starrow" role="group" aria-label="Stars for this answer">${[1, 2, 3, 4, 5].map((n) => `
-              <button class="star${mine[i] >= n ? ' on' : ''}" data-act="rate" data-i="${i}" data-n="${n}" aria-label="${n} star${n === 1 ? '' : 's'}" aria-pressed="${mine[i] === n}">★</button>`).join('')}</div>`}
+              <button class="star${mine[i] >= n ? ' on' : ''}" data-act="rate" data-i="${i}" data-n="${n}" aria-label="${n} star${n === 1 ? '' : 's'}" aria-pressed="${mine[i] === n}">★</button>`).join('')}</div>
+            <button class="down${mine[i] === 0 ? ' on' : ''}" data-act="rate" data-i="${i}" data-n="0" aria-pressed="${mine[i] === 0}">👎 Doesn't fit</button>`}
           </div>`).join('')}</div>
         <p class="votehint">${state.voted} of ${state.voters} have finished scoring</p>`;
       button = 'Close the scoring';
@@ -561,6 +670,7 @@
         return ['champion', winners[0]];
       })()) : ''}
       <div class="card"><h2>Final scores</h2>${board()}</div>
+      ${questionCard()}
       ${(state.awards || []).length ? `
       <div class="card">
         <h2>Family awards</h2>
@@ -568,14 +678,50 @@
           <li><span class="icon" aria-hidden="true">${a.icon}</span>
             <div><strong>${esc(a.title)}: ${esc(a.names)}</strong><div class="muted">${esc(a.detail)}</div></div></li>`).join('')}</ul>
       </div>` : ''}
-      ${isHost() ? '<button class="green" data-act="next">Play again</button>' : ''}
+      ${isHost() ? questionStatus() : ''}
+      ${isHost() ? '<button class="green" data-act="again">Play again</button>' : ''}
       <button class="ghost gap" data-act="leave">Leave</button>`;
   }
 
   const SCREENS = { lobby, rules, reveal, playing, review, scores, results };
 
+  // Sliding a finger along the stars sets the score, like a slider. Nothing is sent until
+  // the finger lifts, and the screen is not redrawn under it.
+  let slide = null;
+  const starAt = (x) => {
+    const stars = [...slide.row.children];
+    return Math.max(1, stars.filter((s) => s.getBoundingClientRect().left <= x).length);
+  };
+  const paint = (n) => [...slide.row.children].forEach((s, i) => s.classList.toggle('on', i < n));
+  app.addEventListener('pointerdown', (ev) => {
+    const row = ev.target.closest('.starrow');
+    if (row && ev.isPrimary) slide = { row, x: ev.clientX, moved: false, late: false };
+  });
+  window.addEventListener('pointermove', (ev) => {
+    if (!slide || !ev.isPrimary || (!slide.moved && Math.abs(ev.clientX - slide.x) < 8)) return;
+    slide.moved = true;
+    slide.n = starAt(ev.clientX);
+    paint(slide.n);
+  });
+  const endSlide = (ev) => {
+    if (!slide || !ev.isPrimary) return;
+    const { moved, n, row, late } = slide;
+    slide = null;
+    if (moved && ev.type === 'pointerup') {
+      const i = Number(row.firstElementChild.dataset.i);
+      slid = Date.now();
+      if (state && state.stage === 'vote') send({ t: 'rate', card: i, stars: n });
+    }
+    // Leave a plain tap's button in place until its click has landed.
+    if (late || moved) setTimeout(render, moved ? 0 : 60);
+  };
+  let slid = 0;
+  window.addEventListener('pointerup', endSlide);
+  window.addEventListener('pointercancel', endSlide);
+
   function render() {
-    app.dataset.phase = state ? state.phase : 'home';
+    if (slide) { slide.late = true; return; }
+    app.dataset.phase = state ? state.phase : 'enter';
     if (!state) {
       viewKey = '';
       app.innerHTML = home();
@@ -586,6 +732,7 @@
     if (state.phase === 'reveal' && key !== viewKey) revealAt = Date.now();
     const changed = key !== viewKey;
     viewKey = key;
+    if (changed) delete app.dataset.timeup;
     if (state.phase === 'playing') {
       if (play.key !== key) {
         // New round, or this device has just reconnected part-way through one.
@@ -600,14 +747,20 @@
       return drawPlaying();
     }
     // Someone joining must not wipe a name that is half typed.
+    const at = document.activeElement;
+    const active = at && at.id;
+    const caret = at && (at.type === 'text' || at.type === 'textarea') ? [at.selectionStart, at.selectionEnd] : null;
     const box = document.getElementById('mate');
-    const typed = box ? { value: box.value, focus: document.activeElement === box } : null;
+    const typed = box ? { value: box.value, focus: false } : null;
     if (state.phase !== 'lobby') { confirming = false; seen = null; news = ''; }
     app.innerHTML = SCREENS[state.phase]();
     const again = document.getElementById('mate');
     if (typed && again) {
       again.value = typed.value;
-      if (typed.focus) again.focus();
+    }
+    if (['mate', 'lobbyAge', 'gtext'].includes(active) && document.getElementById(active)) {
+      document.getElementById(active).focus();
+      if (caret) document.getElementById(active).setSelectionRange(...caret);
     }
     if (changed || (state.phase === 'review' && app.dataset.turn !== state.q + ':' + state.stage)) {
       window.scrollTo(0, 0);
@@ -632,6 +785,14 @@
         timer.classList.toggle('low', left <= 10);
         // Time's up: make sure the last few keystrokes reach the server.
         if (left === 0 && sendTimer) { sendAnswers(); sendTimer = null; }
+        // Out of time while younger players still have theirs: lock this device's answers.
+        if (left === 0 && state.phase === 'playing' && !app.dataset.timeup) {
+          app.dataset.timeup = '1';
+          sendAnswers();
+          if (!me().done) send({ t: 'done', done: true });
+          play.step = state.questions.length;
+          drawPlaying();
+        }
       }
     }
   }
@@ -644,25 +805,48 @@
     send({ t: 'answers', answers: play.draft });
   }
 
-  function playerName() {
-    const name = (document.getElementById('name').value || '').trim();
-    write(NAME, name);
-    return name;
+  // Step 1 is complete when there is a name. A team-mate typed but not added still counts.
+  function whoReady() {
+    actions.keepMate();
+    if (!entry.name.trim()) { fail('Please enter your name first.'); return false; }
+    remember();
+    return true;
   }
 
   const actions = {
+    keepMate() {
+      const name = entry.mate.trim();
+      if (!name || entry.mates.length >= 5) return;
+      entry.mates.push({ name, age: entry.mateAge.trim() });
+      entry.mate = '';
+      entry.mateAge = '';
+      error = '';
+      render();
+    },
+    dropMate(btn) {
+      entry.mates.splice(Number(btn.dataset.i), 1);
+      render();
+    },
+    toCode() {
+      if (!whoReady()) return;
+      entry.step = 'code';
+      error = '';
+      render();
+      window.scrollTo(0, 0);
+      document.getElementById('code').focus();
+    },
+    toWho() {
+      entry.step = 'who';
+      error = '';
+      render();
+    },
     create() {
-      const name = playerName();
-      if (!name) return fail('Please enter your name first.');
-      ask({ t: 'create', name });
+      if (whoReady()) ask({ t: 'create', ...whoAmI() });
     },
     join() {
-      const name = playerName();
-      const code = cleanCode(document.getElementById('code').value || '');
-      if (!name) return fail('Please enter your name first.');
-      if (code.length !== 4) return fail('The game code is four letters. Check it with the host.');
-      document.getElementById('code').value = code;
-      ask({ t: 'join', code, name });
+      entry.code = cleanCode(entry.code);
+      if (entry.code.length !== 4) return fail('The game code is four letters. Check it with the host.');
+      ask({ t: 'join', code: entry.code, ...whoAmI() });
     },
     share(btn) {
       const url = location.origin + '/?room=' + state.code;
@@ -680,7 +864,8 @@
     addMate() {
       const box = document.getElementById('mate');
       const name = box.value.trim();
-      if (name && send({ t: 'addMate', name })) box.value = '';
+      const age = document.getElementById('lobbyAge');
+      if (name && send({ t: 'addMate', name, age: age.value })) { box.value = ''; age.value = ''; }
       box.focus();
     },
     removeMate(btn) { send({ t: 'removeMate', name: btn.dataset.name }); },
@@ -693,6 +878,42 @@
       document.getElementById('confirm').scrollIntoView({ block: 'center' });
     },
     go() { send({ t: 'start' }); },
+    wantQuestion() { send({ t: 'wantQuestion', want: true }); },
+    noQuestion() {
+      mineToAdd.text = '';
+      mineToAdd.problem = '';
+      send({ t: 'wantQuestion', want: false });
+    },
+    again() {
+      const busy = names(deciding().map((p) => p.id));
+      if (busy && !confirm('Still thinking about a question: ' + busy + '. Go to the next game anyway?')) return;
+      send({ t: 'next' });
+    },
+    addGap() {
+      const box = document.getElementById('gtext');
+      const before = box.value.slice(0, box.selectionStart).trimEnd();
+      const after = box.value.slice(box.selectionEnd).trimStart();
+      const start = (before ? before + ' ' : '') + '________';
+      box.value = start + (after && !/^[.,!?]/.test(after) ? ' ' : '') + after;
+      mineToAdd.text = box.value;
+      box.focus();
+      box.setSelectionRange(start.length, start.length);
+    },
+    addQuestion() {
+      const text = mineToAdd.text.trim();
+      const same = (state.myAdded || []).some((g) => g.text.toLowerCase() === text.toLowerCase());
+      mineToAdd.problem = text.length < 4 ? 'Write your question first.'
+        : (text.match(/_{2,}/g) || []).length > 2 ? 'Two gaps is the most a question can have.'
+          : same ? 'You\'ve already added that one.'
+            : (state.myAdded || []).length >= 20 ? 'That\'s 20 from this device, which is the most for one game.' : '';
+      if (!mineToAdd.problem && send({ t: 'addQuestion', text, by: mineToAdd.by })) {
+        mineToAdd.text = '';
+        document.getElementById('gtext').value = '';
+      }
+      const note = document.getElementById('gproblem');
+      note.textContent = mineToAdd.problem;
+      note.hidden = !mineToAdd.problem;
+    },
     wait() { confirming = false; render(); },
     kick(btn) {
       if (confirm('Remove ' + nameOf(btn.dataset.id) + ' from the game?')) send({ t: 'kick', id: btn.dataset.id });
@@ -722,7 +943,10 @@
       sendAnswers();
       send({ t: 'endRound' });
     },
-    rate(btn) { send({ t: 'rate', card: Number(btn.dataset.i), stars: Number(btn.dataset.n) }); },
+    rate(btn) {
+      if (Date.now() - slid < 300) return; // the click that follows a slide
+      send({ t: 'rate', card: Number(btn.dataset.i), stars: Number(btn.dataset.n) });
+    },
     next() { send({ t: 'next' }); }
   };
 
@@ -738,6 +962,14 @@
 
   app.addEventListener('input', (ev) => {
     const el = ev.target;
+    if (el.dataset.gift) { mineToAdd[el.dataset.gift] = el.value; return; }
+    if (el.dataset.entry) {
+      entry[el.dataset.entry] = el.value;
+      // An old warning goes as soon as they start correcting it.
+      const warning = app.querySelector('.enter .error');
+      if (warning) { error = ''; warning.remove(); }
+      return;
+    }
     if (el.id === 'cur' || el.id === 'cur2') {
       const second = document.getElementById('cur2');
       const first = document.getElementById('cur').value;
@@ -766,6 +998,10 @@
     if (ev.key !== 'Enter') return;
     if (ev.target.id === 'cur' && document.getElementById('cur2')) return document.getElementById('cur2').focus();
     if (ev.target.id === 'cur' || ev.target.id === 'cur2') return actions.nextQ();
+    if (ev.target.id === 'gtext') { ev.preventDefault(); return actions.addQuestion(); }
+    if (ev.target.id === 'code') return actions.join();
+    if (ev.target.id === 'name') return document.getElementById('age').focus();
+    if (ev.target.dataset.entry === 'mate' || ev.target.id === 'mateAge') return actions.keepMate();
     if (ev.target.id === 'mate') return actions.addMate();
     if (!ev.target.matches('[data-answer]')) return;
     const nextBox = document.getElementById('a' + (Number(ev.target.dataset.answer) + 1));

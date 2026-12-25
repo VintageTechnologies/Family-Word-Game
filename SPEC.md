@@ -1,6 +1,22 @@
-# Funny Vs Family — Specification Rev K
+# Funny Vs Family — Specification Rev O
 
 Status: approved, 25 December 2026. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
+
+Changes from Rev N, requested 25 December 2026: on an iPhone the stage artwork is part of the page and runs under Safari's toolbar to the bottom of the screen. Safari fills the strip behind the clock with one plain colour, so that is matched to the arch. Added to the Home Screen, the artwork fills the whole screen.
+
+Also in Rev O: with DATA_DIR set, a game in progress is saved every few seconds and carries on after a release or restart, answers and scores included; devices rejoin by themselves and the timer is not charged for the gap. The saved copy, which includes that game's answers, goes when the game is forgotten, about three hours after it was last used. Ages are not written down.
+
+Changes from Rev M, requested 25 December 2026: at the end of a full game each player is asked whether they want to add a question for the next game. They can say no, or write one with up to two gaps, and add more. The host sees who is deciding, writing, done or not adding one, and is warned before moving on while somebody is still deciding. In the next game with the same room, player questions are asked before the game's own, taking turns between devices when there are more than fit in a round, and show who wrote them when asked. Nobody else sees one before it is asked, and it is never used by another group. Each is recorded with who wrote it, when and in which game. The owner's private page at /questions, behind a passcode the owner chooses on first visit, lists them all. Players are told the owner can see what they add. Needs DATA_DIR on a Railway volume to last between releases.
+
+Changes from Rev L, requested 25 December 2026: joining is two steps. Step 1, "Who's playing?": your name, your age (optional), anyone else on your team with their ages, then Join a game or Host a new game. Step 2: enter the game code. An invitation link fills the code in. The host sees each team arrive in the waiting room and starts when everyone is in. The device remembers step 1 for next time. Ages are optional, are kept only in memory for the game (never saved), and are never sent to other devices. A device with anyone under 10 gets half as long again on the timer; other devices lock when their own time is up.
+
+Changes from Rev K, requested 25 December 2026, from the first family game with Small-E:
+
+- Small-E works out what kind of answer each question wants (something said, a place, a reason, something done, a food, a name or title, or a thing) and answers with a line of that kind. He only brings back a family answer where a thing fits.
+- Every answer being scored has a thumbs-down, "Doesn't fit". It is worth no points and counts as that device's score. It is on every card, so it does not show which answer is Small-E's, and for his it is what he learns relevance from. Stars can be tapped or slid along.
+- Small-E learns across games. For each of his lines he keeps the stars it received and the thumbs-downs for each kind of question. A line most of the room thumbs down is not used for that kind of question again; lines that score well are chosen more often; a line scored often and poorly is nearly retired.
+- What his learning keeps: his own line, the kind of question, star totals and thumbs-down counts. No names, no questions, and nothing a player wrote.
+- The learning is saved to DATA_DIR when that is set (a Railway volume). Without it, it lasts only until the next release or restart.
 
 Changes from Rev J, requested 25 December 2026: the waiting room lists every device in joining order as it arrives, with its connection state, and the host confirms that list before the game starts. The host can remove a player from the waiting room. Joining retries by itself, ignores spaces and capitals in the code, accepts a pasted link, and keeps what was typed. A link to a new game overrides the last game a device played. Codes use only letters that are hard to confuse.
 
