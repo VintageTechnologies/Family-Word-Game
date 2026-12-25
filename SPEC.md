@@ -1,6 +1,15 @@
-# Funny Vs Family — Specification Rev S
+# Funny Vs Family — Specification Rev U
 
 Status: approved, 25 December 2026. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
+
+Changes from Rev S, requested 25 December 2026: the Kids pack, which is the main game, is the owner's Question Bank Rev A, in bank.js: 25 everyday madness, 25 naming one player, 15 family rivalries naming two, 15 family secrets, 15 with two gaps and 5 with three. One two-gap question was reworded because it resembled a published card. A second hundred, written with gaps so that any card fits, is in extra.js and is asked alongside; Small-E plays a card on those.
+
+- A round of the card game asks one of each kind in this order: everyday, one player, two players, family secret, two gaps; longer rounds go round again. Packs without a kind use an everyday question instead. Questions written by players still come first.
+- The very last question of the game is triple trouble, with three gaps, and every star on it counts double. Small-E introduces it. With Kids switched off it has two gaps.
+- Small-E has two answers written for each of the hundred questions and uses those before playing a card, so his answer fits the question.
+- A question with three gaps takes three cards or three typed answers; a gap left empty makes it a pass.
+- Questions about arrest, prison, police, last meals, heaven or gravestones never name a child.
+- The game keeps count of how its own questions go down, by their wording before any names go in: one that is scrapped half the times it comes up (after five showings), or averages under a star and a half (after four games and twelve scores), is rested while there are others to ask. Questions written by players are not counted.
 
 Changes from Rev R, requested 25 December 2026: the game plays like a cross between a card game of outrageous answers and a family roast.
 

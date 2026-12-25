@@ -98,3 +98,17 @@ test('a new commit is a new release, and a restart is not', () => {
   assert.strictEqual(release('ccc', undefined).number, null);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('a gap left empty makes no card, and questions that keep falling flat are rested', () => {
+  assert.strictEqual(buildCards([{ id: 'a', text: 'Socks + + gravy' }, { id: 'b', text: 'Socks + beans + gravy' }]).length, 1);
+  const rated = require('../rated');
+  rated.load({});
+  for (let i = 0; i < 4; i++) rated.record('Dud ________', 4, 4);
+  assert.ok(rated.retired('Dud ________'), 'a star each from sixteen scores');
+  for (let i = 0; i < 4; i++) rated.record('Fine ________', 12, 4);
+  for (let i = 0; i < 2; i++) { rated.record('Binned ________', 15, 3); rated.scrapped('Binned ________'); }
+  assert.ok(!rated.retired('Fine ________') && !rated.retired('Binned ________') && !rated.retired('New ________'));
+  rated.scrapped('Binned ________');
+  assert.ok(rated.retired('Binned ________'), 'scrapped three times out of five');
+  rated.load({});
+});

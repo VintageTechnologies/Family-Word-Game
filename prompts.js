@@ -317,7 +317,7 @@ const ROLE_NAMES = [
 ];
 const roleFromName = (name) => (ROLE_NAMES.find(([, pattern]) => pattern.test(name)) || [null])[0];
 // Not for children to be the butt of.
-const GROWN_UP = /sherry|driving|traffic warden|arrested|food shop money/i;
+const GROWN_UP = /sherry|driving|traffic warden|arrested|food shop money|prison|police|gravestone|last meal|heaven/i;
 
 module.exports = { PROMPTS, NAMED, PAIRS, DOUBLES, ROBOT_ANSWERS, FAMILY, ROLES, RELATIVES, GROWN_UP, roleFromName };
 

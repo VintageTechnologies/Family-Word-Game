@@ -740,7 +740,7 @@ test('each pack has its own switch, hands are dealt from the ones that are on, a
   await new Promise((resolve) => server.stdout.once('data', resolve));
   const packs = (d, list) => d.send({ t: 'settings', settings: { packs: list } });
   const are = (list) => (s) => s.settings.packs.join() === list;
-  const questions = (s) => [...s.PROMPTS, ...(s.NAMED || []), ...(s.PAIRS || []), ...s.DOUBLES]
+  const questions = (s) => [...s.PROMPTS, ...(s.NAMED || []), ...(s.PAIRS || []), ...(s.SECRETS || []), ...s.DOUBLES, ...(s.TRIPLES || [])]
     .map((q) => new RegExp('^' + q.split(/\{\w+\}/).map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\b(Dad|Mum|Nan|Grandad)\b/g, '.+')).join('.+') + '$'));
   const isFrom = (s, q) => questions(s).some((r) => r.test(q));
   try {
@@ -785,7 +785,7 @@ test('each pack has its own switch, hands are dealt from the ones that are on, a
         assert.ok(first.hand.length === 6 && first.hand.every((c) => cards.includes(c)));
         assert.strictEqual(new Set([...first.hand, ...jo.state.hand]).size, 12, 'nobody holds the same card');
         if (list.includes('x')) assert.ok(!first.questions.some((q) => /Kev|Jo\b/.test(q)), 'X-rated names nobody');
-        else assert.ok([2, 3, 4].includes(first.questions.filter((q) => /Kev|Jo\b/.test(q)).length), 'a roast now and then');
+        else assert.ok([4, 5, 6].includes(first.questions.filter((q) => /Kev|Jo\b/.test(q)).length), 'two in five roast somebody, and the ones with several gaps may too');
         // Playing a card brings two new ones: that one and the oldest are replaced.
         const [oldest, , played] = first.hand;
         kev.send({ t: 'answers', answers: [played] });
@@ -856,6 +856,56 @@ test('each player can scrap one question a game, and everybody gets a new one', 
     kev.send({ t: 'moveOn', q: 0 });
     const next = await kev.until((s) => s.ask === 1);
     assert.ok(next.scrappedBy === null && next.canScrap, 'the note goes, and Kev still has his');
+    for (const d of [kev, jo]) d.ws.close();
+  } finally {
+    server.kill();
+  }
+});
+
+test('a round has one question of each kind in order, and the last question of the game is triple trouble for double points', async () => {
+  const port = PORT + 12;
+  const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+    env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'inherit'] });
+  await new Promise((resolve) => server.stdout.once('data', resolve));
+  try {
+    const kev = device(port);
+    const jo = device(port);
+    await Promise.all([kev.open, jo.open]);
+    kev.send({ t: 'create', name: 'Kev' });
+    const { code } = await kev.until((s) => s.phase === 'lobby');
+    jo.send({ t: 'join', code, name: 'Jo' });
+    await kev.until((s) => s.players.length === 3);
+    kev.send({ t: 'settings', settings: { robot: false, rounds: 1, questions: 5 } });
+    kev.send({ t: 'start' });
+    kev.send({ t: 'next' });
+    const round = await kev.until((s) => s.phase === 'playing');
+    const [q1, q2, q3, q4, q5] = round.questions;
+    assert.ok(KIDS.PROMPTS.includes(q1) && KIDS.SECRETS.includes(q4), 'everyday madness first, a family secret fourth');
+    assert.ok(/Kev|Jo/.test(q2) && /Kev/.test(q3) && /Jo/.test(q3), 'then one player, then two');
+    assert.strictEqual(gaps(q5), 3);
+    assert.ok(!round.double);
+    for (let q = 0; q < 4; q++) {
+      kev.send({ t: 'moveOn', q });
+      await kev.until((s) => s.ask === q + 1);
+    }
+    await jo.until((s) => s.ask === 4);
+    assert.ok(kev.state.double && jo.state.double);
+    kev.send({ t: 'answers', answers: ['', '', '', '', 'A ladder + flippers + a trifle'] });
+    kev.send({ t: 'done', q: 4 });
+    jo.send({ t: 'done', q: 4 });
+    await kev.until((s) => s.phase === 'review');
+    while (kev.state.phase !== 'results') {
+      const was = JSON.stringify([kev.state.q, kev.state.stage, kev.state.revealed]);
+      if (kev.state.stage === 'vote') {
+        await jo.until((s) => s.stage === 'vote');
+        assert.ok(kev.state.double);
+        jo.send({ t: 'rate', card: 0, stars: 3 });
+        await kev.until((s) => s.allScored);
+      }
+      kev.send({ t: 'next' });
+      await kev.until((s) => s.phase === 'results' || JSON.stringify([s.q, s.stage, s.revealed]) !== was);
+    }
+    assert.deepStrictEqual(kev.state.players.map((p) => p.score), [6, 0], 'three stars, doubled');
     for (const d of [kev, jo]) d.ws.close();
   } finally {
     server.kill();

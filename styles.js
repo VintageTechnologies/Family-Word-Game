@@ -1,65 +1,17 @@
 // The card game behind the host's switches: question cards with gaps, and
 // answer cards that fit any of them. Every question reads as a whole sentence with an answer
-// in it. Mostly outrageous nonsense, with a roast of somebody in the room now and then.
+// in it. Outrageous nonsense, and two questions in five roast somebody in the room.
 const PACKS = ['kids', 'adult', 'x', 'family']; // each has its own switch
 const OVER_18 = ['adult', 'x'];
 
+// The main pack is the owner's Question Bank Rev A, kept in bank.js with Small-E's answers,
+// and a second hundred with gaps in extra.js.
+const bank = require('./bank');
+const extra = require('./extra');
+
 // Savage, but safe for any age, and nothing a child would be hurt by.
 const KIDS = {
-  PROMPTS: [
-    'We only invite Dad because of ________', 'The family secret nobody is allowed to mention: ________',
-    'The neighbours moved house because of ________', 'The only thing holding this family together is ________',
-    'The will has been changed. Everything goes to ________', 'The family therapist took one look at us and prescribed ________',
-    'The family disappointment this year is ________', 'Christmas got awkward when somebody mentioned ________',
-    'Nan knows about ________ and she is not afraid to use it', 'Somebody is sleeping on the sofa tonight because of ________',
-    'Our family is best known for ________', 'Nan has been barred from the bingo for ________',
-    'Every family argument starts with ________', 'In this house we do not talk about ________',
-    'The King\'s speech this year was mostly about ________', 'Breaking news: Britain has run out of ________',
-    'Nobody told the vicar about ________', 'The school trip was cancelled because of ________',
-    'The police have asked us to stop ________', 'Scientists have finally found a cure for ________',
-    'The first thing Nan does when we leave is ring somebody about ________', 'Dad has started a podcast about ________',
-    'What is Grandad hiding in the shed? ________', 'Why is the dog looking at us like that? ________',
-    'The vet took one look at the dog and said it was ________', 'We were all having a lovely time until ________',
-    'Mum has banned ________ from the living room', 'The bouncer would not let us in because of ________',
-    'The burglars broke in and left ________', 'Grandad\'s speech was a touching tribute to ________',
-    'What is the council wasting our money on now? ________', 'The new neighbours seem nice, apart from ________',
-    'What did the aliens take one look at and leave? ________', 'Nobody warned me that growing up meant ________',
-    'New from Greggs: ________ in a bap', 'Coming soon to ITV: Celebrity ________', 'And the Turner Prize goes to ________',
-    'This Christmas, John Lewis will make you cry with ________', 'The satnav says turn left at ________',
-    'My last words will be about ________', 'The headteacher resigned after ________',
-    'The hospital said they had never seen so much ________', 'Our new Prime Minister has promised free ________ for everyone',
-    'Father Christmas has written back. He says no to ________',
-    'The Nativity took a dark turn with the arrival of ________', 'The reviews are in. One star. Too much ________',
-    'Instead of a pudding this year, we are having ________', 'The family crest should have ________ on it', 'You can take the family out of Britain, but not ________',
-    'The secret to a long marriage is ________', 'Grandad fought in the war against ________', 'They say money can\'t buy happiness, but it can buy ________',
-    'Our house is haunted by ________', 'The museum has a whole room about ________'
-  ],
-  NAMED: [
-    '{name} is not allowed near ________ any more', '{name} cried for an hour about ________',
-    '{name} would lose a fight with ________', '{name} was replaced by ________ and nobody noticed',
-    '{name}\'s brain is ninety per cent ________', '{name} would sell the whole family for ________',
-    '{name} thinks nobody knows about ________', '{name}\'s singing sounds like ________',
-    '{name}\'s fashion sense was inspired by ________', 'Scientists are studying {name} to understand ________',
-    '{name} peaked when they discovered ________', '{name} blamed the smell on ________',
-    '{name} cheated at Monopoly using ________', '{name} still owes everyone an apology for ________',
-    '{name} got thrown out of the library for ________', '{name} was voted most annoying for ________',
-    '{name}\'s one great love is ________', 'Nobody sits next to {name} because of ________',
-    '{name} was raised by ________',
-    '{name}\'s only skill is ________', 'If {name} had a smell, it would be ________'
-  ],
-  PAIRS: [
-    '{name} would trade {other} for ________', '{name} secretly thinks {other} looks like ________',
-    '{name} beat {other} in a fight using ________', '{name} would save ________ from a fire before {other}',
-    '{name} is only nice to {other} because of ________', '{name} reported {other} to the police for ________',
-    '{name} has never forgiven {other} for ________', '{name} and {other} have not spoken since ________',
-    '{name} bought {other} a card that said sorry about ________'
-  ],
-  DOUBLES: [
-    'This family runs on ________ and ________', 'Dad came downstairs wearing ________ and holding ________',
-    '{name} is ten per cent ________ and ninety per cent ________', '{name} traded their dignity for ________ and ________',
-    'Christmas dinner was going well until ________ met ________', 'We asked for ________ and got ________',
-    'The vicar swapped ________ for ________ and nobody stopped him', 'Nan left the house with ________ and came back with ________'
-  ],
+  ...Object.fromEntries(Object.keys(bank.LISTS).map((kind) => [kind, bank.LISTS[kind].concat(extra[kind])])),
   CARDS: [
     'A haunted air fryer', 'Nan’s other teeth', 'Seventeen angry geese', 'An inflatable vicar', 'A wheelie bin full of custard',
     'Grandad’s big toe', 'A fart in a lift', 'The good scissors', 'Aggressive line dancing', 'Dad’s homemade trousers',
@@ -93,7 +45,7 @@ const ADULT = {
     'The morning after, I woke up next to ________', 'The stripper turned up dressed as ________',
     'Nan\'s wild years mostly involved ________', 'The vicar was not expecting ________ at the christening',
     'My dating profile was taken down because of ________', 'The new aftershave smells of ________',
-    'Never go through customs with ________', 'The naked charity calendar was ruined by ________',
+    'The bouncer found ________ in my handbag', 'The naked charity calendar was ruined by ________',
     'Somebody left ________ on the nudist beach', 'After six glasses of wine, everything looks like ________',
     'The doctor said it was the worst case of ________ he had ever seen', 'What happens in Magaluf stays in Magaluf, except ________',
     'The divorce papers mention ________', 'The hen do was cut short by ________', 'What ruined the mood in the bedroom? ________',
@@ -102,10 +54,10 @@ const ADULT = {
     'What would make a first date unforgettable, for the wrong reasons? ________', 'Why am I standing here with no trousers on? ________',
     'What is that stain? ________', 'What did the works Christmas party do to my reputation? ________', 'My safe word is ________',
     'The most disappointing thing about being naked is ________', 'Only on Channel 5 after midnight: ________',
-    'The sex education lesson was mostly about ________', 'A romantic night in with candles, wine and ________',
+    'The sex education lesson was mostly about ________', 'Date night at ours means a takeaway and ________',
     'I am not proud of it, but I once paid good money for ________', 'The vasectomy was ruined by ________',
     'It is not cheating if it is with ________', 'The clinic called. It is ________', 'The Kama Sutra has a whole chapter on ________',
-    'Dear Deidre, I have a problem with ________', 'I have been faking ________ for years'
+    'The marriage counsellor had never heard of ________', 'I have been faking ________ for years'
   ],
   NAMED: [
     '{name}\'s browser history is mostly ________', '{name} keeps ________ in the bedside drawer',
@@ -186,4 +138,4 @@ const X = {
   ]
 };
 
-module.exports = { PACKS, OVER_18, KIDS, ADULT, X };
+module.exports = { PACKS, OVER_18, KIDS, ADULT, X, ANSWERS: bank.ANSWERS, BANK: bank.LISTS };
