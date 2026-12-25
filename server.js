@@ -196,8 +196,13 @@ function rolesOf(room) {
 // Who is playing on a new device: the player's age, and their team with ages.
 function describe(player, m, room) {
   player.age = cleanAge(m.age);
+  // Reject duplicate inputs before room-wide numbering for different devices.
+  const seen = new Set([cleanName(m.name).toLowerCase(), player.name.toLowerCase()]);
   for (const mate of Array.isArray(m.mates) ? m.mates.slice(0, MAX_MATES) : []) {
     if (!mate || !String(mate.name || '').trim()) continue;
+    const key = cleanName(mate.name).toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
     const name = cleanName(mate.name, room);
     player.mates.push(name);
     player.mateAges[name] = cleanAge(mate.age);
@@ -911,6 +916,8 @@ function onMessage(ws, m) {
     case 'addMate':
       if (room.phase !== 'lobby' || player.mates.length >= MAX_MATES || !String(m.name || '').trim()) return;
       {
+        const key = cleanName(m.name).toLowerCase();
+        if (peopleOf(player).some((n) => n.toLowerCase() === key)) return;
         const name = cleanName(m.name, room);
         player.mates.push(name);
         player.mateAges[name] = cleanAge(m.age);
