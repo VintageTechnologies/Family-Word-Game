@@ -1,6 +1,8 @@
-# Family Word Game — Specification Rev H
+# Family Word Game — Specification Rev I
 
 Status: approved, 25 December 2026. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
+
+Changes from Rev H, agreed 25 December 2026: a player can add the people sharing their device (up to five more) in the waiting room. A team such as "Dad & Lydia" has one answer sheet, one set of scores to give, one colour and one total, but every person on it can be named in the questions. Everybody is named once before anybody is named again, carrying on from round to round.
 
 Changes from Rev G, agreed 25 December 2026: the letter is removed altogether, so the only aim is to be funny. The single favourite vote is replaced by scoring: on their own device every player gives every answer except their own one to five stars, and a player's score is all the stars their answers receive. Scoring closes when everyone has scored every answer, or when the host closes it. Two players are now enough. Players stay in joining order on every screen, scores included, and each has their own colour tile. The awards become: funniest answer of the game, full marks, great minds, hardest to please, soft touch and pass master. Where sections 3 to 6 still mention the letter or a favourite vote, this paragraph takes precedence.
 

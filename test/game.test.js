@@ -8,8 +8,8 @@ const { PROMPTS } = require('../prompts');
 
 const PORT = 3977;
 
-function device() {
-  const ws = new WebSocket(`ws://localhost:${PORT}/ws`);
+function device(port = PORT) {
+  const ws = new WebSocket(`ws://localhost:${port}/ws`);
   const d = { ws, state: null, joined: null, waiters: [] };
   ws.on('message', (raw) => {
     const m = JSON.parse(raw);
@@ -189,6 +189,46 @@ test('a full game from create to results', async () => {
     assert.deepStrictEqual(again.players.map((p) => p.score), [0, 0, 0]);
 
     for (const d of [host, nan2, dad]) d.ws.close();
+  } finally {
+    server.kill();
+  }
+});
+
+test('people sharing a device all appear in the questions', async () => {
+  const port = PORT + 1;
+  const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+    env: { ...process.env, PORT: String(port) },
+    stdio: ['ignore', 'pipe', 'inherit']
+  });
+  await new Promise((resolve) => server.stdout.once('data', resolve));
+  try {
+    const dad = device(port);
+    const nan = device(port);
+    await Promise.all([dad.open, nan.open]);
+    dad.send({ t: 'create', name: 'Dad' });
+    const { code } = await dad.until((s) => s.phase === 'lobby');
+    nan.send({ t: 'join', code, name: 'Nan' });
+    await dad.until((s) => s.players.length === 2);
+    dad.send({ t: 'addMate', name: 'Lydia' });
+    dad.send({ t: 'addMate', name: '  ' }); // blank names are ignored
+    dad.send({ t: 'addMate', name: 'Sam' });
+    dad.send({ t: 'removeMate', name: 'Sam' });
+    await nan.until((s) => s.players[0].label === 'Dad & Lydia');
+    nan.send({ t: 'removeMate', name: 'Lydia' }); // only your own team
+    nan.send({ t: 'addMate', name: 'lydia' });
+    const lobby = await dad.until((s) => s.players[1].mates.length === 1);
+    assert.deepStrictEqual(lobby.players.map((p) => p.label), ['Dad & Lydia', 'Nan & lydia 2']);
+    nan.send({ t: 'removeMate', name: 'lydia 2' });
+    await dad.until((s) => s.players[1].mates.length === 0);
+    // Three questions name a person, one of them two people: enough for everybody.
+    dad.send({ t: 'settings', settings: { questions: 5 } });
+    dad.send({ t: 'start' });
+    await dad.until((s) => s.phase === 'rules');
+    dad.send({ t: 'next' });
+    const round = await dad.until((s) => s.phase === 'playing');
+    const about = round.questions.filter((q) => !PROMPTS.includes(q)).join(' | ');
+    for (const name of ['Dad', 'Lydia', 'Nan']) assert.ok(about.includes(name), name + ' is missing from ' + about);
+    for (const d of [dad, nan]) d.ws.close();
   } finally {
     server.kill();
   }

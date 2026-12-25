@@ -15,6 +15,7 @@ The agreed specification is in [SPEC.md](SPEC.md).
 - The host turns the answers over one at a time, with no names
 - Everyone scores every answer but their own out of five stars on their own device; every star is a point
 - Names revealed after each question is scored, scores after each round, family awards at the end
+- Add the people sharing your device; you answer as a team and all of you can be named in the questions
 - Players keep the same order and their own colour on every screen
 - A device that drops out can rejoin without losing its answers
 

@@ -35,7 +35,8 @@
   };
   const isHost = () => state && state.you === state.hostId;
   const me = () => state.players.find((p) => p.id === state.you);
-  const nameOf = (id) => (state.players.find((p) => p.id === id) || {}).name || '?';
+  const nameOf = (id) => (state.players.find((p) => p.id === id) || {}).label || '?';
+  const hostOnly = () => (state.players.find((p) => p.id === state.hostId) || {}).name || '?';
   // One colour per player, by joining order, the same on every device and every screen.
   const COLOURS = ['#ffd84d', '#7fe0ff', '#ff9ecb', '#a6f28f', '#ffb066', '#c9b0ff', '#6ff0d0', '#ff8f8f',
     '#e3f36b', '#9cc2ff', '#f7b6ff', '#ffe2a8', '#8fe3a0', '#ffc2b0', '#b8e0e8', '#d9d9d9'];
@@ -182,7 +183,7 @@
   function chips() {
     return state.players.map((p) => {
       const cls = [p.id === state.you ? 'you' : '', p.connected ? '' : 'off', p.done ? 'done' : ''].join(' ');
-      return `<li class="${cls}" style="background:${colourOf(p.id)}">${esc(p.name)}${p.id === state.hostId ? ' ★' : ''}${p.id === state.you ? ' (you)' : ''}</li>`;
+      return `<li class="${cls}" style="background:${colourOf(p.id)}">${esc(p.label)}${p.id === state.hostId ? ' ★' : ''}${p.id === state.you ? ' (you)' : ''}</li>`;
     }).join('');
   }
 
@@ -226,7 +227,7 @@
         </div>
       </div>
       <button class="green" data-act="start">Start the game</button>` : `
-      <div class="card center"><p class="muted">Waiting for ${esc(nameOf(state.hostId))} to start the game…</p></div>`;
+      <div class="card center"><p class="muted">Waiting for ${esc(hostOnly())} to start the game…</p></div>`;
     return `
       <h1 class="title">Waiting room</h1>
       <p class="tagline">Share this code so everyone can join</p>
@@ -238,6 +239,16 @@
         <h2>Players (${state.players.length})</h2>
         <ul class="players">${chips()}</ul>
         ${few}
+      </div>
+      <div class="card">
+        <h2>Who's sharing this device?</h2>
+        <p class="muted">Add anyone playing on your team. You share one set of answers, and all of you can turn up in the questions.</p>
+        <ul class="mates"><li>${esc(me().name)} (you)</li>${me().mates.map((n) => `
+          <li>${esc(n)} <button class="ghost" data-act="removeMate" data-name="${esc(n)}" aria-label="Remove ${esc(n)}">✕</button></li>`).join('')}</ul>
+        ${me().mates.length < 5 ? `<div class="row gap addmate">
+          <input type="text" id="mate" maxlength="20" autocomplete="off" autocapitalize="words" aria-label="Name of someone on your team" placeholder="Their name">
+          <button class="green" data-act="addMate">Add</button>
+        </div>` : ''}
       </div>
       ${settings}
       <button class="ghost gap" data-act="leave">Leave</button>`;
@@ -275,10 +286,10 @@
       <div class="card">
         <ol class="rules">
           <li><strong>Be the funniest.</strong> There are no right answers. The aim is to make everyone else laugh.</li>
-          <li><strong>${s.questions} questions, one at a time.</strong> Some are about the people in this room. Type your funniest answer, then tap Next. Stuck? Tap Pass and move on.</li>
+          <li><strong>${s.questions} questions, one at a time.</strong> Some are about the people in this room. Sharing a device? Agree on one answer between you. Type your funniest answer, then tap Next. Stuck? Tap Pass and move on.</li>
           <li><strong>Then check your answers.</strong> After the last question you see all your answers on one page and can fill in any you passed.</li>
           <li><strong>You have ${timerText()} for the whole round.</strong> Tap "I've finished" when you're happy.</li>
-          <li><strong>The big reveal.</strong> ${esc(nameOf(state.hostId))} turns the answers over one at a time. Nobody knows who wrote what.</li>
+          <li><strong>The big reveal.</strong> ${esc(hostOnly())} turns the answers over one at a time. Nobody knows who wrote what.</li>
           <li><strong>Score every answer.</strong> On your own device, give each answer from one to five stars for how funny it is. You can't score your own. Then the names are revealed.</li>
           <li><strong>Every star is a point.</strong> Your score is all the stars everyone gave your answers. If two of you wrote the same answer, you both get its stars.</li>
           <li><strong>Awards at the end.</strong> Funniest answer of the game, and a few you might not want.</li>
@@ -288,7 +299,7 @@
       </div>
       ${host
         ? '<button class="green" data-act="next">Everyone\'s ready</button>'
-        : `<div class="card center"><p class="muted">Waiting for ${esc(nameOf(state.hostId))} to start…</p></div>`}`;
+        : `<div class="card center"><p class="muted">Waiting for ${esc(hostOnly())} to start…</p></div>`}`;
   }
 
   function playing() {
@@ -365,7 +376,7 @@
     const host = isHost();
     const cards = state.cards;
     const last = state.q === state.questions.length - 1;
-    const hostName = esc(nameOf(state.hostId));
+    const hostName = esc(hostOnly());
     const head = topbar(`<strong>${esc(state.questions[state.q])}</strong><div class="muted">Question ${state.q + 1} of ${state.questions.length}</div>`);
     let body;
     let button;
@@ -431,7 +442,7 @@
       return `
       <li class="${lead ? 'first' : ''}" style="background:${colourOf(p.id)}">
         <span class="place">${lead ? '👑' : place(pos)}</span>
-        <span class="name">${esc(p.name)}${p.id === state.you ? ' (you)' : ''}</span>
+        <span class="name">${esc(p.label)}${p.id === state.you ? ' (you)' : ''}</span>
         <span class="plus">+${(state.roundPoints || {})[p.id] || 0}</span>
         <span class="total">${p.score}</span>
       </li>`;
@@ -453,12 +464,12 @@
       ${state.round === state.settings.rounds - 1 ? '<p class="votehint">Last round next. Still anyone\'s game.</p>' : ''}
       ${isHost()
         ? '<button class="green" data-act="next">Next round</button>'
-        : `<div class="card center"><p class="muted">Waiting for ${esc(nameOf(state.hostId))} to start the next round…</p></div>`}`;
+        : `<div class="card center"><p class="muted">Waiting for ${esc(hostOnly())} to start the next round…</p></div>`}`;
   }
 
   function results() {
     const top = Math.max(...state.players.map((p) => p.score));
-    const winners = state.players.filter((p) => p.score === top).map((p) => p.name);
+    const winners = state.players.filter((p) => p.score === top).map((p) => p.label);
     const headline = winners.length === 1 ? `${winners[0]} wins!` : `It's a draw: ${winners.join(' and ')}!`;
     return `
       <h1 class="winner">🏆 ${esc(headline)}</h1>
@@ -502,7 +513,15 @@
       }
       return drawPlaying();
     }
+    // Someone joining must not wipe a name that is half typed.
+    const box = document.getElementById('mate');
+    const typed = box ? { value: box.value, focus: document.activeElement === box } : null;
     app.innerHTML = SCREENS[state.phase]();
+    const again = document.getElementById('mate');
+    if (typed && again) {
+      again.value = typed.value;
+      if (typed.focus) again.focus();
+    }
     if (changed) window.scrollTo(0, 0);
     tick();
   }
@@ -565,7 +584,19 @@
     leave() {
       if (confirm('Leave this game?')) leave(true);
     },
-    start() { send({ t: 'start' }); },
+    addMate() {
+      const box = document.getElementById('mate');
+      const name = box.value.trim();
+      if (name && send({ t: 'addMate', name })) box.value = '';
+      box.focus();
+    },
+    removeMate(btn) { send({ t: 'removeMate', name: btn.dataset.name }); },
+    start() {
+      // A name typed but not added yet still counts.
+      const box = document.getElementById('mate');
+      if (box && box.value.trim()) actions.addMate();
+      send({ t: 'start' });
+    },
     nextQ() {
       play.step += 1;
       sendAnswers();
@@ -633,6 +664,7 @@
   app.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Enter') return;
     if (ev.target.id === 'cur') return actions.nextQ();
+    if (ev.target.id === 'mate') return actions.addMate();
     if (!ev.target.matches('[data-answer]')) return;
     const nextBox = document.getElementById('a' + (Number(ev.target.dataset.answer) + 1));
     if (nextBox) nextBox.focus();

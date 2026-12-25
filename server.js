@@ -10,6 +10,7 @@ const { buildCards, tally, bestAnswer, awards, MAX_STARS } = require('./scoring'
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
 const MAX_PLAYERS = 16;
+const MAX_MATES = 5; // extra people sharing one player's device
 const REVEAL_MS = 3500;
 const ROOM_IDLE_MS = 3 * 60 * 60 * 1000;
 
@@ -82,10 +83,14 @@ function makeCode() {
   }
 }
 
+// Everyone on a player's device: the player first, then anyone they added.
+const peopleOf = (p) => [p.name, ...p.mates];
+const labelOf = (p) => peopleOf(p).join(' & ');
+
 function cleanName(raw, room) {
   let name = String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 20) || 'Player';
   if (room) {
-    const taken = new Set(room.players.map((p) => p.name.toLowerCase()));
+    const taken = new Set(room.players.flatMap(peopleOf).map((n) => n.toLowerCase()));
     const base = name;
     for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} ${n}`;
   }
@@ -103,6 +108,7 @@ function newPlayer(name) {
     id: crypto.randomBytes(6).toString('hex'),
     token: crypto.randomBytes(16).toString('hex'),
     name,
+    mates: [],
     score: 0,
     ws: null
   };
@@ -112,6 +118,7 @@ function resetGame(room) {
   room.phase = 'lobby';
   room.round = 0;
   room.usedPrompts = [];
+  room.nameQueue = [];
   room.questions = [];
   room.answers = {};
   room.done = new Set();
@@ -149,6 +156,8 @@ function viewFor(room, player) {
     players: room.players.map((p) => ({
       id: p.id,
       name: p.name,
+      mates: p.mates,
+      label: labelOf(p),
       score: p.score,
       connected: !!p.ws,
       done: voting ? finished(room, p) : room.done.has(p.id)
@@ -186,7 +195,7 @@ function viewFor(room, player) {
   }
   if (room.phase === 'scores' || room.phase === 'results') {
     v.roundPoints = room.roundPoints;
-    const names = Object.fromEntries(room.players.map((p) => [p.id, p.name]));
+    const names = Object.fromEntries(room.players.map((p) => [p.id, labelOf(p)]));
     if (room.phase === 'scores') v.best = bestAnswer(room.history.filter((h) => h.round === room.round), names);
     else v.awards = awards(room.history, names);
   }
@@ -217,14 +226,22 @@ function startRound(room) {
     return chosen;
   };
   const aboutUs = Math.ceil(count / 2);
-  const names = shuffle(room.players.map((p) => p.name));
-  // Some of those set two players against each other.
-  const pairs = names.length < 2 || aboutUs < 2 ? 0 : aboutUs < 4 ? 1 : 2;
-  const fill = (q, i) => q.split('{name}').join(names[i % names.length])
-    .split('{other}').join(names[(i + 1) % names.length]);
+  const people = room.players.flatMap(peopleOf);
+  // Everybody gets a turn before anybody is named again, carrying on from round to round.
+  const nextName = (not) => {
+    if (!room.nameQueue.some((n) => n !== not)) room.nameQueue.push(...shuffle(people));
+    return room.nameQueue.splice(room.nameQueue.findIndex((n) => n !== not), 1)[0];
+  };
+  // Some of those set two people against each other.
+  const pairs = people.length < 2 || aboutUs < 2 ? 0 : aboutUs < 4 ? 1 : 2;
+  const fill = (q) => {
+    const name = nextName();
+    const text = q.split('{name}').join(name);
+    return q.includes('{other}') ? text.split('{other}').join(nextName(name)) : text;
+  };
   room.questions = shuffle([
-    ...unused(PAIRS, pairs).map((q, i) => fill(q, i)),
-    ...unused(NAMED, aboutUs - pairs).map((q, i) => fill(q, i + pairs)),
+    ...unused(PAIRS, pairs).map(fill),
+    ...unused(NAMED, aboutUs - pairs).map(fill),
     ...unused(PROMPTS, count - aboutUs)
   ]);
 
@@ -385,6 +402,14 @@ function onMessage(ws, m) {
     case 'settings':
       if (!isHost || room.phase !== 'lobby') return;
       applySettings(room, m.settings);
+      return broadcast(room);
+    case 'addMate':
+      if (room.phase !== 'lobby' || player.mates.length >= MAX_MATES || !String(m.name || '').trim()) return;
+      player.mates.push(cleanName(m.name, room));
+      return broadcast(room);
+    case 'removeMate':
+      if (room.phase !== 'lobby') return;
+      player.mates = player.mates.filter((n) => n !== m.name);
       return broadcast(room);
     case 'start':
       if (!isHost || room.phase !== 'lobby') return;

@@ -316,3 +316,10 @@ button.star.on {background:var(--yellow);color:#8a4b00}
 .board li.first {border-color:var(--ink);box-shadow:0 0 0 3px #ffcf48}
 .board .place {width:2.4em;font-weight:900}
 .board .plus,.board li.first .plus {color:var(--ink);opacity:.75}
+
+/* people sharing one device */
+.mates {list-style:none;margin:10px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.mates li {display:flex;align-items:center;gap:6px;min-height:48px;padding:2px 14px;border-radius:999px;background:#efecfb;font-weight:700;overflow-wrap:anywhere}
+.mates button.ghost {width:44px;height:44px;min-height:0;padding:0;font-size:1rem}
+.addmate input {flex:1;min-width:0}
+.addmate button {flex:none;width:auto}
