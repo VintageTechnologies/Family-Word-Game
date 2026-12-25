@@ -396,15 +396,22 @@ function startRound(room) {
   room.phase = 'reveal';
   broadcast(room);
 
-  room.timer = setTimeout(() => {
-    room.phase = 'playing';
-    const secs = room.settings.timer;
-    const extra = room.players.some(isYoung) ? secs * EXTRA_TIME : 0;
-    room.endsAt = secs ? Date.now() + secs * 1000 : null;
-    room.lateEndsAt = secs ? room.endsAt + extra * 1000 : null;
-    if (secs) room.timer = setTimeout(() => endRound(room), (secs + extra) * 1000 + 400);
-    broadcast(room);
-  }, REVEAL_MS);
+  room.timer = setTimeout(() => beginPlaying(room), REVEAL_MS);
+}
+
+function beginPlaying(room) {
+  room.phase = 'playing';
+  const secs = room.settings.timer;
+  const extra = room.players.some(isYoung) ? secs * EXTRA_TIME : 0;
+  room.endsAt = secs ? Date.now() + secs * 1000 : null;
+  room.lateEndsAt = secs ? room.endsAt + extra * 1000 : null;
+  timeRound(room);
+  broadcast(room);
+}
+
+function timeRound(room) {
+  clearTimeout(room.timer);
+  if (room.endsAt) room.timer = setTimeout(() => endRound(room), room.lateEndsAt - Date.now() + 400);
 }
 
 function endRound(room) {
@@ -683,7 +690,55 @@ setInterval(() => {
   }
 }, 10000).unref(); // a device that vanishes shows as lost within about 20 seconds
 
-// Railway stops the old version on a release: write down what Small-E learnt first.
-process.on('SIGTERM', () => { learn.save(); process.exit(0); });
+// Games in progress are written down every few seconds and picked up again after a release or
+// restart; everyone's device rejoins by itself. A game goes from the file when it is forgotten.
+const GAMES = process.env.DATA_DIR ? path.join(process.env.DATA_DIR, 'games.json') : null;
+let gamesSaved = '[]';
+
+function saveGames() {
+  if (!GAMES) return;
+  const list = [...rooms.values()].map((r) => ({
+    ...r,
+    timer: null,
+    done: [...r.done],
+    // Ages are never written down, only whether this device gets extra time.
+    players: r.players.map((p) => ({ ...p, ws: null, age: isYoung(p) ? 1 : null, mateAges: {} }))
+  }));
+  const text = JSON.stringify(list);
+  if (text === gamesSaved) return;
+  fs.writeFileSync(GAMES + '.tmp', JSON.stringify({ at: Date.now(), list }));
+  fs.renameSync(GAMES + '.tmp', GAMES);
+  gamesSaved = text;
+}
+
+function loadGames() {
+  if (!GAMES || !fs.existsSync(GAMES)) return;
+  const { at, list } = JSON.parse(fs.readFileSync(GAMES, 'utf8'));
+  const away = Date.now() - at;
+  for (const room of list) {
+    if (room.touched < Date.now() - ROOM_IDLE_MS) continue;
+    room.done = new Set(room.done);
+    rooms.set(room.code, room);
+    // Nobody loses thinking time to a restart.
+    if (room.phase === 'reveal') room.timer = setTimeout(() => beginPlaying(room), REVEAL_MS);
+    if (room.phase === 'playing' && room.endsAt) {
+      room.endsAt += away;
+      room.lateEndsAt += away;
+      timeRound(room);
+    }
+  }
+}
+
+const tryTo = (what, fn) => { try { fn(); } catch (err) { console.error('could not ' + what, err.message); } };
+if (GAMES) fs.mkdirSync(path.dirname(GAMES), { recursive: true });
+tryTo('pick up saved games', loadGames);
+setInterval(() => tryTo('save games', saveGames), 3000).unref();
+
+// Railway stops the old version on a release: write everything down first.
+process.on('SIGTERM', () => {
+  tryTo('save games', saveGames);
+  learn.save();
+  process.exit(0);
+});
 
 server.listen(PORT, () => console.log(`Funny Vs Family listening on ${PORT}`));

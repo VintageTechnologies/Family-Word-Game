@@ -177,10 +177,22 @@ input.passed { border-style: dashed; border-color: var(--yellow); background: #f
   --pearl:linear-gradient(#fffef7,#fff1dd 68%,#ffddaf);
   --rim:0 0 0 2px #ae580c, inset 0 0 0 2px #fff8cf, 0 5px 10px #1c063b55;
 }
-body { background:#081a50; }
+body { background:#431a18; }
+/* The stage belongs to the page rather than being fixed to the window: iPhone Safari cuts
+   fixed layers off at its toolbar but lets the page run on underneath. The arch and the floor
+   keep their size and only the curtains between them stretch on a longer page. */
+body {position:relative;min-height:max(100dvh,var(--page,0px))}
 body::before {
-  content:""; position:fixed; inset:0; z-index:-1;
-  background:url(stage.webp) center/100% 100% no-repeat;
+  content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;
+  --screen:max(100lvh,var(--page,0px));
+  border-style:solid; border-color:transparent;
+  border-width:calc(var(--screen)*.25) 0 calc(var(--screen)*.3);
+  border-image:url(stage.webp) 25% 0 30% 0 fill stretch;
+}
+/* Melt the top edge into the strip behind the clock, which Safari fills with a plain colour. */
+body::after {
+  content:""; position:absolute; inset:0 0 auto; height:46px; z-index:-1; pointer-events:none;
+  background:linear-gradient(#431a18,#431a1800);
 }
 #app {max-width:680px}
 .card,.topbar,button:not(.badge),.letter {

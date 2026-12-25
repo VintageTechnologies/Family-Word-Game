@@ -4,7 +4,7 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "theme_color": "#081a50",
-  "background_color": "#081a50",
+  "theme_color": "#431a18",
+  "background_color": "#431a18",
   "icons": [{"src":"robot.png","sizes":"180x180","type":"image/png"}]
 }

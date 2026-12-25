@@ -506,3 +506,80 @@ test('at the end players can add questions for the next game, asked in their gam
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a game in progress carries on after a release', async () => {
+  const fs = require('node:fs');
+  const port = PORT + 6;
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'fvf-'));
+  const run = async () => {
+    const s = spawn('npm', ['start'], { cwd: path.join(__dirname, '..'), env: { ...process.env, PORT: String(port), DATA_DIR: dir }, stdio: ['ignore', 'pipe', 'ignore'] });
+    await new Promise((resolve) => s.stdout.on('data', (d) => /listening/.test(d) && resolve()));
+    return s;
+  };
+  const stop = (s) => new Promise((resolve) => {
+    if (s.exitCode !== null || s.signalCode) return resolve();
+    s.once('exit', resolve);
+    s.kill('SIGTERM');
+  });
+  const back = async (old) => {
+    const d = device(port);
+    await d.open;
+    d.send({ t: 'rejoin', code: old.joined.code, token: old.joined.token });
+    d.joined = old.joined;
+    await d.until((s) => s.code === old.joined.code);
+    return d;
+  };
+  let server = await run();
+  try {
+    let dad = device(port);
+    let nan = device(port);
+    await Promise.all([dad.open, nan.open]);
+    dad.send({ t: 'create', name: 'Dad', mates: [{ name: 'Lydia', age: 7 }] });
+    const { code } = await dad.until((s) => s.phase === 'lobby');
+    dad.send({ t: 'settings', settings: { rounds: 1, questions: 3, timer: 60 } });
+    nan.send({ t: 'join', code, name: 'Nan', age: 83 });
+    await nan.until((s) => s.phase === 'lobby');
+    dad.send({ t: 'start' });
+    await dad.until((s) => s.phase === 'rules');
+    dad.send({ t: 'next' });
+    const before = await dad.until((s) => s.phase === 'playing');
+    dad.send({ t: 'answers', answers: ['Bagpipes', 'Socks', 'Gravy'] });
+    nan.send({ t: 'done' });
+    await dad.until((s) => s.players[1].done);
+
+    await stop(server);
+    const file = fs.readFileSync(path.join(dir, 'games.json'), 'utf8');
+    assert.ok(!/"age":(7|83)|"Lydia":7/.test(file), 'ages are not written down');
+    server = await run();
+    dad = await back(dad);
+    nan = await back(nan);
+    await dad.until((s) => s.players[1].connected);
+    assert.strictEqual(dad.state.phase, 'playing');
+    assert.deepStrictEqual(dad.state.questions, before.questions);
+    assert.deepStrictEqual(dad.state.myAnswers, ['Bagpipes', 'Socks', 'Gravy']);
+    assert.ok(dad.state.extraTime && dad.state.players[1].done);
+    assert.ok(dad.state.endsAt >= before.endsAt && dad.state.endsAt - dad.state.now <= 90000);
+    dad.send({ t: 'done' });
+    await dad.until((s) => s.phase === 'review');
+
+    // And again part-way through scoring.
+    while (dad.state.stage !== 'vote') {
+      const was = dad.state.revealed + dad.state.stage;
+      dad.send({ t: 'next' });
+      await dad.until((s) => s.revealed + s.stage !== was);
+    }
+    const mine = dad.state.cards.findIndex((c) => !c.mine);
+    await nan.until((s) => s.stage === 'vote');
+    dad.send({ t: 'rate', card: mine, stars: 4 });
+    await dad.until((s) => s.myRatings[mine] === 4);
+    await stop(server);
+    server = await run();
+    dad = await back(dad);
+    assert.strictEqual(dad.state.stage, 'vote');
+    assert.strictEqual(dad.state.myRatings[mine], 4);
+    dad.ws.close();
+  } finally {
+    await stop(server);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

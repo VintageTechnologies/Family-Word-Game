@@ -23,6 +23,16 @@
   let seen = null;          // players already shown in the waiting room
   let news = '';            // the latest arrival
 
+  // On an iPhone in Safari the page is made tall enough to reach the bottom of the glass, behind
+  // the toolbar. 47 points is the smallest strip that Safari keeps for the clock at the top.
+  function fitScreen() {
+    const phone = /iPhone/.test(navigator.userAgent) && matchMedia('(orientation: portrait)').matches;
+    const app = navigator.standalone;
+    document.documentElement.style.setProperty('--page', phone ? screen.height - (app ? 0 : 47) + 'px' : '0px');
+  }
+  fitScreen();
+  window.addEventListener('resize', fitScreen);
+
   // ---------- small helpers ----------
 
   function read(key) {

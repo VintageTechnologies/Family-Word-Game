@@ -1,10 +1,14 @@
-# Funny Vs Family — Specification Rev N
+# Funny Vs Family — Specification Rev O
 
 Status: approved, 25 December 2026. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
 
+Changes from Rev N, requested 25 December 2026: on an iPhone the stage artwork is part of the page and runs under Safari's toolbar to the bottom of the screen. Safari fills the strip behind the clock with one plain colour, so that is matched to the arch. Added to the Home Screen, the artwork fills the whole screen.
+
+Also in Rev O: with DATA_DIR set, a game in progress is saved every few seconds and carries on after a release or restart, answers and scores included; devices rejoin by themselves and the timer is not charged for the gap. The saved copy, which includes that game's answers, goes when the game is forgotten, about three hours after it was last used. Ages are not written down.
+
 Changes from Rev M, requested 25 December 2026: at the end of a full game each player is asked whether they want to add a question for the next game. They can say no, or write one with up to two gaps, and add more. The host sees who is deciding, writing, done or not adding one, and is warned before moving on while somebody is still deciding. In the next game with the same room, player questions are asked before the game's own, taking turns between devices when there are more than fit in a round, and show who wrote them when asked. Nobody else sees one before it is asked, and it is never used by another group. Each is recorded with who wrote it, when and in which game. The owner's private page at /questions, behind a passcode the owner chooses on first visit, lists them all. Players are told the owner can see what they add. Needs DATA_DIR on a Railway volume to last between releases.
 
-Changes from Rev L, requested 25 December 2026: joining is two steps. Step 1, "Who's playing?": your name, your age (optional), anyone else on your team with their ages, then Join a game or Host a new game. Step 2: enter the game code. An invitation link fills the code in. The host sees each team arrive in the waiting room and starts when everyone is in. The device remembers step 1 for next time. Ages are optional, are kept only in memory for the game, and are never sent to other devices. A device with anyone under 10 gets half as long again on the timer; other devices lock when their own time is up.
+Changes from Rev L, requested 25 December 2026: joining is two steps. Step 1, "Who's playing?": your name, your age (optional), anyone else on your team with their ages, then Join a game or Host a new game. Step 2: enter the game code. An invitation link fills the code in. The host sees each team arrive in the waiting room and starts when everyone is in. The device remembers step 1 for next time. Ages are optional, are kept only in memory for the game (never saved), and are never sent to other devices. A device with anyone under 10 gets half as long again on the timer; other devices lock when their own time is up.
 
 Changes from Rev K, requested 25 December 2026, from the first family game with Small-E:
 
