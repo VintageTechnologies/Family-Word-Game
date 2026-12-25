@@ -66,6 +66,10 @@ test('a full game from create to results', async () => {
     assert.strictEqual(host.state.phase, 'lobby');
 
     host.send({ t: 'start' });
+    const rules = await nan.until((s) => s.phase === 'rules');
+    assert.strictEqual(rules.letter, undefined);
+    nan.send({ t: 'next' }); // only the host can move on from the rules
+    host.send({ t: 'next' });
     const reveal = await nan.until((s) => s.phase === 'reveal');
     assert.strictEqual(reveal.letter, undefined, 'letter is hidden until everyone gets it together');
 

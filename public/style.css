@@ -151,3 +151,13 @@ button:disabled { opacity: .5; }
   .sheet { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; }
   .sheet .item { margin: 0; }
 }
+
+/* rules */
+.rules { margin: 0; padding-left: 1.3em; }
+.rules li { margin-bottom: 12px; line-height: 1.35; }
+.rules li:last-child { margin-bottom: 0; }
+
+/* one question at a time */
+.question label { font-size: 1.6rem; font-weight: 900; line-height: 1.15; margin: 6px 0 14px; }
+.question input { font-size: 1.3rem; }
+input.passed { border-style: dashed; border-color: var(--yellow); background: #fffbea; }

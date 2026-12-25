@@ -1,6 +1,8 @@
-# Family Word Game — Specification Rev D
+# Family Word Game — Specification Rev E
 
 Status: approved, 25 December 2026. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
+
+Changes from Rev D, from the first family test: the rules are explained on screen before the game starts; questions are given one at a time with a Pass button; at the end of the questions all of a player's answers are shown on one page so the passed ones can be filled in.
 
 Changes from Rev C: a design principle is added; answers are revealed anonymously; duplicates are shown once as "N teams said this"; one funniest-answer vote per round is added; every round includes one wildcard category; game presets are added; live reactions are added, with the flag reaction starting a challenge; the build plan is split into a working baseline and separate tasks; the second game is recorded in the platform roadmap as Phase 3.
 
@@ -39,13 +41,15 @@ When a feature is being weighed up, this principle decides.
 2. Everyone joins and enters their name.
 3. The host picks a preset or sets the game settings, including the tie-breaker.
 4. The host sets the number of teams and who is on each. By default every player is their own team.
-5. A random letter is revealed simultaneously.
-6. Everyone completes their category list before time expires.
-7. Each category is revealed in turn: answers appear anonymously one at a time, then the names and points are shown.
-8. On the wildcard category, everyone votes for the funniest answer before the names are shown.
-9. Everyone reviews the answers and resolves any challenges.
-10. Scores are calculated and the leaderboard updates.
-11. The next round begins.
+5. The rules are shown on every device. The host starts round one when everyone is ready.
+6. A random letter is revealed simultaneously.
+7. Each player is given the categories one at a time, and answers or passes each one.
+8. After the last one, the player sees all their answers on one page and can fill in any they passed, until time expires or they finish.
+9. Each category is revealed in turn: answers appear anonymously one at a time, then the names and points are shown.
+10. On the wildcard category, everyone votes for the funniest answer before the names are shown.
+11. Everyone reviews the answers and resolves any challenges.
+12. Scores are calculated and the leaderboard updates.
+13. The next round begins.
 
 ## 4. Example round
 
@@ -235,8 +239,10 @@ At the end of the game, award titles including:
 | Home | Create or join a game |
 | Waiting room | See who has joined; pick teams |
 | Game setup | Choose a preset and configure the rules |
+| Rules | Explain the game before round one |
 | Letter reveal | Reveal the round's letter |
-| Answer sheet | Enter answers against the clock |
+| Questions | Answer or pass one category at a time, against the clock |
+| Your answers | See all your answers on one page and fill in the ones you passed |
 | Answer reveal | Show answers anonymously, vote, then show names and points |
 | Leaderboard | Show cumulative scores |
 | Results | Celebrate the winner and family awards |
@@ -260,6 +266,7 @@ At the end of the game, award titles including:
 | Voting anonymity | Team identities hidden until the funniest-answer vote has closed |
 | Wildcard | One per round, counted within the selected number of categories |
 | Challenges | Started with the flag reaction; one mechanism, not two |
+| Question flow | Rules first; one question at a time with Pass; all answers on one page at the end |
 | Hosting | Railway, deployed from the `main` branch of the GitHub repository |
 
 ## 11. Build plan
@@ -272,7 +279,9 @@ The first playable version, kept working on `main` at all times:
 
 - Create and join by four-letter code or shared link
 - Host settings: rounds, categories, timer, difficult letters, bonus points
+- Rules explained on every device before round one
 - Letter revealed to everyone together
+- Questions one at a time with Pass, then all answers on one page to fill in the passed ones
 - Typed answers, saved automatically, private until the round ends
 - Automatic scoring: wrong letters, blanks, duplicates, bonus words
 - Review one category at a time, with the host able to overrule any score

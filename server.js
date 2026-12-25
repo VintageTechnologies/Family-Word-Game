@@ -141,7 +141,6 @@ function computeResults(room) {
 
 // What one player is allowed to see. Other people's answers stay private until review.
 function viewFor(room, player) {
-  const playing = room.phase !== 'lobby' && room.phase !== 'results';
   const v = {
     t: 'state',
     now: Date.now(),
@@ -159,7 +158,7 @@ function viewFor(room, player) {
       done: room.done.has(p.id)
     }))
   };
-  if (playing && room.phase !== 'reveal') {
+  if (['playing', 'review', 'scores'].includes(room.phase)) {
     v.letter = room.letter;
     v.categories = room.categories;
   }
@@ -226,6 +225,7 @@ function endRound(room) {
 }
 
 function next(room) {
+  if (room.phase === 'rules') return startRound(room);
   if (room.phase === 'review') {
     if (room.catIndex < room.categories.length - 1) {
       room.catIndex += 1;
@@ -316,7 +316,9 @@ function onMessage(ws, m) {
       return broadcast(room);
     case 'start':
       if (!isHost || room.phase !== 'lobby') return;
-      return startRound(room);
+      // Everyone reads the rules first; the host then starts round one with "next".
+      room.phase = 'rules';
+      return broadcast(room);
     case 'endRound':
       if (!isHost) return;
       return endRound(room);

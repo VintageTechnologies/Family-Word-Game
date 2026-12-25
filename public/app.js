@@ -12,6 +12,8 @@
   let viewKey = '';
   let revealAt = 0;
   let sendTimer = null;
+  // This device's progress through the current round's questions.
+  let play = { key: '', step: 0, draft: [] };
 
   // ---------- small helpers ----------
 
@@ -163,34 +165,102 @@
       </div>`;
   }
 
+  function timerText() {
+    const t = state.settings.timer;
+    return t ? (t >= 120 ? t / 60 + ' minutes' : t + ' seconds') : 'as long as you like';
+  }
+
+  function rules() {
+    const s = state.settings;
+    const host = isHost();
+    return `
+      <h1 class="title">How to play</h1>
+      <p class="tagline">Read this together before you start</p>
+      <div class="card">
+        <ol class="rules">
+          <li><strong>One letter for everyone.</strong> Each round a letter is revealed to all of you at the same moment.</li>
+          <li><strong>${s.categories} questions, one at a time.</strong> Type an answer that begins with the letter, then tap Next. Stuck? Tap Pass and move on.</li>
+          <li><strong>Then check your answers.</strong> After the last question you see all your answers on one page and can fill in any you passed.</li>
+          <li><strong>You have ${timerText()} for the whole round</strong>, questions and checking included. Tap "I've finished" when you're happy.</li>
+          <li><strong>Be original.</strong> An answer nobody else gave scores 1 point. If someone else wrote the same thing, you both score nothing. Blanks and wrong letters score nothing.</li>
+          ${s.bonus ? '<li><strong>Bonus points.</strong> Every extra word that starts with the letter earns another point, so "Bob Barker" scores 2 for B.</li>' : ''}
+          <li><strong>The family decides.</strong> Answers are shown one category at a time. Argue about them out loud; ${esc(nameOf(state.hostId))} has the final say.</li>
+        </ol>
+        <p class="muted gap">${s.rounds} round${s.rounds === 1 ? '' : 's'}. Highest total wins.</p>
+      </div>
+      ${host
+        ? '<button class="green" data-act="next">Everyone\'s ready</button>'
+        : `<div class="card center"><p class="muted">Waiting for ${esc(nameOf(state.hostId))} to start…</p></div>`}`;
+  }
+
   function playing() {
-    const mine = state.myAnswers || [];
+    const n = state.categories.length;
+    const head = topbar(
+      `<strong>Round ${state.round} of ${state.settings.rounds}</strong><div class="muted">Everything starts with ${esc(state.letter)}</div>`,
+      '<div class="timer" id="timer"></div>');
+    const endBtn = isHost() ? '<button class="ghost gap" data-act="endRound">End the round for everyone</button>' : '';
+
+    // One question at a time.
+    if (play.step < n) {
+      const i = play.step;
+      return `
+        ${head}
+        <div class="card question">
+          <p class="muted">Question ${i + 1} of ${n}</p>
+          <label for="cur">${esc(state.categories[i])}</label>
+          <input type="text" id="cur" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="next" value="${esc(play.draft[i])}" placeholder="Begins with ${esc(state.letter)}">
+          <div class="row gap">
+            <button class="ghost" data-act="pass">Pass</button>
+            <button class="green" data-act="nextQ">Next</button>
+          </div>
+          ${i > 0 ? '<button class="ghost gap" data-act="back">Back</button>' : ''}
+        </div>
+        ${endBtn}`;
+    }
+
+    // All the answers on one page, with the passed ones waiting to be filled in.
+    const passed = play.draft.filter((a) => !a.trim()).length;
     const items = state.categories.map((c, i) => `
       <div class="item">
         <label for="a${i}">${esc(c)}</label>
-        <input type="text" id="a${i}" data-answer="${i}" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" value="${esc(mine[i] || '')}">
+        <input type="text" id="a${i}" data-answer="${i}" class="${play.draft[i].trim() ? '' : 'passed'}" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" value="${esc(play.draft[i])}" placeholder="Passed">
       </div>`).join('');
     return `
-      ${topbar(`<strong>Round ${state.round} of ${state.settings.rounds}</strong><div class="muted">Everything starts with ${esc(state.letter)}</div>`,
-        '<div class="timer" id="timer"></div>')}
+      ${head}
+      <div class="card">
+        <h2>Your answers</h2>
+        <p class="muted" id="passnote">${passed
+          ? `You passed on ${passed}. Fill ${passed === 1 ? 'it' : 'them'} in if you can.`
+          : 'All answered. Change anything you like.'}</p>
+      </div>
       <div class="card sheet">${items}</div>
       <button class="green" id="done" data-act="done"></button>
       <div class="card gap">
         <h2>Who has finished</h2>
         <ul class="players" id="chips"></ul>
       </div>
-      ${isHost() ? '<button class="ghost" data-act="endRound">End the round for everyone</button>' : ''}`;
+      ${endBtn}`;
   }
 
-  // The answer sheet is drawn once per round so typing is never interrupted;
-  // later updates only touch these small parts.
+  // Server updates during a round only touch these small parts, so typing is never interrupted.
   function refreshPlaying() {
+    const list = document.getElementById('chips');
+    if (!list) return; // still going through the questions
     const done = me().done;
-    document.getElementById('chips').innerHTML = chips();
+    list.innerHTML = chips();
     const btn = document.getElementById('done');
     btn.textContent = done ? 'Change my answers' : 'I\'ve finished';
     btn.className = done ? 'ghost' : 'green';
     app.querySelectorAll('[data-answer]').forEach((el) => { el.disabled = done; });
+  }
+
+  function drawPlaying() {
+    app.innerHTML = playing();
+    refreshPlaying();
+    tick();
+    window.scrollTo(0, 0);
+    const cur = document.getElementById('cur');
+    if (cur) cur.focus();
   }
 
   const BADGE = { blank: '—', invalid: '✗', rejected: '✗', duplicate: 'Same' };
@@ -251,7 +321,7 @@
       <button class="ghost gap" data-act="leave">Leave</button>`;
   }
 
-  const SCREENS = { lobby, reveal, playing, review, scores, results };
+  const SCREENS = { lobby, rules, reveal, playing, review, scores, results };
 
   function render() {
     if (!state) {
@@ -264,8 +334,20 @@
     if (state.phase === 'reveal' && key !== viewKey) revealAt = Date.now();
     const changed = key !== viewKey;
     viewKey = key;
+    if (state.phase === 'playing') {
+      if (play.key !== key) {
+        // New round, or this device has just reconnected part-way through one.
+        const mine = state.myAnswers || [];
+        const started = me().done || mine.some((a) => a);
+        play = {
+          key,
+          draft: state.categories.map((_, i) => mine[i] || ''),
+          step: started ? state.categories.length : 0
+        };
+      }
+      return drawPlaying();
+    }
     app.innerHTML = SCREENS[state.phase]();
-    if (state.phase === 'playing') refreshPlaying();
     if (changed) window.scrollTo(0, 0);
     tick();
   }
@@ -295,9 +377,7 @@
 
   function sendAnswers() {
     clearTimeout(sendTimer);
-    const answers = [];
-    app.querySelectorAll('[data-answer]').forEach((el) => { answers[Number(el.dataset.answer)] = el.value; });
-    send({ t: 'answers', answers });
+    send({ t: 'answers', answers: play.draft });
   }
 
   function playerName() {
@@ -331,6 +411,21 @@
       if (confirm('Leave this game?')) leave(true);
     },
     start() { send({ t: 'start' }); },
+    nextQ() {
+      play.step += 1;
+      sendAnswers();
+      drawPlaying();
+    },
+    pass() {
+      play.draft[play.step] = '';
+      play.step += 1;
+      sendAnswers();
+      drawPlaying();
+    },
+    back() {
+      play.step -= 1;
+      drawPlaying();
+    },
     done() {
       const done = !me().done;
       if (done) sendAnswers();
@@ -359,10 +454,17 @@
   });
 
   app.addEventListener('input', (ev) => {
-    if (ev.target.matches('[data-answer]')) {
-      clearTimeout(sendTimer);
-      sendTimer = setTimeout(sendAnswers, 300);
+    const el = ev.target;
+    if (el.id === 'cur') {
+      play.draft[play.step] = el.value;
+    } else if (el.matches('[data-answer]')) {
+      play.draft[Number(el.dataset.answer)] = el.value;
+      el.classList.toggle('passed', !el.value.trim());
+    } else {
+      return;
     }
+    clearTimeout(sendTimer);
+    sendTimer = setTimeout(sendAnswers, 300);
   });
 
   app.addEventListener('change', (ev) => {
@@ -374,7 +476,9 @@
 
   // Moving to the next box with the keyboard's return key.
   app.addEventListener('keydown', (ev) => {
-    if (ev.key !== 'Enter' || !ev.target.matches('[data-answer]')) return;
+    if (ev.key !== 'Enter') return;
+    if (ev.target.id === 'cur') return actions.nextQ();
+    if (!ev.target.matches('[data-answer]')) return;
     const nextBox = document.getElementById('a' + (Number(ev.target.dataset.answer) + 1));
     if (nextBox) nextBox.focus();
     else ev.target.blur();
