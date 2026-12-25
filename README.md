@@ -16,6 +16,8 @@ The agreed specification is in [SPEC.md](SPEC.md).
 - Everyone scores every answer but their own out of five stars on their own device; every star is a point
 - Names revealed after each question is scored, scores after each round, family awards at the end
 - Add the people sharing your device; you answer as a team and all of you can be named in the questions
+- Small-E can play too, with his own answers and score; one question a round has two gaps
+- /status shows how many games are in play
 - Players keep the same order and their own colour on every screen
 - A device that drops out can rejoin without losing its answers
 

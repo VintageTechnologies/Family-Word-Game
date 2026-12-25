@@ -30,7 +30,8 @@ function buildCards(entries) {
     const text = String(e.text || '').replace(/\s+/g, ' ').trim();
     const words = wordsOf(text);
     // Nothing, or a lone letter or digit, is not an answer: it counts as a pass.
-    if (!text || (text.length === 1 && words.length)) continue;
+    // Half a two-gap answer is not an answer either.
+    if (!text || (text.length === 1 && words.length) || /^\+|\+$/.test(text)) continue;
     const key = words.length ? keyOf(words) : text;
     let card = byKey.get(key);
     if (!card) {

@@ -1,6 +1,14 @@
-# Family Word Game — Specification Rev I
+# Family Word Game — Specification Rev J
 
 Status: approved, 25 December 2026. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
+
+Changes from Rev I, agreed 25 December 2026:
+
+- Small-E can play as a competitor (a host setting, on by default). He puts one anonymous answer into every question, from his own list or, now and then, an answer the family liked earlier in the game. He has his own colour and place on the scores, celebrates when he wins and sulks when he loses, and teases players by name during reveals. He gives no stars. Because every device scores his card, one more than scores anyone else's, his stars are scaled down to match.
+- One question a round has two gaps, when the round has five or more questions. It gets two answer boxes; filling only one counts as a pass.
+- A single letter or digit is not an answer and counts as a pass.
+- /status reports how many games are being played, so a release can wait until nobody is playing.
+- Agreed for later, not built: rotating judge as an optional mode, ready-made answer cards, double-points finale, hall of fame, quick-fire rounds, photo rounds, audience reactions, family and adults question banks. Star scoring stays the default.
 
 Changes from Rev H, agreed 25 December 2026: a player can add the people sharing their device (up to five more) in the waiting room. A team such as "Dad & Lydia" has one answer sheet, one set of scores to give, one colour and one total, but every person on it can be named in the questions. Everybody is named once before anybody is named again, carrying on from round to round.
 

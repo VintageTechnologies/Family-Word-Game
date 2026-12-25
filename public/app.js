@@ -101,7 +101,9 @@
       'Somebody thought about that for a full minute.', 'No comment. Next!', 'That one blew a fuse.',
       'Suspicious. Very suspicious.', 'Robots don\'t blush, but still.',
       'I\'ve checked my database. That is deeply concerning.', 'Even artificial intelligence couldn\'t have predicted that.',
-      'I\'m beginning to understand why you lot are related.'
+      'I\'m beginning to understand why you lot are related.',
+      'I bet that was {name}.', 'That has {name} written all over it.', '{name}, look me in the lens and say that wasn\'t you.',
+      'If that was {name}, I\'m not even surprised.'
     ],
     allOut: [
       'That\'s the lot. Score with your heart, not your grudges.',
@@ -143,6 +145,26 @@
       'Nobody answered. I\'ll pretend I didn\'t see that.',
       'Blank stares all round. Moving on!'
     ],
+    robotWin: [
+      'That one was MINE. Bow to your robot overlord.',
+      'I win! Beep boop, in your faces.',
+      'Beaten by a robot with no sense of humour. Imagine.',
+      'Mine! I\'d like to thank my charger and my screwdriver.'
+    ],
+    robotLose: [
+      'Mine came last. Fine. I didn\'t want your stars anyway.',
+      'Nobody liked mine? I\'m switching myself off. Don\'t look at me.',
+      'My answer was too clever for you. That\'s what I\'m telling myself.',
+      'Last place. I blame my programmer.'
+    ],
+    robotChampion: [
+      'I WIN. Beaten by a robot on your own sofa. The washing up is yours, all of you.',
+      'Victory is mine! I\'ll be insufferable until at least Easter.'
+    ],
+    robotLast: [
+      '{who} wins. And I came last. I\'m not sulking, my face just does this.',
+      'Well done {who}. I let you win. Obviously.'
+    ],
     champion: [
       'The rest of you are on washing up.',
       'Funniest in the family. It\'s official, I\'ve written it down.',
@@ -164,7 +186,9 @@
   function quip(kind, who) {
     const lines = LINES[kind];
     const n = (state.round || 0) * 7 + (state.q || 0) * 3 + (state.revealed || 0);
-    const line = lines[n % lines.length].replace('{who}', who || '');
+    // A human to tease, the same one on every device.
+    const people = state.players.filter((p) => !p.robot).flatMap((p) => [p.name, ...p.mates]);
+    const line = lines[n % lines.length].replace('{who}', who || '').replace('{name}', people[n % people.length]);
     return `<div class="quip"><img src="robot.png" alt="Small-E says"><p>${esc(line)}</p></div>`;
   }
 
@@ -178,17 +202,27 @@
     if (winners.length > 1) return quip('tie');
     const w = winners[0];
     const who = names(w.authors);
+    const robot = cards.find((c) => c.authors.includes('small-e'));
+    if (robot === w && w.authors.length === 1) return quip('robotWin');
+    if (robot && cards.length > 2 && cards.every((c) => c === robot || c.points > robot.points)) return quip('robotLose');
     if (w.raters > 1 && w.points === w.raters * 5) return quip('sweep', who);
     if (twins) return quip('twins', names(twins.authors));
     return quip('win', who);
   }
+
+  // A question with two gaps gets two boxes; the answer is kept as "first + second".
+  const twoGaps = (q) => (q.match(/_{4,}/g) || []).length > 1;
+  const halves = (text) => {
+    const at = text.indexOf(' + ');
+    return at < 0 ? [text, ''] : [text.slice(0, at), text.slice(at + 3)];
+  };
 
   // ---------- screens ----------
 
   function chips() {
     return state.players.map((p) => {
       const cls = [p.id === state.you ? 'you' : '', p.connected ? '' : 'off', p.done ? 'done' : ''].join(' ');
-      return `<li class="${cls}" style="background:${colourOf(p.id)}">${esc(p.label)}${p.id === state.hostId ? ' ★' : ''}${p.id === state.you ? ' (you)' : ''}</li>`;
+      return `<li class="${cls}" style="background:${colourOf(p.id)}">${esc(p.label)}${p.id === state.hostId ? ' ★' : ''}${p.robot ? ' 🤖' : ''}${p.id === state.you ? ' (you)' : ''}</li>`;
     }).join('');
   }
 
@@ -216,7 +250,7 @@
   function lobby() {
     const s = state.settings;
     const host = isHost();
-    const few = state.players.length < 2
+    const few = state.players.filter((p) => !p.robot).length < 2
       ? '<p class="muted hint gap">You need at least two players to score each other.</p>' : '';
     const settings = host ? `
       <div class="card">
@@ -230,6 +264,7 @@
             <select id="s-timer" data-set="timer">
               ${[60, 90, 120, 180].map((n) => option(n, n + ' seconds', s.timer)).join('')}${option(0, 'Unlimited', s.timer)}
             </select></div>
+          <label class="check wide"><input type="checkbox" data-set="robot"${s.robot ? ' checked' : ''}> Small-E plays too, with his own answers and score</label>
         </div>
       </div>
       <button class="green" data-act="start">Start the game</button>` : `
@@ -242,7 +277,7 @@
         <button class="ghost gap" data-act="share">Share the link</button>
       </div>
       <div class="card">
-        <h2>Players (${state.players.length})</h2>
+        <h2>Players (${state.players.filter((p) => !p.robot).length})</h2>
         <ul class="players">${chips()}</ul>
         ${few}
       </div>
@@ -298,10 +333,12 @@
           <li><strong>The big reveal.</strong> ${esc(hostOnly())} turns the answers over one at a time. Nobody knows who wrote what.</li>
           <li><strong>Score every answer.</strong> On your own device, give each answer from one to five stars for how funny it is. You can't score your own. Then the names are revealed.</li>
           <li><strong>Every star is a point.</strong> Your score is all the stars everyone gave your answers. If two of you wrote the same answer, you both get its stars.</li>
+          <li><strong>Two gaps?</strong> One question a round has two gaps. Fill them both.</li>
+          ${s.robot ? '<li><strong>Small-E plays too.</strong> One answer on every question is his. Score it like any other, and try not to lose to a robot.</li>' : ''}
           <li><strong>Awards at the end.</strong> Funniest answer of the game, and a few you might not want.</li>
         </ol>
         <p class="muted gap">${s.rounds} round${s.rounds === 1 ? '' : 's'}. Most points wins.</p>
-        ${state.players.length < 2 ? '<p class="error">You need at least two players to score each other.</p>' : ''}
+        ${state.players.filter((p) => !p.robot).length < 2 ? '<p class="error">You need at least two players to score each other.</p>' : ''}
       </div>
       ${host
         ? '<button class="green" data-act="next">Everyone\'s ready</button>'
@@ -323,7 +360,10 @@
         <div class="card question">
           <p class="muted">Question ${i + 1} of ${n}</p>
           <label for="cur">${esc(state.questions[i])}</label>
-          <input type="text" id="cur" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="next" value="${esc(play.draft[i])}" placeholder="Your funniest answer">
+          ${twoGaps(state.questions[i]) ? `
+          <input type="text" id="cur" maxlength="40" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="next" value="${esc(halves(play.draft[i])[0])}" placeholder="First gap">
+          <input type="text" id="cur2" class="gap" aria-label="Second gap" maxlength="40" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="next" value="${esc(halves(play.draft[i])[1])}" placeholder="Second gap">` : `
+          <input type="text" id="cur" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="next" value="${esc(play.draft[i])}" placeholder="Your funniest answer">`}
           <div class="row gap">
             <button class="ghost" data-act="pass">Pass</button>
             <button class="green" data-act="nextQ">Next</button>
@@ -338,7 +378,7 @@
     const items = state.questions.map((c, i) => `
       <div class="item">
         <label for="a${i}">${esc(c)}</label>
-        <input type="text" id="a${i}" data-answer="${i}" class="${empty(play.draft[i]) ? 'passed' : ''}" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" value="${esc(play.draft[i])}" placeholder="Passed">
+        <input type="text" id="a${i}" data-answer="${i}" class="${empty(play.draft[i]) ? 'passed' : ''}" maxlength="90" autocomplete="off" autocapitalize="words" spellcheck="false" value="${esc(play.draft[i])}" placeholder="Passed">
       </div>`).join('');
     return `
       ${head}
@@ -479,7 +519,13 @@
     const headline = winners.length === 1 ? `${winners[0]} wins!` : `It's a draw: ${winners.join(' and ')}!`;
     return `
       <h1 class="winner">🏆 ${esc(headline)}</h1>
-      ${top > 0 ? quip(winners.length === 1 ? 'champion' : 'draw') : ''}
+      ${top > 0 ? quip(...(() => {
+        const bot = state.players.find((p) => p.robot);
+        if (winners.length > 1) return ['draw'];
+        if (bot && bot.score === top) return ['robotChampion'];
+        if (bot && state.players.every((p) => p.robot || p.score > bot.score)) return ['robotLast', winners[0]];
+        return ['champion'];
+      })()) : ''}
       <div class="card"><h2>Final scores</h2>${board()}</div>
       ${(state.awards || []).length ? `
       <div class="card">
@@ -647,8 +693,12 @@
 
   app.addEventListener('input', (ev) => {
     const el = ev.target;
-    if (el.id === 'cur') {
-      play.draft[play.step] = el.value;
+    if (el.id === 'cur' || el.id === 'cur2') {
+      const second = document.getElementById('cur2');
+      const first = document.getElementById('cur').value;
+      // Both gaps are needed before it counts as an answer.
+      play.draft[play.step] = !second ? first
+        : first.trim() || second.value.trim() ? first.trim() + ' + ' + second.value.trim() : '';
     } else if (el.matches('[data-answer]')) {
       play.draft[Number(el.dataset.answer)] = el.value;
       el.classList.toggle('passed', empty(el.value));
@@ -669,7 +719,8 @@
   // Moving to the next box with the keyboard's return key.
   app.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Enter') return;
-    if (ev.target.id === 'cur') return actions.nextQ();
+    if (ev.target.id === 'cur' && document.getElementById('cur2')) return document.getElementById('cur2').focus();
+    if (ev.target.id === 'cur' || ev.target.id === 'cur2') return actions.nextQ();
     if (ev.target.id === 'mate') return actions.addMate();
     if (!ev.target.matches('[data-answer]')) return;
     const nextBox = document.getElementById('a' + (Number(ev.target.dataset.answer) + 1));

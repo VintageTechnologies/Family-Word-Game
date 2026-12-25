@@ -4,12 +4,13 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
-const { PROMPTS, NAMED, PAIRS } = require('./prompts');
+const { PROMPTS, NAMED, PAIRS, DOUBLES, ROBOT_ANSWERS } = require('./prompts');
 const { buildCards, tally, bestAnswer, awards, MAX_STARS } = require('./scoring');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
 const MAX_PLAYERS = 16;
+const ROBOT = { id: 'small-e', name: 'Small-E' }; // the host, when he plays as a competitor
 const MAX_MATES = 5; // extra people sharing one player's device
 const REVEAL_MS = 3500;
 const ROOM_IDLE_MS = 3 * 60 * 60 * 1000;
@@ -21,7 +22,7 @@ const ALLOWED = {
   questions: [3, 5, 8, 10],
   timer: [60, 90, 120, 180, 0] // 0 = unlimited
 };
-const DEFAULTS = { rounds: 3, questions: 5, timer: 120 };
+const DEFAULTS = { rounds: 3, questions: 5, timer: 120, robot: true };
 
 const rooms = new Map();
 
@@ -40,6 +41,16 @@ const TYPES = {
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  // How many games are being played right now, so a release can wait for a quiet moment.
+  if (url.pathname === '/status') {
+    const live = [...rooms.values()].filter((r) => r.players.some((p) => p.ws));
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify({
+      games: live.length,
+      inPlay: live.filter((r) => r.phase !== 'lobby' && r.phase !== 'results').length,
+      devices: live.reduce((n, r) => n + r.players.filter((p) => p.ws).length, 0)
+    }));
+  }
   if (url.pathname === '/health') {
     res.writeHead(200, { 'Content-Type': 'text/plain' });
     return res.end('ok');
@@ -90,6 +101,7 @@ const labelOf = (p) => peopleOf(p).join(' & ');
 
 function cleanName(raw, room) {
   let name = String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 20) || 'Player';
+  if (name.toLowerCase() === ROBOT.name.toLowerCase()) name += ' 2'; // there is only one Small-E
   if (room) {
     const taken = new Set(room.players.flatMap(peopleOf).map((n) => n.toLowerCase()));
     const base = name;
@@ -120,6 +132,9 @@ function resetGame(room) {
   room.round = 0;
   room.usedPrompts = [];
   room.nameQueue = [];
+  room.robotScore = 0;
+  room.robotAnswers = [];
+  room.robotUsed = [];
   room.questions = [];
   room.answers = {};
   room.done = new Set();
@@ -164,6 +179,10 @@ function viewFor(room, player) {
       done: voting ? finished(room, p) : room.done.has(p.id)
     }))
   };
+  // Small-E sits last in the list, with his own colour and score.
+  if (room.settings.robot) {
+    v.players.push({ id: ROBOT.id, name: ROBOT.name, mates: [], label: ROBOT.name, score: room.robotScore, connected: true, done: true, robot: true });
+  }
   if (['playing', 'review', 'scores'].includes(room.phase)) {
     v.questions = room.questions;
   }
@@ -197,6 +216,7 @@ function viewFor(room, player) {
   if (room.phase === 'scores' || room.phase === 'results') {
     v.roundPoints = room.roundPoints;
     const names = Object.fromEntries(room.players.map((p) => [p.id, labelOf(p)]));
+    if (room.settings.robot) names[ROBOT.id] = ROBOT.name;
     if (room.phase === 'scores') v.best = bestAnswer(room.history.filter((h) => h.round === room.round), names);
     else v.awards = awards(room.history, names);
   }
@@ -209,6 +229,27 @@ function broadcast(room) {
 }
 
 // ---------- game flow ----------
+
+// Small-E's answer: usually one of his own, but now and then he brings back
+// an answer the family liked earlier in the game.
+function robotAnswer(room, question) {
+  const own = () => {
+    let fresh = ROBOT_ANSWERS.filter((a) => !room.robotUsed.includes(a));
+    if (!fresh.length) { room.robotUsed = []; fresh = ROBOT_ANSWERS; }
+    const a = pick(fresh);
+    room.robotUsed.push(a);
+    return a;
+  };
+  if ((question.match(/_{4,}/g) || []).length > 1) return own() + ' + ' + own();
+  const hits = room.history.flatMap((h) => h.cards)
+    .filter((c) => c.points > 0 && !c.authors.includes(ROBOT.id) && !room.robotUsed.includes(c.text));
+  if (hits.length && crypto.randomInt(3) === 0) {
+    const best = hits.reduce((a, b) => (b.points > a.points ? b : a));
+    room.robotUsed.push(best.text);
+    return best.text;
+  }
+  return own();
+}
 
 function startRound(room) {
   clearTimeout(room.timer);
@@ -240,17 +281,22 @@ function startRound(room) {
     const text = q.split('{name}').join(name);
     return q.includes('{other}') ? text.split('{other}').join(nextName(name)) : text;
   };
+  // One question a round has two gaps to fill.
+  const doubles = count - aboutUs >= 2 ? 1 : 0;
   room.questions = shuffle([
     ...unused(PAIRS, pairs).map(fill),
     ...unused(NAMED, aboutUs - pairs).map(fill),
-    ...unused(PROMPTS, count - aboutUs)
+    ...unused(DOUBLES, doubles).map((q) => (q.includes('{name}') ? fill(q) : q)),
+    ...unused(PROMPTS, count - aboutUs - doubles)
   ]);
+  room.robotAnswers = room.settings.robot ? room.questions.map((q) => robotAnswer(room, q)) : [];
 
   room.answers = {};
   room.done = new Set();
   room.cardSets = [];
   room.roundPoints = {};
   for (const p of room.players) room.roundPoints[p.id] = 0;
+  if (room.settings.robot) room.roundPoints[ROBOT.id] = 0;
   room.endsAt = null;
   room.phase = 'reveal';
   broadcast(room);
@@ -271,6 +317,7 @@ function endRound(room) {
   room.cardSets = room.questions.map((_, q) =>
     shuffle(buildCards(
       room.players.map((p) => ({ id: p.id, text: (room.answers[p.id] || [])[q] || '' }))
+        .concat(room.settings.robot ? [{ id: ROBOT.id, text: room.robotAnswers[q] }] : [])
     ))
   );
   room.phase = 'review';
@@ -302,11 +349,21 @@ function remember(room) {
 // Close the scoring, add it up, and let everyone see who wrote what.
 function showNames(room) {
   const points = tally(cardsNow(room), room.ratings);
+  // Every device scores Small-E's card, one more than scores anyone else's, so his stars are
+  // scaled down to keep it fair.
+  for (const c of cardsNow(room)) {
+    if (c.authors.length === 1 && c.authors[0] === ROBOT.id && c.raters > 1) {
+      c.points = Math.round(c.points * (c.raters - 1) / c.raters);
+      points[ROBOT.id] = c.points;
+    }
+  }
   for (const p of room.players) {
     const n = points[p.id] || 0;
     p.score += n;
     room.roundPoints[p.id] = (room.roundPoints[p.id] || 0) + n;
   }
+  room.robotScore += points[ROBOT.id] || 0;
+  room.roundPoints[ROBOT.id] = (room.roundPoints[ROBOT.id] || 0) + (points[ROBOT.id] || 0);
   room.stage = 'names';
   remember(room);
 }
@@ -342,6 +399,7 @@ function applySettings(room, s) {
   if (Number.isInteger(rounds) && rounds >= 1 && rounds <= 10) out.rounds = rounds;
   if (ALLOWED.questions.includes(Number(s.questions))) out.questions = Number(s.questions);
   if (ALLOWED.timer.includes(Number(s.timer))) out.timer = Number(s.timer);
+  if (typeof s.robot === 'boolean') out.robot = s.robot;
   room.settings = out;
 }
 
@@ -391,7 +449,7 @@ function onMessage(ws, m) {
   switch (m.t) {
     case 'answers':
       if (room.phase !== 'playing' || !Array.isArray(m.answers)) return;
-      room.answers[player.id] = room.questions.map((_, i) => String(m.answers[i] || '').slice(0, 60));
+      room.answers[player.id] = room.questions.map((_, i) => String(m.answers[i] || '').slice(0, 90));
       room.touched = Date.now();
       return;
     case 'done':

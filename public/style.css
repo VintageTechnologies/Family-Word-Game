@@ -357,3 +357,5 @@ button.star.on {background:var(--yellow);color:#8a4b00}
 .mates button.ghost {width:44px;height:44px;min-height:0;padding:0;font-size:1rem}
 .addmate input {flex:1;min-width:0}
 .addmate button {flex:none;width:auto}
+
+.question input.gap {margin-top:10px}

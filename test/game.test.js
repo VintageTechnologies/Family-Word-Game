@@ -4,7 +4,9 @@ const assert = require('node:assert');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const WebSocket = require('ws');
-const { PROMPTS } = require('../prompts');
+const { PROMPTS, ROBOT_ANSWERS } = require('../prompts');
+
+const gaps = (q) => (q.match(/_{4,}/g) || []).length;
 
 const PORT = 3977;
 
@@ -49,7 +51,8 @@ test('a full game from create to results', async () => {
     await Promise.all([host.open, nan.open, dad.open]);
 
     host.send({ t: 'create', name: 'Mum' });
-    const lobby = await host.until((s) => s.phase === 'lobby');
+    host.send({ t: 'settings', settings: { robot: false } }); // this game is humans only
+    const lobby = await host.until((s) => s.phase === 'lobby' && s.players.length === 1);
     const code = lobby.code;
     assert.match(code, /^[A-Z]{4}$/);
 
@@ -63,7 +66,7 @@ test('a full game from create to results', async () => {
     // Only the host can change settings or start.
     nan.send({ t: 'settings', settings: { rounds: 9 } });
     nan.send({ t: 'start' });
-    host.send({ t: 'settings', settings: { rounds: 1, questions: 3, timer: 60 } });
+    host.send({ t: 'settings', settings: { rounds: 1, questions: 3, timer: 60, robot: false } });
     await host.until((s) => s.settings.questions === 3);
     assert.strictEqual(host.state.settings.rounds, 1);
     assert.strictEqual(host.state.phase, 'lobby');
@@ -206,7 +209,8 @@ test('people sharing a device all appear in the questions', async () => {
     const nan = device(port);
     await Promise.all([dad.open, nan.open]);
     dad.send({ t: 'create', name: 'Dad' });
-    const { code } = await dad.until((s) => s.phase === 'lobby');
+    dad.send({ t: 'settings', settings: { robot: false } });
+    const { code } = await dad.until((s) => s.phase === 'lobby' && s.players.length === 1);
     nan.send({ t: 'join', code, name: 'Nan' });
     await dad.until((s) => s.players.length === 2);
     dad.send({ t: 'addMate', name: 'Lydia' });
@@ -221,14 +225,75 @@ test('people sharing a device all appear in the questions', async () => {
     nan.send({ t: 'removeMate', name: 'lydia 2' });
     await dad.until((s) => s.players[1].mates.length === 0);
     // Three questions name a person, one of them two people: enough for everybody.
-    dad.send({ t: 'settings', settings: { questions: 5 } });
+    dad.send({ t: 'settings', settings: { questions: 5, robot: false } });
     dad.send({ t: 'start' });
     await dad.until((s) => s.phase === 'rules');
     dad.send({ t: 'next' });
     const round = await dad.until((s) => s.phase === 'playing');
-    const about = round.questions.filter((q) => !PROMPTS.includes(q)).join(' | ');
+    assert.strictEqual(round.questions.filter((q) => gaps(q) === 2).length, 1, 'one question has two gaps');
+    const about = round.questions.filter((q) => !PROMPTS.includes(q) && gaps(q) < 2).join(' | ');
     for (const name of ['Dad', 'Lydia', 'Nan']) assert.ok(about.includes(name), name + ' is missing from ' + about);
     for (const d of [dad, nan]) d.ws.close();
+  } finally {
+    server.kill();
+  }
+});
+
+test('Small-E plays as a competitor, and half a two-gap answer is a pass', async () => {
+  const port = PORT + 2;
+  const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+    env: { ...process.env, PORT: String(port) },
+    stdio: ['ignore', 'pipe', 'inherit']
+  });
+  await new Promise((resolve) => server.stdout.once('data', resolve));
+  try {
+    const status = async () => (await fetch(`http://localhost:${port}/status`)).json();
+    assert.deepStrictEqual(await status(), { games: 0, inPlay: 0, devices: 0 });
+    const mam = device(port);
+    const dad = device(port);
+    await Promise.all([mam.open, dad.open]);
+    mam.send({ t: 'create', name: 'Mam' });
+    const { code } = await mam.until((s) => s.phase === 'lobby');
+    dad.send({ t: 'join', code, name: 'small-e' }); // nobody else can be Small-E
+    const lobby = await mam.until((s) => s.players.length === 3);
+    assert.deepStrictEqual(lobby.players.map((p) => p.label), ['Mam', 'small-e 2', 'Small-E']);
+    assert.ok(lobby.players[2].robot && lobby.settings.robot, 'Small-E plays by default, last in the list');
+    assert.deepStrictEqual(await status(), { games: 1, inPlay: 0, devices: 2 });
+
+    mam.send({ t: 'settings', settings: { rounds: 1, questions: 5 } });
+    mam.send({ t: 'start' });
+    await mam.until((s) => s.phase === 'rules');
+    mam.send({ t: 'next' });
+    const round = await mam.until((s) => s.phase === 'playing');
+    assert.strictEqual((await status()).inPlay, 1);
+    assert.ok(round.questions.every((q) => !q.includes('Small-E')), 'questions are about the family, not Small-E');
+    const two = round.questions.findIndex((q) => gaps(q) === 2);
+    mam.send({ t: 'answers', answers: round.questions.map((_, i) => (i === two ? 'Sprouts + ' : 'Mam ' + i)) });
+    dad.send({ t: 'answers', answers: round.questions.map((_, i) => (i === two ? 'Gravy + regret' : '')) });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    mam.send({ t: 'done' });
+    dad.send({ t: 'done' });
+
+    for (let q = 0; q < 5; q++) {
+      const start = await mam.until((s) => s.phase === 'review' && s.q === q && s.stage === 'reveal');
+      assert.strictEqual(start.cards.length, 2, 'one human answer and Small-E\'s on every question');
+      for (let i = 0; i < 3; i++) mam.send({ t: 'next' });
+      const vote = await dad.until((s) => s.q === q && s.stage === 'vote');
+      // Each of them gives every card that is not their own two stars.
+      for (const d of [mam, dad]) vote.cards.forEach((_, i) => d.send({ t: 'rate', card: i, stars: 2 }));
+      const named = await mam.until((s) => s.q === q && s.stage === 'names');
+      const his = named.cards.find((c) => c.authors.includes('small-e'));
+      const [a, b] = his.text.split(' + ');
+      assert.ok(q === two ? ROBOT_ANSWERS.includes(a) && ROBOT_ANSWERS.includes(b) : ROBOT_ANSWERS.includes(his.text) || /^Mam \d$/.test(his.text),
+        'his answer is one of his own or one brought back from earlier: ' + his.text);
+      if (q === two) assert.deepStrictEqual(named.passed, [mam.state.players[0].id], 'half an answer is a pass');
+      if (his.authors.length === 1) assert.strictEqual(his.points, 2, 'both humans score his card, scaled to the one score a human card gets');
+      mam.send({ t: 'next' });
+    }
+    const end = await mam.until((s) => s.phase === 'results');
+    assert.strictEqual(end.players[2].score > 0, true, 'Small-E has a score on the leaderboard');
+    assert.strictEqual(end.players[2].score, end.roundPoints['small-e']);
+    for (const d of [mam, dad]) d.ws.close();
   } finally {
     server.kill();
   }
