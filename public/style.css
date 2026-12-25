@@ -169,18 +169,18 @@ button.acard.chosen { background: var(--yellow); outline: 4px solid #fff; }
 input.passed { border-style: dashed; border-color: var(--yellow); background: #fffbea; }
 
 
-/* Pip's village */
+/* Small-E workshop */
 :root {
-  --ink:#391341; --soft:#625074; --purple:#243da9; --green:#086851;
-  --red:#a31a38; --pink:#982168; --grey:#b99ebf;
-  --book: Georgia, 'Times New Roman', serif;
+  --ink:#111e49; --soft:#625074; --purple:#243da9; --green:#075490;
+  --red:#a31a38; --pink:#164896; --grey:#b99ebf;
+  --book: ui-rounded, "Trebuchet MS", system-ui, sans-serif;
   --pearl:linear-gradient(#fffef7,#fff1dd 68%,#ffddaf);
   --rim:0 0 0 2px #ae580c, inset 0 0 0 2px #fff8cf, 0 5px 10px #1c063b55;
 }
-body { background:#081284; }
+body { background:#081a50; }
 body::before {
   content:""; position:fixed; inset:0; z-index:-1;
-  background:url(village.webp) center/100% 100% no-repeat;
+  background:url(workshop.webp) center/cover no-repeat;
 }
 #app {max-width:680px}
 .card,.topbar,button:not(.badge),.letter {
@@ -205,10 +205,10 @@ button:focus-visible,input:focus-visible,select:focus-visible { outline:4px soli
 .title,.winner {margin-top:4px}
 .title::before,.winner::before {
   content:"";display:block;height:clamp(80px,13vh,160px);
-  background:url(pip.webp) center/contain no-repeat;
+  background:url(small-e.webp) center/contain no-repeat;
   filter:drop-shadow(0 2px 7px #ffdf85aa);
 }
-#app:has(.question)::after {content:"";display:block;height:158px;background:url(pip.webp) center bottom/auto 90% no-repeat}
+#app:has(.question)::after {content:"";display:block;height:158px;background:url(small-e.webp) center bottom/auto 90% no-repeat}
 .reveal {padding-top:8vh}
 .reveal .title::before,.winner::before {height:23vh}
 .reveal .count {color:#ffdc59}
@@ -224,51 +224,85 @@ button:focus-visible,input:focus-visible,select:focus-visible { outline:4px soli
   .timer {font-size:1.4rem}
   button:not(.badge) {padding:10px;font-size:1.1rem}
 }
-/* Only the upper illustration and the two miniature scenes of the
-   1086 x 1448 artwork are visible. All fields and actions are live. */
+
+/* Fit the visible viewport, leaving room for the camera and home indicator. */
+#app {
+  padding-inline:max(14px,env(safe-area-inset-left)) max(14px,env(safe-area-inset-right));
+  padding-top:calc(12px + env(safe-area-inset-top));
+}
+.topbar {top:env(safe-area-inset-top)}
+#banner {padding-top:calc(8px + env(safe-area-inset-top))}
+.votehint {background:#061742e6;padding:10px;border-radius:16px;overflow-wrap:anywhere}
+.acard.back {background:#142856e6}
+#app:has(.question)::after,.reveal .title::before {
+  width: min(23vh,116px);height:auto;aspect-ratio:1;
+  margin:18px auto;background:url(robot.png) center/cover;
+  border-radius:50%;border:3px solid gold;
+}
+input {scroll-margin-block:100px}
 #app[data-phase=home] {
-  width:min(100%, max(420px,75svh));max-width:900px;
-  padding:env(safe-area-inset-top) 0 max(18px,env(safe-area-inset-bottom));
-  container-type:inline-size;
+  min-height:100vh;min-height:100dvh;max-width:none;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) max(8px,env(safe-area-inset-bottom)) env(safe-area-inset-left);
+  display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;
+  gap:6px;background:linear-gradient(#04183b33,#05113466);
 }
-[data-phase=home] h1 {aspect-ratio:1086/736; overflow:hidden}
+/* Clip the mock fields out of the title illustration. */
+[data-phase=home] h1 {
+  width:min(100%,77dvh,950px);aspect-ratio:1086/715;overflow:hidden;
+  flex:none;border-radius:0 0 8% 8%;
+}
 [data-phase=home] img {width:100%;height:auto;display:block}
-.entry {width:90%;margin:auto;text-align:center}
+.entry {
+  width:min(92%,72dvh,800px);display:grid;justify-items:center;flex:none;
+  gap:clamp(8px,1.6dvh,22px);container-type:inline-size;
+}
+.host {
+  color:#ffedaa;text-align:center;font-weight:900;background:#071b52;
+  padding:5px 20px;border:2px solid #ffcf56;border-radius:50px;
+  font-size:clamp(16px,4.8cqw,26px);
+}
 .entry input[type=text],.doors span {
-  background:var(--pearl);border:3px solid #ffcf48;box-shadow:var(--rim);
-  color:var(--ink);border-radius:90px;font:bold clamp(18px,4cqw,32px) var(--book);
-  text-align:center;
+  background:linear-gradient(#fffdf4,#ffe7b4);color:#10244e;
+  border:3px solid #ffca52;box-shadow:var(--rim);border-radius:40px;
+  text-align:center;font:bold clamp(18px,5cqw,30px) var(--book);
 }
-.entry input[type=text] {width:84%;padding:8px;min-height:48px;margin:1cqw auto;display:block}
-.entry input::placeholder {color:#624063;opacity:1;text-transform:none;letter-spacing:normal}
-#code {text-transform:uppercase;letter-spacing:.2em}
-.entry .error {background:white;border-radius:14px;padding:6px}
-.doors {display:flex;justify-content:space-between;margin-top:2cqw}
+.entry input[type=text] {width:93%;padding:6px 12px;min-height:clamp(46px,7.3dvh,80px)}
+.entry input::placeholder {color:#344064;opacity:1;text-transform:none;letter-spacing:normal}
+#code {text-transform:uppercase;letter-spacing:.18em}
+.entry .error {background:white;padding:6px 14px;border-radius:16px}
+.doors {width:100%;display:flex;justify-content:space-between}
 .doors button[data-act] {
-  position:relative;width:49%;aspect-ratio:1.23;padding:0;overflow:hidden;
-  background:url(welcome.webp) 11% 86%/229% auto;
-  border-radius:48% 48% 24% 24%;border-width:3px;
+  width:48.5%;position:relative;aspect-ratio:1.34;padding:0;overflow:hidden;
+  background:url(console.webp) 9% 88%/237% auto;border-radius:10cqw;
 }
-.doors button[data-act=create] {background-position:90% 86%}
-.doors span {position:absolute;inset:auto 0 0;display:block;padding:1.6cqw 0;font-size:4.4cqw}
-@media(min-aspect-ratio: 6/5) {
-  #app[data-phase=home] {display:flex;align-items:center;width:96%;max-width:1280px;min-height:100svh}
-  [data-phase=home] h1 {width:53%}
-  .entry {width:44%;container-type:inline-size}
-  .doors span {font-size:max(16px,4.4cqw)}
-  .entry input[type=text] {width:96%}
+.doors button[data-act=create] {background-position:91% 88%}
+.doors span {
+  position:absolute;inset:auto 0 0;padding:2cqw 0;display:block;
+  font-size:clamp(15px,4.65cqw,32px);letter-spacing:-.04em;
+}
+@media(min-aspect-ratio: 11/10) {
+  #app[data-phase=home] {flex-direction:row;justify-content:space-evenly}
+  [data-phase=home] h1 {width:49%;border-radius:24px}
+  .entry {width:min(46%,105dvh);gap:clamp(7px,2vh,20px)}
+}
+@media(max-height:360px) {
+  [data-phase=home] h1 {width:min(49%,139dvh)}
+  .host {display:none}
+  .doors button[data-act] {aspect-ratio:1.65;background-position-y:84%}
 }
 @media(prefers-reduced-motion:no-preference){
   .reveal .title::before,.winner::before {animation:float 2.8s ease-in-out infinite alternate}
-  @keyframes float {to {transform:translateY(-10px)}}
+  @keyframes float {to {transform:translateY(-8px)}}
 }
-@media (max-aspect-ratio: 2/3) {
-  [data-phase=home] h1 {margin:5svh 0 2svh}
-  .entry input[type=text] {min-height:54px;margin-bottom:14px}
-  .doors {margin-top:24px}
+@media(prefers-reduced-motion:reduce){.acard.pop {animation:none}}
+@media(max-height:510px) and (orientation:portrait) {
+  .host {padding-block:1px}
+  .entry {gap:7px}
 }
-@media(min-aspect-ratio:6/5) {
-  [data-phase=home] h1 {mask-image:radial-gradient(ellipse closest-side,black 96%,transparent 148%);border-radius:32px}
+@media(max-height:440px) and (orientation:landscape) {
+  .topbar {position:static}
+  .question label {font-size:1.15rem}
+  .question input {padding:9px}
 }
 
 /* Pip's commentary, round highlight and family awards */

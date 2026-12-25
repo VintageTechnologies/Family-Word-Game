@@ -191,8 +191,9 @@
     const code = roomFromUrl();
     return `
 
-      <h1><img src="welcome.webp" alt="Family Word Game" width="1086" height="1448"></h1>
+      <h1><img src="console.webp" alt="Family Word Game" width="1086" height="1448"></h1>
       <section class="entry">
+        <p class="host">Hosted by Small-E</p>
         <input aria-label="Your name" type="text" id="name" maxlength="20" autocomplete="off" value="${esc(read(NAME) || '')}" placeholder="Your name">
         <input aria-label="Room code" type="text" id="code" maxlength="4" autocomplete="off" autocapitalize="characters" value="${esc(code)}" placeholder="Room code">
         ${error ? `<p role="alert" class="error">${esc(error)}</p>` : ''}
@@ -674,4 +675,5 @@
   render();
   connect();
 })();
+
 
