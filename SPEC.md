@@ -14,6 +14,7 @@ Changes from Rev O, requested 25 December 2026, from a family game:
 - Both leaderboards run from first to last. Players keep their own colour; every other screen keeps joining order.
 - Answers are up to 80 letters, or 38 for each gap, which fits ordinary sentences in three lines on a phone. They are shown in sentence case.
 - Everyone is asked for a question after every round as well as at the end of a game, and can pass. It is asked in the very next round.
+- The timer is set per question (20, 30, 45, 60 or 90 seconds, or unlimited; 45 by default) and pooled over the round, so time saved on one question can be spent on another. The host can give everyone 30 more seconds, as often as needed, even after the time is up. Under-10s still get half as long again.
 - Pages reload themselves when a new version is released.
 
 Changes from Rev N, requested 25 December 2026: on an iPhone the stage artwork is part of the page and runs under Safari's toolbar to the bottom of the screen. Safari fills the strip behind the clock with one plain colour, so that is matched to the arch. Added to the Home Screen, the artwork fills the whole screen.

@@ -19,6 +19,7 @@ const ANSWER_LENGTH = 80; // three lines on a phone
 const GAP_LENGTH = 38;    // each half of a two-gap answer
 const MAX_ADDED = 20;   // questions one device can add for the next game
 const YOUNG = 10;       // anyone under this age gets extra time
+const MORE_TIME = 30;   // seconds the host can add at a time
 const EXTRA_TIME = 0.5; // half as long again // extra people sharing one player's device
 const REVEAL_MS = 3500;
 const ROOM_IDLE_MS = 3 * 60 * 60 * 1000;
@@ -29,9 +30,9 @@ const MIN_SCORERS = 2; // nobody scores their own answer, so one player cannot s
 
 const ALLOWED = {
   questions: [3, 5, 8, 10],
-  timer: [60, 90, 120, 180, 0] // 0 = unlimited
+  timer: [20, 30, 45, 60, 90, 0] // seconds for each question, shared across the round; 0 = unlimited
 };
-const DEFAULTS = { rounds: 3, questions: 5, timer: 120, robot: true };
+const DEFAULTS = { rounds: 3, questions: 5, timer: 45, robot: true };
 
 // Changes with every release, so that open pages know to load the new version.
 const BUILD = fs.readdirSync(path.join(__dirname, 'public')).filter((f) => /\.(js|css|html)$/.test(f))
@@ -281,6 +282,7 @@ function viewFor(room, player) {
     v.myAnswers = room.answers[player.id] || [];
     // The host decides when to move on; this only says that everybody is ready.
     v.ready = !!room.timeUp || everyoneIn(room);
+    v.timeUp = !!room.timeUp;
   }
   if (room.phase === 'review') {
     const scored = room.stage === 'names';
@@ -455,7 +457,7 @@ function startRound(room) {
 function beginPlaying(room) {
   room.phase = 'playing';
   room.timeUp = false;
-  const secs = room.settings.timer;
+  const secs = room.settings.timer * room.questions.length;
   const extra = room.players.some(isYoung) ? secs * EXTRA_TIME : 0;
   room.endsAt = secs ? Date.now() + secs * 1000 : null;
   room.lateEndsAt = secs ? room.endsAt + extra * 1000 : null;
@@ -642,6 +644,13 @@ function onMessage(ws, m) {
       if (m.done === false) room.done.delete(player.id);
       else room.done.add(player.id);
       return broadcast(room);
+    case 'moreTime':
+      // The host gives everyone longer, before or after the time runs out.
+      if (!isHost || room.phase !== 'playing' || !room.endsAt) return;
+      for (const end of ['endsAt', 'lateEndsAt']) room[end] = Math.max(room[end], Date.now()) + MORE_TIME * 1000;
+      room.timeUp = false;
+      timeRound(room);
+      return broadcast(room);
     case 'settings':
       if (!isHost || room.phase !== 'lobby') return;
       applySettings(room, m.settings);
@@ -781,6 +790,7 @@ function loadGames() {
   for (const room of list) {
     if (room.touched < Date.now() - ROOM_IDLE_MS) continue;
     room.done = new Set(room.done);
+    if (!ALLOWED.timer.includes(room.settings.timer)) room.settings.timer = DEFAULTS.timer;
     rooms.set(room.code, room);
     // Nobody loses thinking time to a restart.
     if (room.phase === 'reveal') room.timer = setTimeout(() => beginPlaying(room), REVEAL_MS);

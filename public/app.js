@@ -376,9 +376,9 @@
             <select id="s-rounds" data-set="rounds">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => option(n, n, s.rounds)).join('')}</select></div>
           <div><label for="s-qs">Questions a round</label>
             <select id="s-qs" data-set="questions">${[3, 5, 8, 10].map((n) => option(n, n, s.questions)).join('')}</select></div>
-          <div class="wide"><label for="s-timer">Timer</label>
+          <div class="wide"><label for="s-timer">Time to think, per question</label>
             <select id="s-timer" data-set="timer">
-              ${[60, 90, 120, 180].map((n) => option(n, n + ' seconds', s.timer)).join('')}${option(0, 'Unlimited', s.timer)}
+              ${[20, 30, 45, 60, 90].map((n) => option(n, n + ' seconds', s.timer)).join('')}${option(0, 'Unlimited', s.timer)}
             </select></div>
           <label class="check wide"><input type="checkbox" data-set="robot"${s.robot ? ' checked' : ''}> Small-E plays too, with his own answers and score</label>
         </div>
@@ -431,9 +431,11 @@
       </div>`;
   }
 
+  // The whole round's time, such as "3 minutes 45 seconds".
   function timerText() {
-    const t = state.settings.timer;
-    return t ? (t >= 120 ? t / 60 + ' minutes' : t + ' seconds') : 'as long as you like';
+    const t = state.settings.timer * state.settings.questions;
+    const part = (n, word) => (n ? `${n} ${word}${n === 1 ? '' : 's'}` : '');
+    return [part(Math.floor(t / 60), 'minute'), part(t % 60, 'second')].filter(Boolean).join(' ');
   }
 
   function rules() {
@@ -447,7 +449,7 @@
           <li><strong>Be the funniest.</strong> There are no right answers. The aim is to make everyone else laugh.</li>
           <li><strong>${s.questions} questions, one at a time.</strong> Some are about the people in this room, and you can add your own after every round. Sharing a device? Agree on one answer between you. Type your funniest answer, then tap Next. Stuck? Tap Pass and move on. A single letter doesn't count as an answer.</li>
           <li><strong>Then check your answers.</strong> After the last question you see all your answers on one page and can fill in any you passed.</li>
-          <li><strong>You have ${timerText()} for the whole round.</strong> Tap "I've finished" when you're happy.</li>
+          <li><strong>${s.timer ? `You have ${timerText()} for the round.` : 'Take as long as you like.'}</strong> ${s.timer ? `That's ${s.timer} seconds a question, but spend it how you like: a quick one leaves more for a tricky one. ${esc(hostOnly())} can add more time.` : ''} Tap "I've finished" when you're happy.</li>
           <li><strong>The big reveal.</strong> ${esc(hostOnly())} turns the answers over one at a time. Nobody knows who wrote what until the very end.</li>
           <li><strong>Score the jokes!</strong> Give every answer one to five stars for how funny it is: tap, or slide your finger along. Not funny? Hit the 👎, whatever it says: that's nul pwaa, no points. Everyone has to score, because the stars decide who wins and the game can't carry on without yours. You can't score your own.</li>
           <li><strong>Every star is a point.</strong> If two of you wrote the same answer, you both get its stars.</li>
@@ -519,11 +521,14 @@
 
   // Server updates during a round only touch these small parts, so typing is never interrupted.
   function refreshPlaying() {
+    if (state.endsAt && state.endsAt > Date.now() + offset) delete app.dataset.timeup; // the host added time
     const box = document.getElementById('endbox');
     if (box) {
       box.innerHTML = state.ready
-        ? '<p class="votehint">Everyone\'s finished. Over to you.</p><button class="pink gap" data-act="endRound">Show the answers</button>'
-        : '<button class="ghost gap" data-act="endRound">End the round early</button>';
+        ? `<p class="votehint">${state.timeUp ? 'Time\'s up.' : 'Everyone\'s finished.'} Over to you.</p><button class="pink gap" data-act="endRound">Show the answers</button>`
+        : '';
+      if (state.endsAt) box.innerHTML += '<button class="ghost gap" data-act="moreTime">Give everyone 30 more seconds</button>';
+      if (!state.ready) box.innerHTML += '<button class="ghost gap" data-act="endRound">End the round early</button>';
     }
     const list = document.getElementById('chips');
     if (!list) return; // still going through the questions
@@ -534,7 +539,7 @@
     btn.textContent = up ? `Time's up!${isHost() ? '' : ` Waiting for ${hostOnly()}…`}` : done ? 'Change my answers' : 'I\'ve finished';
     btn.disabled = up;
     btn.className = done ? 'ghost' : 'green';
-    app.querySelectorAll('[data-answer]').forEach((el) => { el.disabled = done; });
+    app.querySelectorAll('[data-answer]').forEach((el) => { el.disabled = done || up; });
   }
 
   function drawPlaying() {
@@ -845,7 +850,6 @@
         if (left === 0 && state.phase === 'playing' && !app.dataset.timeup) {
           app.dataset.timeup = '1';
           sendAnswers();
-          if (!me().done) send({ t: 'done', done: true });
           play.step = state.questions.length;
           drawPlaying();
         }
@@ -997,6 +1001,7 @@
       if (done) sendAnswers();
       send({ t: 'done', done });
     },
+    moreTime() { send({ t: 'moreTime' }); },
     endRound() {
       if (!state.ready && !confirm('Not everyone has finished. End the round anyway?')) return;
       sendAnswers();

@@ -425,7 +425,13 @@ test('ages stay private, teams arrive with the player, and under-10s get extra t
     const young = await dad.until((s) => s.phase === 'playing');
     const older = await nan.until((s) => s.phase === 'playing');
     assert.ok(young.extraTime && !older.extraTime && older.othersHaveLonger);
-    assert.strictEqual(young.endsAt - older.endsAt, 30000, 'half as long again for the device with a seven-year-old');
+    assert.ok(Math.abs(older.endsAt - older.now - 180000) < 1000, 'a minute for each of three questions');
+    assert.strictEqual(young.endsAt - older.endsAt, 90000, 'half as long again for the device with a seven-year-old');
+    // Only the host can add time, and everybody gets it.
+    nan.send({ t: 'moreTime' });
+    dad.send({ t: 'moreTime' });
+    const longer = await nan.until((s) => s.endsAt > older.endsAt);
+    assert.strictEqual(longer.endsAt - older.endsAt, 30000);
     for (const d of [dad, nan]) d.ws.close();
   } finally {
     server.kill();
@@ -611,7 +617,7 @@ test('a game in progress carries on after a release', async () => {
     assert.deepStrictEqual(dad.state.questions, before.questions);
     assert.deepStrictEqual(dad.state.myAnswers, ['Bagpipes', 'Socks', 'Gravy']);
     assert.ok(dad.state.extraTime && dad.state.players[1].done);
-    assert.ok(dad.state.endsAt >= before.endsAt && dad.state.endsAt - dad.state.now <= 90000);
+    assert.ok(dad.state.endsAt >= before.endsAt && dad.state.endsAt - dad.state.now <= 270000);
     dad.send({ t: 'endRound' });
     await dad.until((s) => s.phase === 'review');
 
