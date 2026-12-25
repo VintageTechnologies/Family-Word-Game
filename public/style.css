@@ -270,3 +270,26 @@ button:focus-visible,input:focus-visible,select:focus-visible { outline:4px soli
 @media(min-aspect-ratio:6/5) {
   [data-phase=home] h1 {mask-image:radial-gradient(ellipse closest-side,black 96%,transparent 148%);border-radius:32px}
 }
+
+/* Pip's commentary, round highlight and family awards */
+.pip {display:flex;align-items:center;gap:10px;margin:0 0 12px}
+.pip img {flex:none;width:72px;height:72px;object-fit:contain;filter:drop-shadow(0 2px 7px #ffdf85aa)}
+.pip p {
+  position:relative;flex:1;margin:0;padding:12px 16px;border-radius:18px;
+  background:var(--pearl);color:var(--ink);font-weight:900;font-size:1.1rem;overflow-wrap:anywhere;
+}
+.pip p::before {
+  content:"";position:absolute;left:-9px;top:50%;margin-top:-9px;
+  border:9px solid transparent;border-left:0;border-right-color:var(--pearl);
+}
+.best {text-align:center}
+.best .quote {font-size:1.5rem;font-weight:900;margin:8px 0;overflow-wrap:anywhere}
+.best .quote::before {content:"“"} .best .quote::after {content:"”"}
+.best .by {font-weight:700;color:var(--purple);margin:0}
+.awards {list-style:none;margin:0;padding:0}
+.awards li {display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid #e2dcf5;overflow-wrap:anywhere}
+.awards li:first-child {border-top:0}
+.awards .icon {flex:none;font-size:1.8rem;line-height:1.2}
+@media(prefers-reduced-motion:no-preference){
+  .pip p {animation:pop .45s cubic-bezier(.2,1.6,.4,1)}
+}

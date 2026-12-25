@@ -1,6 +1,8 @@
-# Family Word Game — Specification Rev F
+# Family Word Game — Specification Rev G
 
 Status: approved, 25 December 2026. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
+
+Changes from Rev F, to make the game funnier: the question list grows from 82 to 175; each round includes one or two questions that set two players against each other ("What Mam really thinks of Dad's cooking"); Pip comments on every reveal and result, with the same line on every device; the scores screen shows the answer of the round; the final screen gives family awards (funniest answer of the game, clean sweep, great minds, ahead of their time, pass master). Rules and scoring are unchanged.
 
 Changes from Rev E, from the first family test: the game is now about being funny, not about unique answers. Every question is a funny prompt, about half of them name the people playing, every question is voted on, and votes are the points. Uniqueness scoring, bonus words, wrong-letter marking and host overrules are removed. The letter becomes an optional constraint, on by default. Sections 3 to 6 are rewritten; where later sections still describe the old scoring, sections 3 to 6 take precedence.
 

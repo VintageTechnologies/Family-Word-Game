@@ -4,8 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
-const { PROMPTS, NAMED } = require('./prompts');
-const { buildCards, tally } = require('./scoring');
+const { PROMPTS, NAMED, PAIRS } = require('./prompts');
+const { buildCards, tally, bestAnswer, awards } = require('./scoring');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -125,6 +125,7 @@ function resetGame(room) {
   room.revealed = 0;
   room.votes = {};
   room.roundPoints = {};
+  room.history = [];   // every question played, for round highlights and end-of-game awards
   for (const p of room.players) p.score = 0;
 }
 
@@ -183,7 +184,12 @@ function viewFor(room, player) {
       v.passed = room.players.filter((p) => !wrote.has(p.id)).map((p) => p.id);
     }
   }
-  if (room.phase === 'scores' || room.phase === 'results') v.roundPoints = room.roundPoints;
+  if (room.phase === 'scores' || room.phase === 'results') {
+    v.roundPoints = room.roundPoints;
+    const names = Object.fromEntries(room.players.map((p) => [p.id, p.name]));
+    if (room.phase === 'scores') v.best = bestAnswer(room.history.filter((h) => h.round === room.round), names);
+    else v.awards = awards(room.history, names);
+  }
   return v;
 }
 
@@ -220,8 +226,13 @@ function startRound(room) {
   };
   const aboutUs = Math.ceil(count / 2);
   const names = shuffle(room.players.map((p) => p.name));
+  // Some of those set two players against each other.
+  const pairs = names.length < 2 || aboutUs < 2 ? 0 : aboutUs < 4 ? 1 : 2;
+  const fill = (q, i) => q.split('{name}').join(names[i % names.length])
+    .split('{other}').join(names[(i + 1) % names.length]);
   room.questions = shuffle([
-    ...unused(NAMED, aboutUs).map((q, i) => q.split('{name}').join(names[i % names.length])),
+    ...unused(PAIRS, pairs).map((q, i) => fill(q, i)),
+    ...unused(NAMED, aboutUs - pairs).map((q, i) => fill(q, i + pairs)),
     ...unused(PROMPTS, count - aboutUs)
   ]);
 
@@ -263,6 +274,19 @@ function stageQuestion(room) {
   room.revealed = 0;
   room.votes = {};
   room.stage = cardsNow(room).length ? 'reveal' : 'names';
+  if (room.stage === 'names') remember(room);
+}
+
+// Keep the finished question for the round highlight and the awards.
+function remember(room) {
+  const cards = cardsNow(room);
+  const wrote = new Set(cards.flatMap((c) => c.authors));
+  room.history.push({
+    round: room.round,
+    question: room.questions[room.q],
+    cards: cards.map((c) => ({ text: c.text, authors: c.authors, votes: c.votes })),
+    passed: room.players.filter((p) => !wrote.has(p.id)).map((p) => p.id)
+  });
 }
 
 // Close the vote, count it, and let everyone see who wrote what.
@@ -274,6 +298,7 @@ function showNames(room) {
     room.roundPoints[p.id] = (room.roundPoints[p.id] || 0) + n;
   }
   room.stage = 'names';
+  remember(room);
 }
 
 function next(room) {

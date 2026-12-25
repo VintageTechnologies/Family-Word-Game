@@ -84,6 +84,8 @@ test('a full game from create to results', async () => {
     const about = round.questions.filter((q) => !PROMPTS.includes(q));
     assert.ok(about.every((q) => /Mum|Nan/.test(q)));
     assert.strictEqual(about.length, 2, 'about half the questions name a player');
+    assert.strictEqual(about.filter((q) => /(Mum|Nan).*(Mum|Nan)/.test(q)).length, 1, 'one sets two players against each other');
+    assert.ok(round.questions.every((q) => !q.includes('{other}')));
     assert.ok(round.endsAt > round.now);
 
     host.send({ t: 'answers', answers: [L + 'eer', L + 'iscuits', ''] });
@@ -170,6 +172,13 @@ test('a full game from create to results', async () => {
     const end = await dad.until((s) => s.phase === 'results');
     // Mum: 1 + 1 + 0. Nan: 1 + 0 + 2. Dad: 2 + 2 + 0.
     assert.deepStrictEqual(end.players.map((p) => p.score), [2, 3, 4]);
+    // Family awards: Dad's first two-vote answer, and Mum and Nan's shared one.
+    const award = (title) => end.awards.find((a) => a.title === title);
+    assert.strictEqual(award('Funniest answer of the game').names, 'Nan 2');
+    assert.match(award('Funniest answer of the game').detail, new RegExp(L + 'BQ'));
+    assert.strictEqual(award('Great minds').names, 'Mum and Nan');
+    assert.strictEqual(award('Pass master').names, 'Mum');
+    assert.strictEqual(award('Clean sweep').names, 'Nan');
 
     host.send({ t: 'next' });
     const again = await dad.until((s) => s.phase === 'lobby');
