@@ -1,6 +1,8 @@
-# Family Word Game — Specification Rev G
+# Family Word Game — Specification Rev H
 
 Status: approved, 25 December 2026. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
+
+Changes from Rev G, agreed 25 December 2026: the letter is removed altogether, so the only aim is to be funny. The single favourite vote is replaced by scoring: on their own device every player gives every answer except their own one to five stars, and a player's score is all the stars their answers receive. Scoring closes when everyone has scored every answer, or when the host closes it. Two players are now enough. Players stay in joining order on every screen, scores included, and each has their own colour tile. The awards become: funniest answer of the game, full marks, great minds, hardest to please, soft touch and pass master. Where sections 3 to 6 still mention the letter or a favourite vote, this paragraph takes precedence.
 
 Changes from Rev F, to make the game funnier: the question list grows from 82 to 175; each round includes one or two questions that set two players against each other ("What Mam really thinks of Dad's cooking"); Pip comments on every reveal and result, with the same line on every device; the scores screen shows the answer of the round; the final screen gives family awards (funniest answer of the game, clean sweep, great minds, ahead of their time, pass master). Rules and scoring are unchanged.
 

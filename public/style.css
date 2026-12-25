@@ -293,3 +293,26 @@ button:focus-visible,input:focus-visible,select:focus-visible { outline:4px soli
 @media(prefers-reduced-motion:no-preference){
   .pip p {animation:pop .45s cubic-bezier(.2,1.6,.4,1)}
 }
+
+/* scoring each answer out of five stars */
+.acard.rate {display:grid;gap:10px;justify-items:center}
+.acard.rate.mine {opacity:.6}
+.acard.rate.rated {background:#fff6cf}
+.starrow {display:flex;gap:4px}
+button.star {
+  width:52px;height:52px;padding:0;border:0;border-radius:14px;box-shadow:none;
+  background:#efecfb;color:#b9b2d6;font-size:2rem;line-height:1;cursor:pointer;
+}
+button.star.on {background:var(--yellow);color:#8a4b00}
+@media(max-width:360px){ button.star {width:46px;height:46px} }
+
+/* each player keeps one colour and one position everywhere */
+.players li,.players li.you {color:var(--ink)}
+.players li.you {outline:3px solid #fff;box-shadow:0 0 0 5px var(--purple)}
+.who {display:inline-block;border:2px solid var(--ink);padding:2px 12px;border-radius:999px;color:var(--ink);font-weight:900}
+.acard.named .by {display:flex;flex-wrap:wrap;gap:6px}
+.board li,.board li.first {color:var(--ink);border:2px solid transparent}
+.board li::before {content:none}
+.board li.first {border-color:var(--ink);box-shadow:0 0 0 3px #ffcf48}
+.board .place {width:2.4em;font-weight:900}
+.board .plus,.board li.first .plus {color:var(--ink);opacity:.75}

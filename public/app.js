@@ -36,6 +36,11 @@
   const isHost = () => state && state.you === state.hostId;
   const me = () => state.players.find((p) => p.id === state.you);
   const nameOf = (id) => (state.players.find((p) => p.id === id) || {}).name || '?';
+  // One colour per player, by joining order, the same on every device and every screen.
+  const COLOURS = ['#ffd84d', '#7fe0ff', '#ff9ecb', '#a6f28f', '#ffb066', '#c9b0ff', '#6ff0d0', '#ff8f8f',
+    '#e3f36b', '#9cc2ff', '#f7b6ff', '#ffe2a8', '#8fe3a0', '#ffc2b0', '#b8e0e8', '#d9d9d9'];
+  const colourOf = (id) => COLOURS[Math.max(0, state.players.findIndex((p) => p.id === id)) % COLOURS.length];
+  const tile = (id) => `<span class="who" style="background:${colourOf(id)}">${esc(nameOf(id))}</span>`;
   const roomFromUrl = () => (new URLSearchParams(location.search).get('room') || '').toUpperCase().slice(0, 4);
 
   // ---------- connection ----------
@@ -94,43 +99,39 @@
       'Suspicious. Very suspicious.', 'Dragons don\'t blush, but still.'
     ],
     allOut: [
-      'That\'s the lot. Vote with your heart, not your grudges.',
+      'That\'s the lot. Score with your heart, not your grudges.',
       'All out. No bribes, no winking, no pointing.',
-      'Pick your favourite. Yes, you have to pick one.',
-      'Time to vote. Sucking up to Nan is allowed.'
+      'Stars at the ready. Be generous. Or don\'t.',
+      'Time to score. Sucking up to Nan is allowed.'
     ],
     noVote: [
-      'Not enough of you to vote, so everyone wins. Or nobody. I forget.',
-      'No vote on this one. Just enjoy the chaos.'
+      'Nobody to score this one, so everyone wins. Or nobody. I forget.',
+      'No scoring on this one. Just enjoy the chaos.'
     ],
     sweep: [
-      '{who} took every single vote. Everyone else, have a think about what you did.',
-      'A clean sweep for {who}! The rest of you were just decoration.',
-      'Every vote to {who}. That\'s not a win, that\'s a robbery.'
+      'Five stars from everybody for {who}. Everyone else, have a think about what you did.',
+      'Full marks for {who}! The rest of you were just decoration.',
+      'Top marks all round for {who}. That\'s not a win, that\'s a robbery.'
     ],
     win: [
       '{who} takes it. Annoyingly good.',
       'Point to {who}. Don\'t let it go to your head.',
-      '{who} wins that one. I\'d have voted for it too, if dragons had votes.',
+      '{who} wins that one. I\'d have given it five, if dragons had thumbs.',
       'Well played, {who}. The others are furious.',
       '{who}! Who knew you were funny?'
     ],
     tie: [
       'A tie! You can settle it in the car park.',
       'Too close to call. Everyone\'s a comedian today.',
-      'Split vote. This family can\'t agree on anything.'
+      'Dead level. This family can\'t agree on anything.'
     ],
     twins: [
       '{who} wrote the same thing. One brain between you.',
       'Same answer from {who}. Have you two been practising?'
     ],
-    offWin: [
-      '{who} ignored the letter completely and STILL won. Outrageous.',
-      'Wrong letter, most votes. {who}, you rebel.'
-    ],
     silent: [
-      'No votes at all? Tough crowd.',
-      'Not one vote. I\'ve seen livelier sprouts.'
+      'No stars at all? Tough crowd.',
+      'Not one star. I\'ve seen livelier sprouts.'
     ],
     nobody: [
       'Nobody answered. I\'ll pretend I didn\'t see that.',
@@ -163,16 +164,15 @@
 
   function pipOnNames(cards) {
     if (!cards.length) return pip('nobody');
-    const total = cards.reduce((n, c) => n + c.votes, 0);
+    const total = cards.reduce((n, c) => n + c.points, 0);
     const twins = cards.find((c) => c.authors.length > 1);
     if (!total) return twins ? pip('twins', names(twins.authors)) : pip(state.canVote ? 'silent' : 'noVote');
-    const top = Math.max(...cards.map((c) => c.votes));
-    const winners = cards.filter((c) => c.votes === top);
+    const top = Math.max(...cards.map((c) => c.points));
+    const winners = cards.filter((c) => c.points === top);
     if (winners.length > 1) return pip('tie');
     const w = winners[0];
     const who = names(w.authors);
-    if (w.off) return pip('offWin', who);
-    if (top === total && total > 1 && cards.length > 1) return pip('sweep', who);
+    if (w.raters > 1 && w.points === w.raters * 5) return pip('sweep', who);
     if (twins) return pip('twins', names(twins.authors));
     return pip('win', who);
   }
@@ -182,7 +182,7 @@
   function chips() {
     return state.players.map((p) => {
       const cls = [p.id === state.you ? 'you' : '', p.connected ? '' : 'off', p.done ? 'done' : ''].join(' ');
-      return `<li class="${cls}">${esc(p.name)}${p.id === state.hostId ? ' ★' : ''}</li>`;
+      return `<li class="${cls}" style="background:${colourOf(p.id)}">${esc(p.name)}${p.id === state.hostId ? ' ★' : ''}${p.id === state.you ? ' (you)' : ''}</li>`;
     }).join('');
   }
 
@@ -209,8 +209,8 @@
   function lobby() {
     const s = state.settings;
     const host = isHost();
-    const few = state.players.length < 3
-      ? '<p class="muted hint gap">Voting needs at least three players.</p>' : '';
+    const few = state.players.length < 2
+      ? '<p class="muted hint gap">You need at least two players to score each other.</p>' : '';
     const settings = host ? `
       <div class="card">
         <h2>Game settings</h2>
@@ -223,7 +223,6 @@
             <select id="s-timer" data-set="timer">
               ${[60, 90, 120, 180].map((n) => option(n, n + ' seconds', s.timer)).join('')}${option(0, 'Unlimited', s.timer)}
             </select></div>
-          <label class="check wide"><input type="checkbox" data-set="letter"${s.letter ? ' checked' : ''}> Answers must begin with the round's letter</label>
         </div>
       </div>
       <button class="green" data-act="start">Start the game</button>` : `
@@ -248,7 +247,7 @@
     return `
       <div class="reveal">
         <h1 class="title">Round ${state.round} of ${state.settings.rounds}</h1>
-        <p class="tagline">${state.settings.letter ? 'Your letter is coming…' : 'Get ready to be funny…'}</p>
+        <p class="tagline">Get ready to be funny…</p>
         <div class="count" id="count">3</div>
       </div>`;
   }
@@ -256,7 +255,7 @@
   function topbar(sub, right) {
     return `
       <div class="topbar">
-        <div class="letter">${state.letter ? esc(state.letter) : '😂'}</div>
+        <div class="letter" aria-hidden="true">😂</div>
         <div class="info">${sub}</div>
         ${right || ''}
       </div>`;
@@ -277,16 +276,15 @@
         <ol class="rules">
           <li><strong>Be the funniest.</strong> There are no right answers. The aim is to make everyone else laugh.</li>
           <li><strong>${s.questions} questions, one at a time.</strong> Some are about the people in this room. Type your funniest answer, then tap Next. Stuck? Tap Pass and move on.</li>
-          ${s.letter ? '<li><strong>One letter for everyone.</strong> Each round has a letter, and every answer should begin with it. That\'s what makes it tricky.</li>' : ''}
           <li><strong>Then check your answers.</strong> After the last question you see all your answers on one page and can fill in any you passed.</li>
           <li><strong>You have ${timerText()} for the whole round.</strong> Tap "I've finished" when you're happy.</li>
           <li><strong>The big reveal.</strong> ${esc(nameOf(state.hostId))} turns the answers over one at a time. Nobody knows who wrote what.</li>
-          <li><strong>Vote for your favourite.</strong> You can't vote for your own. Then the names are revealed.</li>
-          <li><strong>Every vote is a point.</strong> If two of you wrote the same answer, you both get its votes.</li>
+          <li><strong>Score every answer.</strong> On your own device, give each answer from one to five stars for how funny it is. You can't score your own. Then the names are revealed.</li>
+          <li><strong>Every star is a point.</strong> Your score is all the stars everyone gave your answers. If two of you wrote the same answer, you both get its stars.</li>
           <li><strong>Awards at the end.</strong> Funniest answer of the game, and a few you might not want.</li>
         </ol>
         <p class="muted gap">${s.rounds} round${s.rounds === 1 ? '' : 's'}. Most points wins.</p>
-        ${state.players.length < 3 ? '<p class="error">Voting needs at least three players. With fewer, answers are revealed but nobody scores.</p>' : ''}
+        ${state.players.length < 2 ? '<p class="error">You need at least two players to score each other.</p>' : ''}
       </div>
       ${host
         ? '<button class="green" data-act="next">Everyone\'s ready</button>'
@@ -296,7 +294,7 @@
   function playing() {
     const n = state.questions.length;
     const head = topbar(
-      `<strong>Round ${state.round} of ${state.settings.rounds}</strong><div class="muted">${state.letter ? 'Everything starts with ' + esc(state.letter) : 'Make them laugh'}</div>`,
+      `<strong>Round ${state.round} of ${state.settings.rounds}</strong><div class="muted">Make them laugh</div>`,
       '<div class="timer" id="timer"></div>');
     const endBtn = isHost() ? '<button class="ghost gap" data-act="endRound">End the round for everyone</button>' : '';
 
@@ -308,7 +306,7 @@
         <div class="card question">
           <p class="muted">Question ${i + 1} of ${n}</p>
           <label for="cur">${esc(state.questions[i])}</label>
-          <input type="text" id="cur" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="next" value="${esc(play.draft[i])}" placeholder="${state.letter ? 'Begins with ' + esc(state.letter) : 'Your funniest answer'}">
+          <input type="text" id="cur" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="next" value="${esc(play.draft[i])}" placeholder="Your funniest answer">
           <div class="row gap">
             <button class="ghost" data-act="pass">Pass</button>
             <button class="green" data-act="nextQ">Next</button>
@@ -380,31 +378,35 @@
         : `<div class="acard${i === state.revealed - 1 ? ' pop' : ''}">${esc(c.text)}</div>`)).join('')}</div>`;
       button = left
         ? (state.revealed ? 'Turn over the next answer' : 'Turn over the first answer')
-        : (state.canVote ? 'Start the vote' : 'Show who wrote them');
+        : (state.canVote ? 'Start the scoring' : 'Show who wrote them');
       waiting = left ? `${hostName} is turning the answers over…` : 'All the answers are out.';
       body = pip(!state.revealed ? 'ready' : left ? 'turning' : state.canVote ? 'allOut' : 'noVote') + body;
     } else if (state.stage === 'vote') {
+      const mine = state.myRatings;
+      const left = cards.filter((c, i) => !c.mine && !mine[i]).length;
       body = `
-        <p class="votehint">${state.myVote === null ? 'Tap your favourite. You can\'t pick your own.' : 'Vote in. You can change it until voting closes.'}</p>
+        <p class="votehint">${left ? 'How funny is each one? Tap the stars. You can\'t score your own.' : 'All scored. You can change them until scoring closes.'}</p>
         <div class="cards">${cards.map((c, i) => `
-          <button class="acard pick${state.myVote === i ? ' chosen' : ''}" data-act="vote" data-i="${i}"${c.mine ? ' disabled' : ''}>
-            ${esc(c.text)}${c.mine ? '<span class="tag">Yours</span>' : ''}
-          </button>`).join('')}</div>
-        <p class="votehint">${state.voted} of ${state.voters} have voted</p>`;
-      button = 'Close the vote';
-      waiting = 'Waiting for everyone to vote…';
-    } else {
-      const sorted = cards.slice().sort((a, b) => b.votes - a.votes);
-      const top = sorted.length ? sorted[0].votes : 0;
-      body = sorted.length ? `<div class="cards">${sorted.map((c) => `
-          <div class="acard named${c.votes === top && top > 0 ? ' win' : ''}">
+          <div class="acard rate${c.mine ? ' mine' : ''}${mine[i] ? ' rated' : ''}">
             <div class="atext">${esc(c.text)}</div>
-            <div class="by">${c.authors.map((id) => esc(nameOf(id))).join(' and ')}${c.off ? ` <span class="tag">Not a ${esc(state.letter)}!</span>` : ''}</div>
-            <div class="stars">${c.votes ? '★ ' + c.votes : '–'}</div>
+            ${c.mine ? '<span class="tag">Yours</span>' : `<div class="starrow" role="group" aria-label="Stars for this answer">${[1, 2, 3, 4, 5].map((n) => `
+              <button class="star${mine[i] >= n ? ' on' : ''}" data-act="rate" data-i="${i}" data-n="${n}" aria-label="${n} star${n === 1 ? '' : 's'}" aria-pressed="${mine[i] === n}">★</button>`).join('')}</div>`}
+          </div>`).join('')}</div>
+        <p class="votehint">${state.voted} of ${state.voters} have finished scoring</p>`;
+      button = 'Close the scoring';
+      waiting = left ? '' : 'Waiting for everyone to finish scoring…';
+    } else {
+      const sorted = cards.slice().sort((a, b) => b.points - a.points);
+      const top = sorted.length ? sorted[0].points : 0;
+      body = sorted.length ? `<div class="cards">${sorted.map((c) => `
+          <div class="acard named${c.points === top && top > 0 ? ' win' : ''}">
+            <div class="atext">${esc(c.text)}</div>
+            <div class="by">${c.authors.map(tile).join(' ')}</div>
+            <div class="stars">${c.points ? '★ ' + c.points : '–'}</div>
           </div>`).join('')}</div>`
         : '<div class="card center"><p class="muted">Nobody answered this one.</p></div>';
       if (state.passed.length) {
-        body += `<p class="votehint">Passed: ${state.passed.map((id) => esc(nameOf(id))).join(', ')}</p>`;
+        body += `<p class="votehint">Passed: ${state.passed.map(tile).join(' ')}</p>`;
       }
       body = pipOnNames(cards) + body;
       button = last ? 'Show the scores' : 'Next question';
@@ -419,15 +421,21 @@
         : `<p class="votehint">${waiting}</p>`}`;
   }
 
+  // Players stay in joining order on every screen; the place and a crown show who is ahead.
   function board() {
-    const sorted = state.players.slice().sort((a, b) => b.score - a.score);
-    const top = sorted.length ? sorted[0].score : 0;
-    return `<ol class="board">${sorted.map((p) => `
-      <li class="${p.score === top && top > 0 ? 'first' : ''}">
-        <span class="name">${esc(p.name)}</span>
+    const ranked = [...new Set(state.players.map((p) => p.score))].sort((x, y) => y - x);
+    const place = (n) => n + (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
+    return `<ul class="board">${state.players.map((p) => {
+      const pos = ranked.indexOf(p.score) + 1;
+      const lead = pos === 1 && p.score > 0;
+      return `
+      <li class="${lead ? 'first' : ''}" style="background:${colourOf(p.id)}">
+        <span class="place">${lead ? '👑' : place(pos)}</span>
+        <span class="name">${esc(p.name)}${p.id === state.you ? ' (you)' : ''}</span>
         <span class="plus">+${(state.roundPoints || {})[p.id] || 0}</span>
         <span class="total">${p.score}</span>
-      </li>`).join('')}</ol>`;
+      </li>`;
+    }).join('')}</ul>`;
   }
 
   function scores() {
@@ -439,7 +447,7 @@
         <h2>Answer of the round</h2>
         <p class="muted">${esc(state.best.question)}</p>
         <p class="quote">${esc(state.best.text)}</p>
-        <p class="by">${esc(state.best.names)} · ★ ${state.best.votes}</p>
+        <p class="by">${esc(state.best.names)} · ★ ${state.best.points}</p>
       </div>` : ''}
       <div class="card">${board()}</div>
       ${state.round === state.settings.rounds - 1 ? '<p class="votehint">Last round next. Still anyone\'s game.</p>' : ''}
@@ -583,7 +591,7 @@
       sendAnswers();
       send({ t: 'endRound' });
     },
-    vote(btn) { send({ t: 'vote', card: Number(btn.dataset.i) }); },
+    rate(btn) { send({ t: 'rate', card: Number(btn.dataset.i), stars: Number(btn.dataset.n) }); },
     next() { send({ t: 'next' }); }
   };
 

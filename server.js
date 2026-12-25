@@ -5,7 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const { PROMPTS, NAMED, PAIRS } = require('./prompts');
-const { buildCards, tally, bestAnswer, awards } = require('./scoring');
+const { buildCards, tally, bestAnswer, awards, MAX_STARS } = require('./scoring');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -13,15 +13,14 @@ const MAX_PLAYERS = 16;
 const REVEAL_MS = 3500;
 const ROOM_IDLE_MS = 3 * 60 * 60 * 1000;
 
-const LETTERS = 'ABCDEFGHLMNOPRSTW'.split('');
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-const MIN_VOTERS = 3; // with fewer players a vote is meaningless
+const MIN_SCORERS = 2; // nobody scores their own answer, so one player cannot score
 
 const ALLOWED = {
   questions: [3, 5, 8, 10],
   timer: [60, 90, 120, 180, 0] // 0 = unlimited
 };
-const DEFAULTS = { rounds: 3, questions: 5, timer: 120, letter: true };
+const DEFAULTS = { rounds: 3, questions: 5, timer: 120 };
 
 const rooms = new Map();
 
@@ -112,9 +111,7 @@ function newPlayer(name) {
 function resetGame(room) {
   room.phase = 'lobby';
   room.round = 0;
-  room.usedLetters = [];
   room.usedPrompts = [];
-  room.letter = null;
   room.questions = [];
   room.answers = {};
   room.done = new Set();
@@ -123,18 +120,21 @@ function resetGame(room) {
   room.stage = null;   // reveal -> vote -> names
   room.cardSets = [];  // one list of anonymous answer cards per question
   room.revealed = 0;
-  room.votes = {};
+  room.ratings = {};   // { playerId: { cardIndex: stars } } for the question on stage
   room.roundPoints = {};
   room.history = [];   // every question played, for round highlights and end-of-game awards
   for (const p of room.players) p.score = 0;
 }
 
 const cardsNow = (room) => room.cardSets[room.q] || [];
-const canVote = (room) => cardsNow(room).length >= 2 && room.players.length >= MIN_VOTERS;
-const mayVote = (room, p) => cardsNow(room).some((c) => !c.authors.includes(p.id));
+// The cards a player scores: every one they did not write.
+const toScore = (room, p) => cardsNow(room).map((c, i) => (c.authors.includes(p.id) ? -1 : i)).filter((i) => i >= 0);
+const mayVote = (room, p) => toScore(room, p).length > 0;
+const finished = (room, p) => toScore(room, p).every((i) => (room.ratings[p.id] || {})[i]);
+const canVote = (room) => room.players.length >= MIN_SCORERS && room.players.some((p) => p.ws && mayVote(room, p));
 
 // What one player is allowed to see. Answers stay private while playing, and
-// nobody is told who wrote a card until the vote on it has closed.
+// nobody is told who wrote a card until the scoring on it has closed.
 function viewFor(room, player) {
   const voting = room.phase === 'review' && room.stage === 'vote';
   const v = {
@@ -151,11 +151,10 @@ function viewFor(room, player) {
       name: p.name,
       score: p.score,
       connected: !!p.ws,
-      done: voting ? room.votes[p.id] !== undefined : room.done.has(p.id)
+      done: voting ? finished(room, p) : room.done.has(p.id)
     }))
   };
   if (['playing', 'review', 'scores'].includes(room.phase)) {
-    v.letter = room.letter;
     v.questions = room.questions;
   }
   if (room.phase === 'playing') {
@@ -171,13 +170,14 @@ function viewFor(room, player) {
     v.cards = cardsNow(room).map((c, i) => {
       const card = { text: room.stage !== 'reveal' || i < room.revealed ? c.text : null };
       if (room.stage !== 'reveal') card.mine = c.authors.includes(player.id);
-      if (named) Object.assign(card, { authors: c.authors, votes: c.votes, off: c.off });
+      if (named) Object.assign(card, { authors: c.authors, points: c.points, raters: c.raters });
       return card;
     });
     if (voting) {
-      v.myVote = room.votes[player.id] === undefined ? null : room.votes[player.id];
-      v.voters = room.players.filter((p) => p.ws && mayVote(room, p)).length;
-      v.voted = Object.keys(room.votes).length;
+      v.myRatings = room.ratings[player.id] || {};
+      const scorers = room.players.filter((p) => p.ws && mayVote(room, p));
+      v.voters = scorers.length;
+      v.voted = scorers.filter((p) => finished(room, p)).length;
     }
     if (named) {
       const wrote = new Set(cardsNow(room).flatMap((c) => c.authors));
@@ -203,14 +203,6 @@ function broadcast(room) {
 function startRound(room) {
   clearTimeout(room.timer);
   room.round += 1;
-
-  room.letter = null;
-  if (room.settings.letter) {
-    let letters = LETTERS.filter((l) => !room.usedLetters.includes(l));
-    if (!letters.length) { room.usedLetters = []; letters = LETTERS; }
-    room.letter = pick(letters);
-    room.usedLetters.push(room.letter);
-  }
 
   // About half the questions are about the people playing, sharing the names round fairly.
   const count = room.settings.questions;
@@ -260,8 +252,7 @@ function endRound(room) {
   // Shuffle each question's cards so their order gives nothing away.
   room.cardSets = room.questions.map((_, q) =>
     shuffle(buildCards(
-      room.players.map((p) => ({ id: p.id, text: (room.answers[p.id] || [])[q] || '' })),
-      room.letter
+      room.players.map((p) => ({ id: p.id, text: (room.answers[p.id] || [])[q] || '' }))
     ))
   );
   room.phase = 'review';
@@ -272,7 +263,7 @@ function endRound(room) {
 
 function stageQuestion(room) {
   room.revealed = 0;
-  room.votes = {};
+  room.ratings = {};
   room.stage = cardsNow(room).length ? 'reveal' : 'names';
   if (room.stage === 'names') remember(room);
 }
@@ -284,14 +275,15 @@ function remember(room) {
   room.history.push({
     round: room.round,
     question: room.questions[room.q],
-    cards: cards.map((c) => ({ text: c.text, authors: c.authors, votes: c.votes })),
+    cards: cards.map((c) => ({ text: c.text, authors: c.authors, points: c.points, raters: c.raters })),
+    given: Object.fromEntries(Object.entries(room.ratings).map(([id, g]) => [id, Object.values(g)])),
     passed: room.players.filter((p) => !wrote.has(p.id)).map((p) => p.id)
   });
 }
 
-// Close the vote, count it, and let everyone see who wrote what.
+// Close the scoring, add it up, and let everyone see who wrote what.
 function showNames(room) {
-  const points = tally(cardsNow(room), room.votes);
+  const points = tally(cardsNow(room), room.ratings);
   for (const p of room.players) {
     const n = points[p.id] || 0;
     p.score += n;
@@ -332,7 +324,6 @@ function applySettings(room, s) {
   if (Number.isInteger(rounds) && rounds >= 1 && rounds <= 10) out.rounds = rounds;
   if (ALLOWED.questions.includes(Number(s.questions))) out.questions = Number(s.questions);
   if (ALLOWED.timer.includes(Number(s.timer))) out.timer = Number(s.timer);
-  if (typeof s.letter === 'boolean') out.letter = s.letter;
   room.settings = out;
 }
 
@@ -403,13 +394,15 @@ function onMessage(ws, m) {
     case 'endRound':
       if (!isHost) return;
       return endRound(room);
-    case 'vote': {
+    case 'rate': {
       if (room.phase !== 'review' || room.stage !== 'vote') return;
       const card = cardsNow(room)[m.card];
-      if (!card || card.authors.includes(player.id)) return; // no voting for your own answer
-      room.votes[player.id] = m.card;
-      const waiting = room.players.filter((p) => p.ws && mayVote(room, p) && room.votes[p.id] === undefined);
-      if (!waiting.length) showNames(room);
+      const stars = Number(m.stars);
+      if (!card || card.authors.includes(player.id)) return; // no scoring your own answer
+      if (!Number.isInteger(stars) || stars < 1 || stars > MAX_STARS) return;
+      (room.ratings[player.id] = room.ratings[player.id] || {})[m.card] = stars;
+      // Scoring closes by itself once everyone has scored every answer.
+      if (room.players.filter((p) => p.ws && mayVote(room, p)).every((p) => finished(room, p))) showNames(room);
       return broadcast(room);
     }
     case 'next':
