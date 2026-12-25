@@ -319,6 +319,7 @@ const roleFromName = (name) => (ROLE_NAMES.find(([, pattern]) => pattern.test(na
 // Not for children to be the butt of.
 const GROWN_UP = /sherry|driving|traffic warden|arrested|food shop money/i;
 
+const styles = require('./styles');
 module.exports = { PROMPTS, NAMED, PAIRS, DOUBLES, ROBOT_ANSWERS, FAMILY, ROLES, RELATIVES, GROWN_UP, roleFromName };
 
 // The order of the two halves matters. Match prompt wording, never player answers.
@@ -338,7 +339,7 @@ const DUETS = [
   [/perfect day:/, ['a lie-in', 'a well-earned nap'], ['an all-you-can-eat buffet', 'a new belt']],
   [/tried to pay/, ['a facelift', 'Clubcard points'], ['the gas bill', 'a really convincing wink']],
   [/film of/, ['the family dog', 'Dad on all fours'], ['the romantic lead', 'a jacket potato']]
-];
+].concat(styles.DUETS);
 
 // What kind of answer a question wants, worked out from its wording. First match wins.
 // Anything else wants a thing, which is what Small-E's own list is made of.
@@ -356,6 +357,7 @@ const SHAPE_RULES = [
 ];
 const shapeOf = (question) => {
   if ((question.match(/_{4,}/g) || []).length === 2) return 'pair';
+  if (styles.SHAPES[question]) return styles.SHAPES[question];
   const rule = SHAPE_RULES.find(([, pattern]) => pattern.test(question));
   return rule ? rule[0] : 'thing';
 };
@@ -413,11 +415,11 @@ ROBOT_ANSWERS.push(...Object.values(COMEBACKS).flat(),
 
 // Small-E's answers that suit a question, leaving out the ones he has used. A question that
 // wants a thing gets none here and falls back to his own list.
-function materialFor(question, used) {
+function materialFor(question, used, adult) {
   const shape = shapeOf(question);
   const options = shape === 'pair'
     ? (DUETS.find(([pattern]) => pattern.test(question)) || []).slice(1)
-    : COMEBACKS[shape] || [];
+    : (adult ? styles.RUDE : COMEBACKS)[shape] || (adult && styles.RUDE.thing) || [];
   return options.filter((option) => [].concat(option).every((part) => !used.includes(part)));
 }
 module.exports.shapeOf = shapeOf;

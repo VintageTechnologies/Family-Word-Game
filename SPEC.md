@@ -1,6 +1,16 @@
-# Funny Vs Family — Specification Rev Q
+# Funny Vs Family — Specification Rev R
 
 Status: approved, 25 December 2026. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
+
+Changes from Rev Q, requested 25 December 2026:
+
+- The opening screen is one illustrated stage with no cream panel, from the owner's picture. It has one of Small-E's 40 opening lines, written by the owner (a different one each time, none repeated until all have been seen; tap for another), your name, Adult or Child, and picture buttons to join or create a game. The next screen has the room code (when joining), a child's age, and anyone else on the team. Only the boxes to fill in are cream.
+- Everyone answers the same question at the same time, for 30 seconds at most (or 15, 20 or no limit). The next question comes up as soon as everybody has answered or passed, or when the time is up; what has been typed by then counts. This replaces the pooled timer, the page of all your answers at the end of the round, and the extra time for under-10s. The host can still give 30 more seconds or move on without waiting. A device that has lost connection is waited for, for five seconds. After the last question the reading out begins, and the host controls every step from there.
+- Answers are shown as whole sentences wherever they appear, with the player's words picked out. The host taps Next to bring up each one, on its own and large, to read out.
+- The host chooses the type of questions: silly and sweet (the originals), cheeky and savage (the default, mixing new short savage ones with the originals), or rude, for adults only. The rude ones are full of innuendo and drink but not explicit, and the ones about two players avoid romance because players are usually related. They need the host to confirm that everybody is 18 or over, are marked on every device before the game starts, and are locked by the server while a child under 16 is playing: if a child joins, the game goes back to cheeky. Small-E has his own rude answers for them.
+- Small-E starts every game with his catchphrase, "May the funniest human come second.", on the countdown to round one.
+- At the bottom of the opening screen is the release number and the date and time it went live, in UK time. The number goes up by one each time a new commit goes live, starting from 10.
+- The layout fits an iPhone with Safari's bars showing. Added to the Home Screen, the artwork runs to the very top.
 
 Changes from Rev P, requested 25 December 2026: the game knows who everybody is, relative to the youngest player, so somebody who is both a dad and a son is described once. Each person is set as an adult or a child under 16, adult to begin with. Only a child gives an age; adults are never asked. The youngest is worked out from the children's ages; the host can correct it, or choose if there are no children. In the waiting room each person except the youngest is asked one question, "Who are you to Lydia?", answered with one tap: Mam, Dad, Sister, Brother, Nan, Grandad, Auntie, Uncle, Cousin or Somebody else. Names such as Mam or Auntie Jean answer it by themselves, it can be left unanswered, and the device remembers it. One or two questions a round are then about the youngest and a relative who is playing; ordinary questions about Dad, Mum, Nan or Grandad use the real one's name; and a few grown-up questions are never about a child. Ages are still never sent to other devices or saved, though everyone sees who the youngest is.
 

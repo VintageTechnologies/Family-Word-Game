@@ -90,10 +90,51 @@ const SmallEShow = (() => {
 
   const extras = {
     competing: ["One of these is mine. You’ll know it. It’s the funny one.", "I’ve slipped in a joke. Try to look surprised when I win."],
+    // The owner's opening lines, for the first screen.
     welcome: [
-      'Big laughs. Tiny trousers.', 'Family secrets welcome.', 'I’ve ironed my bow tie.',
-      'Bring snacks. I’ll bring the cheek.', 'Batteries in. Dignity out.', 'My mum says I’m hilarious.'
+      'My mum says I’m hilarious.',
+      'I want your brutal best.',
+      'Be kind to Grandma. She knows things.',
+      'Batteries in. Dignity out.',
+      'I’m Small-E. You’re going down.',
+      'I’ve got nerves of steel. Literally.',
+      'Big laughs. Tiny trousers.',
+      'Family secrets welcome.',
+      'Bring snacks. I’ll bring the cheek.',
+      'Come on then. Impress me.',
+      'Make me laugh. I dare you.',
+      'Nobody’s safe. Especially Dad.',
+      'Be funny. Be ruthless. Be seated.',
+      'Let’s find out who’s adopted.',
+      'No mercy. Except for Grandma.',
+      'Don’t embarrass me. That’s Dad’s job.',
+      'Tonight, we settle some scores.',
+      'Play nicely. Or don’t.',
+      'Leave your feelings at the door.',
+      'Remember, you’re related. Unfortunately.',
+      'I’m adorable. Until I win.',
+      'Let the family arguments begin.',
+      'Who’s the family disappointment today?',
+      'I’m little. My ego isn’t.',
+      'May the funniest human come second.',
+      'Keep it cheeky. Grandma’s watching.',
+      'I’ve got jokes. You’ve got issues.',
+      'Family therapy starts here.',
+      'Ready to ruin a perfectly good evening?',
+      'Don’t worry. I sabotage everyone equally.',
+      'Dad jokes will be reported.',
+      'Let’s make Christmas awkward.',
+      'I’m not competitive. I’m better.',
+      'Someone’s sleeping on the sofa tonight.',
+      'You’ve been warned. I’ve been charged.',
+      'Be brave. Be funny. Blame Dad.',
+      'I smell fear. Or sprouts.',
+      'My therapist recommended this.',
+      'Let’s see what you’re made of. I’m mostly plastic.',
+      'Remember, it’s only a game. Unless I lose.'
     ],
+    // His catchphrase starts every game.
+    signature: ['May the funniest human come second.'],
     lobby: [
       'I’ve put the kettle on. It’s my cousin.',
       'Right, {name}, you’re in. Wipe your feet on the Wi-Fi.',
@@ -276,6 +317,19 @@ const SmallEShow = (() => {
     ],
     draw: ['A draw! Hold the trophy together. No pulling.', 'Joint champions. You can have the crown on alternate Tuesdays.']
   };
+  // Short and a little bit savage, after the owner's opening lines.
+  const savage = {
+    lobby: ['Come in. Lower your standards.', 'More victims. Lovely.', 'I’ve seen funnier queues.', 'Sit down. Stay humble.'],
+    ready: ['No survivors.', 'Somebody’s about to regret typing.', 'Brace yourselves. It’s family.', 'This is why we don’t go out.'],
+    turning: ['Savage. I like it.', 'Disowned.', 'That’s your inheritance gone.', 'Therapy’s on you.', 'Rude. Accurate, though.',
+      'Somebody check on Dad.', 'And you’re related. Unfortunately.', 'I’ve muted that one from my memory.'],
+    jokeWin: ['Annoyingly good.', 'Fine. That was funny.', 'I’d have done it better.', 'One of you has talent. Shame about the rest.'],
+    tie: ['A tie. How disappointing for everyone.'],
+    silent: ['Zero. Think about what you’ve done.', 'I’d leave the country.'],
+    scores: ['Somebody’s losing. I won’t point. I’m pointing.', 'The gap is getting embarrassing.', 'It’s only a game. Tell that to last place.'],
+    countdown: ['No mercy.', 'Be ruthless.', 'Blame Dad.']
+  };
+  for (const [key, lines] of Object.entries(savage)) extras[key] = [...(extras[key] || []), ...lines];
   for (const [key, lines] of Object.entries(extras)) LINES[key] = [...(LINES[key] || []), ...lines];
 
   // Only shared, public events select a joke. Reconnecting produces the same line.
@@ -294,6 +348,16 @@ const SmallEShow = (() => {
       ['turning', 'ready', 'jokeWin', 'two', 'writing', 'rules', 'twins'].includes(kind) ? 'think' : 'wave';
     return { line, mood };
   }
-  return { say, welcome: LINES.welcome[Math.floor(Math.random() * LINES.welcome.length)] };
+  // Every line gets its turn before any comes round again. seen: the lines already used.
+  function nextWelcome(seen) {
+    const used = Array.isArray(seen) ? seen.filter(line => LINES.welcome.includes(line)) : [];
+    const last = used[used.length - 1];
+    let left = LINES.welcome.filter(line => !used.includes(line));
+    const again = !left.length;
+    if (again) left = LINES.welcome.filter(line => line !== last);
+    const line = left[Math.floor(Math.random() * left.length)];
+    return { line, seen: again ? [line] : [...used, line] };
+  }
+  return { say, nextWelcome };
 })();
 if (typeof module !== 'undefined') module.exports = SmallEShow;

@@ -8,17 +8,18 @@ The agreed specification is in [SPEC.md](SPEC.md).
 
 - Create a game and join by four-letter code or shared link, no sign-up
 - Up to 16 players, each on their own device
-- Host settings: rounds, questions a round and timer
+- Host settings: rounds, questions a round, timer and type of questions (sweet, cheeky, or rude for adults only, locked while a child is playing)
 - Rules explained on every device before the game starts
 - Funny questions, about half of them about the people playing ("Something Mam would say in the kitchen")
-- Questions one at a time with a Pass button, then all your answers on one page to fill in the ones you passed
-- The host turns the answers over one at a time, with no names
+- Everyone on the same question together, 30 seconds at most, moving on as soon as everybody has answered or passed
+- The host taps Next to bring up each answer as a whole sentence to read out, with no names
 - Everyone scores every answer but their own out of five stars on their own device; every star is a point
 - The host controls every step and sees who has scored; scoring is compulsory
 - Authors stay secret until the end: leaderboard, top five jokes, who said what, then family awards
 - Add the people sharing your device; you answer as a team and all of you can be named in the questions
 - Small-E can play too, with his own answers and score; rounds of five or more questions include a two-gap challenge
 - One tap in the waiting room says who each person is to the youngest player, and the questions use it
+- The opening screen shows the release number and when it went live, also at /version
 - /status shows how many games are in play
 - After every round, and at the end, each player can write a question for the next one or pass; the owner sees who wrote what at /questions
 - Small-E learns from stars and thumbs-downs. Set DATA_DIR to a folder on a volume to keep what he learns between releases

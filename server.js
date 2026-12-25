@@ -5,8 +5,10 @@ const path = require('path');
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const { PROMPTS, NAMED, PAIRS, DOUBLES, ORIGINALS, materialFor, shapeOf, FAMILY, ROLES, RELATIVES, GROWN_UP, roleFromName } = require('./prompts');
+const { STYLES, CHEEKY, ADULT } = require('./styles');
 const learn = require('./learn');
 const added = require('./added');
+const { release } = require('./release');
 const { buildCards, tally, bestAnswer, topAnswers, awards, MAX_STARS } = require('./scoring');
 
 const PORT = process.env.PORT || 3000;
@@ -14,15 +16,15 @@ const PUBLIC = path.join(__dirname, 'public');
 const MAX_PLAYERS = 16;
 const FINALE = ['board', 'jokes', 'awards']; // the steps of the ending
 const ROBOT = { id: 'small-e', name: 'Small-E' }; // the host, when he plays as a competitor
-const MAX_MATES = 5;
+const MAX_MATES = 5; // extra people sharing one player's device
 const ANSWER_LENGTH = 80; // three lines on a phone
 const GAP_LENGTH = 38;    // each half of a two-gap answer
 const MAX_ADDED = 20;   // questions one device can add for the next game
 const GROWN = 16;       // under this, a player is a child
-const YOUNG = 10;       // anyone under this age gets extra time
 const MORE_TIME = 30;   // seconds the host can add at a time
-const EXTRA_TIME = 0.5; // half as long again // extra people sharing one player's device
 const REVEAL_MS = 3500;
+const GRACE_MS = 700;   // for the last few letters to arrive after the time is up
+const DROPPED_MS = 5000; // how long a question waits for a device that has just lost connection
 const ROOM_IDLE_MS = 3 * 60 * 60 * 1000;
 
 // Codes get read out over the phone, so letters that sound or look alike are left out.
@@ -31,13 +33,15 @@ const MIN_SCORERS = 2; // nobody scores their own answer, so one player cannot s
 
 const ALLOWED = {
   questions: [3, 5, 8, 10],
-  timer: [20, 30, 45, 60, 90, 0] // seconds for each question, shared across the round; 0 = unlimited
+  timer: [15, 20, 30, 0] // the most seconds for each question; 0 = no limit
 };
-const DEFAULTS = { rounds: 3, questions: 5, timer: 45, robot: true };
+const DEFAULTS = { rounds: 3, questions: 5, timer: 30, style: 'cheeky', robot: true };
 
 // Changes with every release, so that open pages know to load the new version.
 const BUILD = fs.readdirSync(path.join(__dirname, 'public')).filter((f) => /\.(js|css|html)$/.test(f))
   .reduce((h, f) => h.update(fs.readFileSync(path.join(__dirname, 'public', f))), crypto.createHash('sha1')).digest('hex').slice(0, 10);
+
+const RELEASE = release(process.env.RAILWAY_GIT_COMMIT_SHA || BUILD, process.env.DATA_DIR);
 
 const rooms = new Map();
 
@@ -76,6 +80,10 @@ const server = http.createServer((req, res) => {
       res.end(JSON.stringify(answer[1]));
     });
     return;
+  }
+  if (url.pathname === '/version') {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify({ build: BUILD, number: RELEASE.number, at: RELEASE.at }));
   }
   if (url.pathname === '/health') {
     res.writeHead(200, { 'Content-Type': 'text/plain' });
@@ -148,10 +156,15 @@ const cleanAge = (raw) => {
   const age = Math.floor(Number(raw));
   return raw !== '' && raw != null && age >= 1 && age < GROWN ? age : null;
 };
-// A device gets extra time when anyone playing on it is young.
-const isYoung = (p) => !!p.young || [p.age, ...Object.values(p.mateAges)].some((a) => a !== null && a < YOUNG);
 const agesOf = (room) => room.players.flatMap((p) => [[p.name, p.age], ...p.mates.map((n) => [n, p.mateAges[n]])]);
-const childrenOf = (room) => [...new Set([...(room.children || []), ...agesOf(room).filter(([, a]) => a).map(([n]) => n)])];
+const childrenOf = (room) => {
+  const here = room.players.flatMap(peopleOf);
+  return [...new Set([...(room.children || []).filter((n) => here.includes(n)), ...agesOf(room).filter(([, a]) => a).map(([n]) => n)])];
+};
+// Adults-only questions stop being possible the moment a child joins.
+function keepClean(room) {
+  if (room.settings.style === 'adult' && childrenOf(room).length) room.settings.style = DEFAULTS.style;
+}
 
 // Everybody is described by who they are to the youngest player, so a dad is the youngest
 // player's dad even though he is somebody's son. The host can correct who that is.
@@ -216,7 +229,7 @@ function resetGame(room) {
   room.answers = {};
   room.done = new Set();
   room.endsAt = null;
-  room.lateEndsAt = null;
+  room.ask = 0;        // the question everyone is answering
   room.q = 0;          // which question is on stage during review
   room.stage = null;   // reveal -> vote -> names
   room.cardSets = [];  // one list of anonymous answer cards per question
@@ -254,7 +267,7 @@ const finished = (room, p) => toScore(room, p).every((i) => (room.ratings[p.id] 
 // to score, and not skipped by the host.
 const waitingOn = (room) => room.players.filter((p) =>
   p.ws && mayVote(room, p) && !finished(room, p) && !(room.skipped || []).includes(p.id));
-const everyoneIn = (room) => room.players.filter((p) => p.ws).every((p) => room.done.has(p.id));
+const everyoneIn = (room) => room.players.some((p) => p.ws) && room.players.every((p) => !p.ws || room.done.has(p.id));
 const canVote = (room) => room.players.length >= MIN_SCORERS && room.players.some((p) => p.ws && mayVote(room, p));
 
 // What one player is allowed to see. Answers stay private while playing, and
@@ -295,6 +308,7 @@ function viewFor(room, player) {
   }
   if (room.phase === 'lobby') {
     v.youngest = youngestOf(room);
+    v.childIn = childrenOf(room).length > 0;
     v.roles = rolesOf(room);
   }
   if (['lobby', 'scores', 'results'].includes(room.phase)) {
@@ -306,14 +320,9 @@ function viewFor(room, player) {
     v.questionChoice = Object.fromEntries(room.players.map((p) => [p.id, room.questionChoice[p.id] || 'asked']));
   }
   if (room.phase === 'playing') {
-    // Younger players' devices run to the later time.
-    v.endsAt = isYoung(player) ? room.lateEndsAt : room.endsAt;
-    v.extraTime = !!room.endsAt && isYoung(player);
-    v.othersHaveLonger = room.lateEndsAt !== room.endsAt;
+    v.ask = room.ask;
+    v.endsAt = room.endsAt;
     v.myAnswers = room.answers[player.id] || [];
-    // The host decides when to move on; this only says that everybody is ready.
-    v.ready = !!room.timeUp || everyoneIn(room);
-    v.timeUp = !!room.timeUp;
   }
   if (room.phase === 'review') {
     const scored = room.stage === 'names';
@@ -390,6 +399,7 @@ function broadcast(room) {
 // an answer the family liked earlier in the game.
 function robotAnswer(room, question) {
   const shape = shapeOf(question);
+  const adult = room.settings.style === 'adult';
   const random = () => crypto.randomInt(1000000) / 1000000;
   const use = (answer) => {
     const parts = [].concat(answer);
@@ -398,8 +408,8 @@ function robotAnswer(room, question) {
   };
   // Lines written for this kind of question first; his general list is made of things.
   const own = () => {
-    let fresh = materialFor(question, room.robotUsed);
-    if (!fresh.length && shape !== 'thing' && shape !== 'pair') fresh = materialFor(question, []);
+    let fresh = materialFor(question, room.robotUsed, adult);
+    if (!fresh.length && (adult || shape !== 'thing') && shape !== 'pair') fresh = materialFor(question, [], adult);
     if (!fresh.length) fresh = ORIGINALS.filter((a) => !room.robotUsed.includes(a));
     if (!fresh.length) { room.robotUsed = []; fresh = ORIGINALS; }
     return use(learn.choose(fresh, shape, random));
@@ -423,6 +433,7 @@ function robotAnswer(room, question) {
 function startRound(room) {
   clearTimeout(room.timer);
   room.round += 1;
+  keepClean(room);
 
   // Questions the players wrote come first, taking turns between devices if there are too many.
   const turns = {};
@@ -443,6 +454,24 @@ function startRound(room) {
     room.usedPrompts.push(...chosen);
     return chosen;
   };
+  // The host's type of questions. Cheeky mixes the savage ones with the originals; adults only
+  // is rude throughout, moving on to the savage ones if a long game uses those up.
+  const style = room.settings.style;
+  const classics = { PROMPTS, NAMED, PAIRS, DOUBLES };
+  const ask = (kind, n) => {
+    if (style === 'sweet') return unused(classics[kind], n);
+    const left = (list) => list.filter((q) => !room.usedPrompts.includes(q)).length;
+    const [first, second] = style === 'adult' ? [ADULT[kind], CHEEKY[kind]] : [CHEEKY[kind], classics[kind]];
+    let some = n;
+    if (style !== 'adult') some = Array.from({ length: n }).filter(() => crypto.randomInt(5) < 3).length;
+    some = Math.min(some, left(first));
+    if (n - some > left(second)) {
+      // Everything has been asked: start again with this kind.
+      room.usedPrompts = room.usedPrompts.filter((q) => !first.includes(q) && !second.includes(q));
+      some = Math.min(style === 'adult' ? n : some, first.length);
+    }
+    return [...unused(first, some), ...unused(second, n - some)];
+  };
   const aboutUs = Math.ceil(count / 2);
   const people = room.players.flatMap(peopleOf);
   const children = childrenOf(room);
@@ -459,11 +488,11 @@ function startRound(room) {
   for (const [name, role] of Object.entries(rolesOf(room))) (family[role] = family[role] || []).push(name);
   const relations = (q) => (q.match(/\{(?!name|other)\w+\}/g) || []).map((t) => t.slice(1, -1));
   const askable = FAMILY.filter((q) => relations(q).every((r) => family[r]));
-  const kin = Math.min(askable.length, aboutUs >= 4 ? 2 : aboutUs >= 2 ? 1 : 0, aboutUs - pairs);
+  const kin = style === 'adult' ? 0 : Math.min(askable.length, aboutUs >= 4 ? 2 : aboutUs >= 2 ? 1 : 0, aboutUs - pairs);
   const fill = (q) => {
     let text = q;
     for (const r of relations(q)) text = text.split(`{${r}}`).join(pick(family[r]));
-    if (PROMPTS.includes(q)) {
+    if (!/\{/.test(q)) {
       for (const [word, role] of Object.entries(RELATIVES)) {
         if (family[role]) text = text.replace(new RegExp(`\\b${word}\\b`, 'g'), pick(family[role]).replace(/\$/g, '$$$$'));
       }
@@ -478,11 +507,11 @@ function startRound(room) {
   // The wording without names is kept beside each question: it is what Small-E learns from.
   const list = shuffle([
     ...theirs.map((a) => ({ q: a.text, by: a.by })),
-    ...[...unused(PAIRS, pairs),
+    ...[...ask('PAIRS', pairs),
     ...unused(askable, kin),
-    ...unused(NAMED, aboutUs - pairs - kin),
-    ...unused(DOUBLES, doubles),
-    ...unused(PROMPTS, count - aboutUs - doubles)].map((q) => ({ q, by: null }))
+    ...ask('NAMED', aboutUs - pairs - kin),
+    ...ask('DOUBLES', doubles),
+    ...ask('PROMPTS', count - aboutUs - doubles)].map((q) => ({ q, by: null }))
   ]);
   room.templates = list.map((x) => x.q);
   room.questionBy = list.map((x) => x.by);
@@ -504,22 +533,31 @@ function startRound(room) {
 
 function beginPlaying(room) {
   room.phase = 'playing';
-  room.timeUp = false;
-  const secs = room.settings.timer * room.questions.length;
-  const extra = room.players.some(isYoung) ? secs * EXTRA_TIME : 0;
-  room.endsAt = secs ? Date.now() + secs * 1000 : null;
-  room.lateEndsAt = secs ? room.endsAt + extra * 1000 : null;
-  timeRound(room);
+  askQuestion(room, 0);
+}
+
+// Everyone gets the same question at the same moment, with its own time limit.
+function askQuestion(room, q) {
+  room.ask = q;
+  room.done = new Set();
+  room.endsAt = room.settings.timer ? Date.now() + room.settings.timer * 1000 : null;
+  timeQuestion(room);
   broadcast(room);
 }
 
-function timeRound(room) {
+function timeQuestion(room) {
   clearTimeout(room.timer);
-  if (room.endsAt) room.timer = setTimeout(() => { room.timeUp = true; broadcast(room); }, room.lateEndsAt - Date.now() + 400);
+  if (room.endsAt) room.timer = setTimeout(() => moveOn(room), room.endsAt - Date.now() + GRACE_MS);
+}
+
+// On to the next question, or to the reading out after the last one.
+function moveOn(room) {
+  if (room.phase !== 'playing') return;
+  if (room.ask < room.questions.length - 1) askQuestion(room, room.ask + 1);
+  else endRound(room);
 }
 
 function endRound(room) {
-  if (room.phase !== 'playing') return;
   clearTimeout(room.timer);
   // Shuffle each question's cards so their order gives nothing away.
   room.cardSets = room.questions.map((_, q) =>
@@ -622,8 +660,10 @@ function applySettings(room, s) {
   if (Number.isInteger(rounds) && rounds >= 1 && rounds <= 10) out.rounds = rounds;
   if (ALLOWED.questions.includes(Number(s.questions))) out.questions = Number(s.questions);
   if (ALLOWED.timer.includes(Number(s.timer))) out.timer = Number(s.timer);
+  if (STYLES.includes(s.style)) out.style = s.style;
   if (typeof s.robot === 'boolean') out.robot = s.robot;
   room.settings = out;
+  keepClean(room);
 }
 
 // ---------- messages from devices ----------
@@ -674,6 +714,7 @@ function onMessage(ws, m) {
     const player = newPlayer(cleanName(m.name, room));
     room.players.push(player);
     describe(player, m, room);
+    keepClean(room);
     return attach(ws, room, player);
   }
 
@@ -688,16 +729,15 @@ function onMessage(ws, m) {
       room.touched = Date.now();
       return;
     case 'done':
-      if (room.phase !== 'playing') return;
+      // One that arrives late, for a question that has gone, is ignored.
+      if (room.phase !== 'playing' || m.q !== room.ask) return;
       if (m.done === false) room.done.delete(player.id);
       else room.done.add(player.id);
-      return broadcast(room);
+      return everyoneIn(room) ? moveOn(room) : broadcast(room);
     case 'moreTime':
-      // The host gives everyone longer, before or after the time runs out.
       if (!isHost || room.phase !== 'playing' || !room.endsAt) return;
-      for (const end of ['endsAt', 'lateEndsAt']) room[end] = Math.max(room[end], Date.now()) + MORE_TIME * 1000;
-      room.timeUp = false;
-      timeRound(room);
+      room.endsAt = Math.max(room.endsAt, Date.now()) + MORE_TIME * 1000;
+      timeQuestion(room);
       return broadcast(room);
     case 'settings':
       if (!isHost || room.phase !== 'lobby') return;
@@ -740,6 +780,7 @@ function onMessage(ws, m) {
         const name = cleanName(m.name, room);
         player.mates.push(name);
         player.mateAges[name] = cleanAge(m.age);
+        keepClean(room);
       }
       return broadcast(room);
     case 'kick': {
@@ -762,9 +803,9 @@ function onMessage(ws, m) {
       // Everyone reads the rules first; the host then starts round one with "next".
       room.phase = 'rules';
       return broadcast(room);
-    case 'endRound':
-      if (!isHost) return;
-      return endRound(room);
+    case 'moveOn':
+      if (!isHost || m.q !== room.ask) return;
+      return moveOn(room);
     case 'rate': {
       if (room.phase !== 'review' || room.stage !== 'vote') return;
       const card = cardsNow(room)[m.card];
@@ -803,6 +844,9 @@ wss.on('connection', (ws) => {
     if (player.ws === ws) {
       player.ws = null;
       broadcast(room);
+      // If they were the last one to answer, nobody is kept waiting for long.
+      const q = room.ask;
+      if (room.phase === 'playing') setTimeout(() => { if (room.ask === q && everyoneIn(room)) moveOn(room); }, DROPPED_MS).unref();
     }
   });
 });
@@ -834,10 +878,10 @@ function saveGames() {
     ...r,
     timer: null,
     done: [...r.done],
-    // Ages are never written down: only who the youngest is, who is a child, and who gets extra time.
+    // Ages are never written down: only who the youngest is and who is a child.
     youngest: youngestOf(r),
     children: childrenOf(r),
-    players: r.players.map((p) => ({ ...p, ws: null, young: isYoung(p), age: null, mateAges: {} }))
+    players: r.players.map((p) => ({ ...p, ws: null, age: null, mateAges: {} }))
   }));
   const text = JSON.stringify(list);
   if (text === gamesSaved) return;
@@ -854,13 +898,14 @@ function loadGames() {
     if (room.touched < Date.now() - ROOM_IDLE_MS) continue;
     room.done = new Set(room.done);
     if (!ALLOWED.timer.includes(room.settings.timer)) room.settings.timer = DEFAULTS.timer;
+    if (!STYLES.includes(room.settings.style)) room.settings.style = DEFAULTS.style;
     rooms.set(room.code, room);
     // Nobody loses thinking time to a restart.
     if (room.phase === 'reveal') room.timer = setTimeout(() => beginPlaying(room), REVEAL_MS);
-    if (room.phase === 'playing' && room.endsAt) {
+    if (room.phase === 'playing' && room.ask === undefined) beginPlaying(room); // saved by a version with one timer for the round
+    else if (room.phase === 'playing' && room.endsAt) {
       room.endsAt += away;
-      room.lateEndsAt += away;
-      timeRound(room);
+      timeQuestion(room);
     }
   }
 }
