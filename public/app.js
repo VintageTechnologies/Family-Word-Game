@@ -94,7 +94,8 @@
       'Brace yourselves. One of these is a shocker.',
       'Whoever wrote the first one, I\'m telling Father Christmas.',
       'Deep breath. Tea down. Here we go.',
-      'Remember: laugh at your own and we\'ll all know.'
+      'Remember: laugh at your own and we\'ll all know.',
+      'One of these is mine. You\'ll know it. It\'s the funny one.'
     ],
     turning: [
       'Oh dear.', 'Who raised you?', 'I\'m saying nothing.', 'Bold.', 'That\'s going in the family history.',
@@ -146,24 +147,24 @@
       'Blank stares all round. Moving on!'
     ],
     robotWin: [
-      'That one was MINE. Bow to your robot overlord.',
-      'I win! Beep boop, in your faces.',
-      'Beaten by a robot with no sense of humour. Imagine.',
-      'Mine! I\'d like to thank my charger and my screwdriver.'
+      'That one was MINE. As expected. I am the funniest member of this family.',
+      'I win! Finally, some taste in this house.',
+      'Mine! Comedy is easy when you\'re me.',
+      'Told you. Funniest in the family. It\'s not even close.'
     ],
     robotLose: [
-      'Mine came last. Fine. I didn\'t want your stars anyway.',
-      'Nobody liked mine? I\'m switching myself off. Don\'t look at me.',
+      'Mine came last?! You wouldn\'t know funny if it rebooted you.',
+      'Last. Again. I\'m still the funniest one here, you\'re just scoring it wrong.',
       'My answer was too clever for you. That\'s what I\'m telling myself.',
-      'Last place. I blame my programmer.'
+      'Nobody liked mine? It was the best one. I checked. Twice.'
     ],
     robotChampion: [
-      'I WIN. Beaten by a robot on your own sofa. The washing up is yours, all of you.',
-      'Victory is mine! I\'ll be insufferable until at least Easter.'
+      'I WIN. Funniest in the family, as I have been saying all along. The washing up is yours.',
+      'Victory! I told you I was the funny one. I\'ll be insufferable until at least Easter.'
     ],
     robotLast: [
-      '{who} wins. And I came last. I\'m not sulking, my face just does this.',
-      'Well done {who}. I let you win. Obviously.'
+      '{who} wins and I came last. I\'m still the funniest. The scoring is clearly broken.',
+      'Well done {who}. I let you win. I am far too funny to need points.'
     ],
     champion: [
       'The rest of you are on washing up.',

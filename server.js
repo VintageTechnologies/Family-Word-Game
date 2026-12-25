@@ -349,11 +349,17 @@ function remember(room) {
 // Close the scoring, add it up, and let everyone see who wrote what.
 function showNames(room) {
   const points = tally(cardsNow(room), room.ratings);
-  // Every device scores Small-E's card, one more than scores anyone else's, so his stars are
-  // scaled down to keep it fair.
-  for (const c of cardsNow(room)) {
-    if (c.authors.length === 1 && c.authors[0] === ROBOT.id && c.raters > 1) {
-      c.points = Math.round(c.points * (c.raters - 1) / c.raters);
+  // More devices score Small-E's card than anyone else's, because nobody scores their own.
+  // So he gets his average star rating times the number of scores a family card actually
+  // received on this question, which allows for anyone who dropped out or did not finish.
+  const cards = cardsNow(room);
+  const family = cards.filter((c) => !c.authors.includes(ROBOT.id) && c.raters > 0);
+  for (const c of cards) {
+    if (c.authors.length === 1 && c.authors[0] === ROBOT.id && c.raters > 0) {
+      const typical = family.length
+        ? family.reduce((n, f) => n + f.raters, 0) / family.length
+        : Math.max(1, c.raters - 1);
+      c.points = Math.round(c.points / c.raters * Math.min(typical, c.raters));
       points[ROBOT.id] = c.points;
     }
   }

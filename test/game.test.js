@@ -287,13 +287,38 @@ test('Small-E plays as a competitor, and half a two-gap answer is a pass', async
       assert.ok(q === two ? ROBOT_ANSWERS.includes(a) && ROBOT_ANSWERS.includes(b) : ROBOT_ANSWERS.includes(his.text) || /^Mam \d$/.test(his.text),
         'his answer is one of his own or one brought back from earlier: ' + his.text);
       if (q === two) assert.deepStrictEqual(named.passed, [mam.state.players[0].id], 'half an answer is a pass');
-      if (his.authors.length === 1) assert.strictEqual(his.points, 2, 'both humans score his card, scaled to the one score a human card gets');
+      if (his.authors.length === 1) assert.strictEqual(his.points, 2, 'two devices score his card, but he gets what one score would give, like a family card');
       mam.send({ t: 'next' });
     }
+    // Play again starts a fresh game: Small-E can only bring back answers from the game in hand.
     const end = await mam.until((s) => s.phase === 'results');
+    mam.send({ t: 'next' });
+    await mam.until((s) => s.phase === 'lobby');
+    mam.send({ t: 'settings', settings: { questions: 3 } });
+    mam.send({ t: 'start' });
+    await mam.until((s) => s.phase === 'rules');
+    mam.send({ t: 'next' });
+    await mam.until((s) => s.phase === 'playing');
+    dad.ws.close(); // Dad drops out before scoring
+    await mam.until((s) => !s.players[1].connected);
+    mam.send({ t: 'answers', answers: ['Fresh 0', 'Fresh 1', 'Fresh 2'] });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    mam.send({ t: 'done' });
+    for (let q = 0; q < 3; q++) {
+      await mam.until((s) => s.phase === 'review' && s.q === q && s.stage === 'reveal');
+      for (let i = 0; i < 3; i++) mam.send({ t: 'next' });
+      const vote = await mam.until((s) => s.q === q && s.stage === 'vote');
+      assert.ok(vote.cards.every((c) => c.authors === undefined), 'no authors reach a device before scoring closes');
+      vote.cards.forEach((_, i) => mam.send({ t: 'rate', card: i, stars: 5 }));
+      const named = await mam.until((s) => s.q === q && s.stage === 'names');
+      const his = named.cards.find((c) => c.authors.includes('small-e'));
+      assert.ok(ROBOT_ANSWERS.includes(his.text), 'nothing from the last game comes back: ' + his.text);
+      assert.strictEqual(his.points, 5, 'with Dad gone, one device scored him and nothing is scaled away');
+      mam.send({ t: 'next' });
+    }
     assert.strictEqual(end.players[2].score > 0, true, 'Small-E has a score on the leaderboard');
     assert.strictEqual(end.players[2].score, end.roundPoints['small-e']);
-    for (const d of [mam, dad]) d.ws.close();
+    mam.ws.close();
   } finally {
     server.kill();
   }
