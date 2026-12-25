@@ -274,7 +274,52 @@ const ROBOT_ANSWERS = [
   'A tin of biscuits that is actually a sewing kit'
 ];
 
-module.exports = { PROMPTS, NAMED, PAIRS, DOUBLES, ROBOT_ANSWERS };
+// Questions about the youngest player and somebody in the family, by who they are to them.
+// Each role is replaced with the name of a player who has it, so only fitting ones are asked.
+const FAMILY = [
+  'Something {dad} does that embarrasses {youngest}',
+  'The worst advice {dad} has ever given {youngest}',
+  'What {dad} says when {youngest} asks for money',
+  '{dad} tried to impress {youngest} by ________',
+  'Something {mam} has told {youngest} a thousand times',
+  'What {mam} really does while {youngest} is out',
+  'The one thing {mam} will never let {youngest} have',
+  '{mam} found ________ in {youngest}\'s room',
+  'Something {nan} lets {youngest} do that nobody else would',
+  'What {nan} secretly slips into {youngest}\'s hand',
+  '{nan} has knitted {youngest} ________',
+  'A story {grandad} has told {youngest} far too many times',
+  'What {grandad} would teach {youngest} if nobody stopped him',
+  '{grandad} let {youngest} have a go on ________',
+  'What {brother} always blames on {youngest}',
+  'The best way for {youngest} to annoy {brother}',
+  '{brother} would swap {youngest} for ________',
+  'What {sister} always blames on {youngest}',
+  'The best way for {youngest} to annoy {sister}',
+  '{sister} would swap {youngest} for ________',
+  'The worst present {auntie} has ever bought {youngest}',
+  'Something {auntie} says every time she sees {youngest}',
+  '{auntie} took {youngest} out for the day and came back with ________',
+  'Why {uncle} is not allowed to babysit {youngest}',
+  'The joke {uncle} tells {youngest} every single time',
+  '{uncle} promised {youngest} ________',
+  'What {cousin} and {youngest} get up to at family parties',
+  'The secret {cousin} is keeping for {youngest}'
+];
+const ROLES = ['mam', 'dad', 'sister', 'brother', 'nan', 'grandad', 'auntie', 'uncle', 'cousin'];
+// Ordinary questions that mention a relative use the real one, when they are playing.
+const RELATIVES = { Mum: 'mam', Dad: 'dad', Nan: 'nan', Grandad: 'grandad' };
+// Names that say who somebody is.
+const ROLE_NAMES = [
+  ['mam', /^(mam|mum|mom|ma|mammy|mummy|mama)$/i], ['dad', /^(dad|da|daddy|papa|pops)$/i],
+  ['nan', /^(nan|nana|nanna|nanny|gran|granny|grandma|grandmother)\b/i], ['grandad', /^(grandad|granddad|grandpa|gramps|grampa|grandfather)\b/i],
+  ['auntie', /^(auntie|aunty|aunt)\b/i], ['uncle', /^uncle\b/i]
+];
+const roleFromName = (name) => (ROLE_NAMES.find(([, pattern]) => pattern.test(name)) || [null])[0];
+// Not for children to be the butt of.
+const GROWN_UP = /sherry|driving|traffic warden|arrested|food shop money/i;
+
+module.exports = { PROMPTS, NAMED, PAIRS, DOUBLES, ROBOT_ANSWERS, FAMILY, ROLES, RELATIVES, GROWN_UP, roleFromName };
 
 // The order of the two halves matters. Match prompt wording, never player answers.
 const DUETS = [
@@ -305,7 +350,9 @@ const SHAPE_RULES = [
   ['title', /title|pet dragon|name for|name of|called|autobiography|film starring|\bsong\b|theme for|password/i],
   ['doing', /talent|power|record|banned|doing|arrest|famous|habit|crime|\bjob\b|dared|first thing|would do|does when|tactic|told off|good at|Olympic sport|school trip|do in a lift|secret plan|business|a sign you|: never|sherry away|plotting|\bdance\b|closed after/i],
   ['reason', /\blate\b|reason|because|blames|stopped working|ruined|^Why|argue about|scared of/i],
-  ['food', /cook|flavour|pizza|smell|tastes|sandwich|gravy|ingredient|crisps|ice cream|school dinner|plate/i]
+  ['food', /cook|flavour|pizza|smell|tastes|sandwich|gravy|ingredient|crisps|ice cream|school dinner|plate/i],
+  ['said', /advice|told|story|\bjoke\b|secret .* keeping/i],
+  ['doing', /embarrass|to impress|really does|lets|would teach|best way|get up to/i]
 ];
 const shapeOf = (question) => {
   if ((question.match(/_{4,}/g) || []).length === 2) return 'pair';

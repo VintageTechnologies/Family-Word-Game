@@ -93,6 +93,7 @@
         build = m.build;
         offset = m.now - Date.now();
         state = m;
+        rememberFamily();
         render();
         // Anything typed while the connection was down goes up now.
         if (rejoined && m.phase === 'playing' && play.draft.some((t) => t)) sendAnswers();
@@ -214,18 +215,36 @@
 
   // Keep optional player details off the main stage.
   // What is typed lives here, so redrawing the screen never loses it.
+  // Adults say only that; a child under 16 gives an age, so the game knows who is young.
+  const childAge = (age) => (Number(age) >= 1 && Number(age) < 16 ? String(Number(age)) : '');
+  const person = (m) => ({ name: m.name, child: 'child' in m ? !!m.child : !!childAge(m.age), age: childAge(m.age) });
   const saved = read(NAME);
   const entry = {
     team: false,
     name: (saved && saved.name) || (typeof saved === 'string' ? saved : ''),
-    age: (saved && saved.age) || '',
-    mates: (saved && Array.isArray(saved.mates)) ? saved.mates : [],
+    child: !!saved && person(saved).child,
+    age: saved ? childAge(saved.age) : '',
+    mates: (saved && Array.isArray(saved.mates)) ? saved.mates.map(person) : [],
     mate: '',
+    mateChild: false,
     mateAge: '',
     code: roomFromUrl()
   };
-  const remember = () => write(NAME, { name: entry.name, age: entry.age, mates: entry.mates });
-  const whoAmI = () => ({ name: entry.name.trim(), age: entry.age, mates: entry.mates });
+  const extra = { child: false, age: '' }; // somebody being added in the waiting room
+  const forms = { you: [entry, 'child', 'age'], mate: [entry, 'mateChild', 'mateAge'], extra: [extra, 'child', 'age'] };
+  const remember = () => write(NAME, { name: entry.name, child: entry.child, age: entry.age, mates: entry.mates });
+  const ageOf = (m) => (m.child ? m.age : '');
+  const whoAmI = () => ({ name: entry.name.trim(), age: ageOf(entry), mates: entry.mates.map((m) => ({ name: m.name, age: ageOf(m) })) });
+
+  // Adult or Child, and the age if it is a child.
+  function grownPick(form, whose) {
+    const [data, child, age] = forms[form];
+    const btn = (value, word) => `<button class="ghost" data-act="grown" data-form="${form}" data-child="${value ? 1 : ''}" aria-pressed="${data[child] === value}">${word}</button>`;
+    return `
+        <div class="grown" role="group" aria-label="${esc(whose)}: adult or child">${btn(false, 'Adult')}${btn(true, 'Child under 16')}</div>
+        ${data[child] ? `<label class="agepick">How old? <select data-age="${form}" aria-label="${esc(whose)}: age">
+          <option value="">Choose…</option>${Array.from({ length: 13 }, (_, i) => option(i + 3, i + 3, data[age])).join('')}</select></label>` : ''}`;
+  }
 
   let greeting = SmallEShow.welcome;
   function home() {
@@ -242,7 +261,7 @@
         <input type="text" id="code" data-entry="code" maxlength="200" autocomplete="off" autocorrect="off"
           spellcheck="false" autocapitalize="characters" enterkeyhint="go" aria-label="Room code to join a game"
           value="${esc(entry.code)}" placeholder="Room code to join"${locked}>
-        <button class="teamToggle" data-act="team"${locked}>${teamSize > 1 ? 'Team of ' + teamSize + ' · Edit' : '+ Age & team'} </button>
+        <button class="teamToggle" data-act="team"${locked}>${teamSize > 1 ? 'Team of ' + teamSize + ' · Edit' : (entry.child ? 'Child' : 'Adult') + ' · Change or add team'} </button>
         ${error ? `<p role="alert" class="error">${esc(error)}</p>` : ''}
         <div class="doors">
           <button data-act="join"${locked}><span>${pending?.t === 'join' ? status : 'Join a game'}</span></button>
@@ -252,17 +271,17 @@
     return `
       <section class="card enter">
         <h2>Age &amp; team</h2>
-        <label for="age">Your age</label>
-        <input type="text" id="age" data-entry="age" inputmode="numeric" maxlength="3" autocomplete="off" value="${esc(entry.age)}" placeholder="Optional">
-        <p class="muted hint">Under-10s get extra time. Nobody else sees your age.</p>
+        ${error ? `<p role="alert" class="error">${esc(error)}</p>` : ''}
+        ${grownPick('you', 'You')}
+        ${entry.child ? '<p class="muted hint">Under-10s get extra time. Nobody else sees the age.</p>' : ''}
         <h3>Anyone else on your team?</h3>
         <p class="muted hint">Add people sharing this device. You answer together, and all of you can turn up in the questions.</p>
         ${entry.mates.length ? `<ul class="mates">${entry.mates.map((m, i) => `
-          <li>${esc(m.name)}${m.age ? ', ' + esc(m.age) : ''} <button class="ghost" data-act="dropMate" data-i="${i}" aria-label="Remove ${esc(m.name)}">✕</button></li>`).join('')}</ul>` : ''}
-        ${entry.mates.length < 5 ? `<div class="row gap addmate">
+          <li>${esc(m.name)}${m.child ? ', ' + esc(m.age) : ''} <button class="ghost" data-act="dropMate" data-i="${i}" aria-label="Remove ${esc(m.name)}">✕</button></li>`).join('')}</ul>` : ''}
+        ${entry.mates.length < 5 ? `<div class="teamadd">
           <input type="text" id="mate" data-entry="mate" maxlength="20" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words" aria-label="Team-mate's name" value="${esc(entry.mate)}" placeholder="Their name">
-          <input type="text" id="mateAge" data-entry="mateAge" class="age" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="Team-mate's age" value="${esc(entry.mateAge)}" placeholder="Age">
-          <button class="ghost" data-act="keepMate">Add</button>
+          ${grownPick('mate', 'Team-mate')}
+          <button class="ghost" data-act="keepMate">Add to my team</button>
         </div>` : ''}
         <button class="green gap" data-act="team">Done</button>
       </section>`;
@@ -332,6 +351,66 @@
 
   const people = () => state.players.filter((p) => !p.robot);
 
+  // Who everybody is to the youngest player: one tap each, remembered for next time.
+  const ROLES = [['mam', 'Mam'], ['dad', 'Dad'], ['sister', 'Sister'], ['brother', 'Brother'], ['nan', 'Nan'], ['grandad', 'Grandad'],
+    ['auntie', 'Auntie'], ['uncle', 'Uncle'], ['cousin', 'Cousin'], ['other', 'Somebody else']];
+  const roleWord = (r) => (ROLES.find(([k]) => k === r) || [])[1];
+  const poss = (n) => n + (/s$/i.test(n) ? "'" : "'s");
+  const KNOWN = 'fvf-family';
+  let changing = null; // the person whose answer is being changed
+  const mine = () => [me().name, ...me().mates];
+
+  // Fill in what this device was told in an earlier game.
+  const offered = new Set();
+  function rememberFamily() {
+    if (!state || state.phase !== 'lobby' || !state.youngest) return;
+    const known = (read(KNOWN) || {})[state.youngest.toLowerCase()] || {};
+    for (const name of mine()) {
+      const role = known[name.toLowerCase()];
+      const key = state.code + state.youngest + name;
+      if (!role || name === state.youngest || state.roles[name] || offered.has(key)) continue;
+      offered.add(key);
+      send({ t: 'role', name, role, to: state.youngest });
+    }
+  }
+
+  function familyCard() {
+    const everyone = people().flatMap((p) => [p.name, ...p.mates]);
+    if (everyone.length < 2) return '';
+    const y = state.youngest;
+    const ask = y ? mine().filter((n) => n !== y) : [];
+    const who = (n) => (n === me().name ? 'you' : n);
+    const chooser = isHost() ? `
+        <label for="youngest">Who's the youngest player?</label>
+        <select id="youngest" data-youngest>${y ? '' : '<option value="" selected>Choose…</option>'}${everyone.map((n) => option(esc(n), esc(n), esc(y))).join('')}</select>` : '';
+    if (!chooser && !ask.length) return '';
+    return `
+      <div class="card kin">
+        <h2>Who's who?</h2>
+        ${chooser}
+        ${ask.map((n) => {
+          const role = state.roles[n];
+          if (role && changing !== n) {
+            return `<p class="said"><span><strong>${esc(n)}</strong>: ${role === 'other' ? 'not in the list' : `${esc(poss(y))} ${roleWord(role).toLowerCase()}`}</span>
+              <button class="ghost" data-act="changeRole" data-name="${esc(n)}">Change</button></p>`;
+          }
+          return `<p class="ask">Who ${n === me().name ? 'are' : 'is'} <strong>${esc(who(n))}</strong> to <strong>${esc(y)}</strong>?</p>
+            <div class="rolepick">${ROLES.map(([k, word]) => `<button class="ghost" data-act="role" data-name="${esc(n)}" data-role="${k}">${word}</button>`).join('')}</div>`;
+        }).join('')}
+      </div>`;
+  }
+
+  // "Lydia's dad", under a name in the list.
+  function kinOf(p) {
+    if (!state.youngest || p.robot) return '';
+    const words = [p.name, ...p.mates].map((n) => {
+      const role = state.roles[n];
+      const word = n === state.youngest ? 'the youngest' : role && role !== 'other' ? `${poss(state.youngest)} ${roleWord(role).toLowerCase()}` : '';
+      return word && (p.mates.length ? `${n}: ${word}` : word);
+    }).filter(Boolean);
+    return words.length ? `<small>${esc(words.join(' · '))}</small>` : '';
+  }
+
   // Who is in, one row each, in joining order. New arrivals pop in and are announced.
   function roster() {
     const fresh = seen ? people().filter((p) => !seen.has(p.id)) : [];
@@ -341,7 +420,7 @@
       <p class="news" role="status">${esc(news)}</p>
       <ol class="roster">${state.players.map((p) => `
         <li class="${fresh.includes(p) ? 'new' : ''}${p.connected ? '' : ' lost'}" style="background:${colourOf(p.id)}">
-          <span class="rname">${esc(p.label)}${p.id === state.you ? ' (you)' : ''}</span>
+          <span class="rname">${esc(p.label)}${p.id === state.you ? ' (you)' : ''}${kinOf(p)}</span>
           <span class="rstate">${p.robot ? '🤖 Playing' : !p.connected ? '⚠️ Lost connection' : p.id === state.hostId ? '★ Host' : '✓ In'}</span>
           ${isHost() && !p.robot && p.id !== state.you ? `<button class="ghost" data-act="kick" data-id="${p.id}" aria-label="Remove ${esc(p.label)}">✕</button>` : ''}
         </li>`).join('')}</ol>`;
@@ -397,15 +476,16 @@
         ${state.addedCount ? `<p class="muted hint gap">${state.addedCount} question${state.addedCount === 1 ? '' : 's'} written by players will be asked first.</p>` : ''}
         ${few}
       </div>
+      ${familyCard()}
       <div class="card">
         <h2>Your team</h2>
         <p class="muted">Forgotten someone? Add them here before the game starts.</p>
         <ul class="mates"><li>${esc(me().name)} (you)</li>${me().mates.map((n) => `
           <li>${esc(n)} <button class="ghost" data-act="removeMate" data-name="${esc(n)}" aria-label="Remove ${esc(n)}">✕</button></li>`).join('')}</ul>
-        ${me().mates.length < 5 ? `<div class="row gap addmate">
+        ${me().mates.length < 5 ? `<div class="teamadd gap">
           <input type="text" id="mate" maxlength="20" autocomplete="off" autocapitalize="words" aria-label="Name of someone on your team" placeholder="Their name">
-          <input type="text" id="lobbyAge" class="age" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="Their age" placeholder="Age">
-          <button class="green" data-act="addMate">Add</button>
+          ${grownPick('extra', 'Team-mate')}
+          <button class="green" data-act="addMate">Add to my team</button>
         </div>` : ''}
       </div>
       ${settings}
@@ -818,7 +898,7 @@
     if (typed && again) {
       again.value = typed.value;
     }
-    if (['mate', 'lobbyAge', 'gtext'].includes(active) && document.getElementById(active)) {
+    if (['mate', 'gtext'].includes(active) && document.getElementById(active)) {
       document.getElementById(active).focus();
       if (caret) document.getElementById(active).setSelectionRange(...caret);
     }
@@ -866,21 +946,29 @@
 
   // A team-mate typed but not added still counts.
   function whoReady() {
-    actions.keepMate();
     if (!entry.name.trim()) { fail('What shall I call you?'); document.getElementById('name').focus(); return false; }
+    if (entry.child && !entry.age) { fail('How old are you? Choose your age.'); return false; }
+    if (!actions.keepMate()) return false;
     remember();
     return true;
   }
 
   const actions = {
-    keepMate() {
-      const name = entry.mate.trim();
-      if (!name || entry.mates.length >= 5) return;
-      entry.mates.push({ name, age: entry.mateAge.trim() });
-      entry.mate = '';
-      entry.mateAge = '';
+    grown(btn) {
+      const [data, child] = forms[btn.dataset.form];
+      data[child] = !!btn.dataset.child;
       error = '';
       render();
+    },
+    keepMate() {
+      const name = entry.mate.trim();
+      if (!name || entry.mates.length >= 5) return true;
+      if (entry.mateChild && !entry.mateAge) { fail(`How old is ${name}? Choose an age.`); return false; }
+      entry.mates.push({ name, child: entry.mateChild, age: entry.mateChild ? entry.mateAge : '' });
+      Object.assign(entry, { mate: '', mateChild: false, mateAge: '' });
+      error = '';
+      render();
+      return true;
     },
     dropMate(btn) {
       entry.mates.splice(Number(btn.dataset.i), 1);
@@ -891,7 +979,8 @@
       btn.textContent = greeting;
     },
     team() {
-      if (entry.team) actions.keepMate();
+      if (entry.team && entry.child && !entry.age) return fail('Choose your age.');
+      if (entry.team && !actions.keepMate()) return;
       entry.team = !entry.team;
       error = '';
       render();
@@ -927,9 +1016,12 @@
     addMate() {
       const box = document.getElementById('mate');
       const name = box.value.trim();
-      const age = document.getElementById('lobbyAge');
-      if (name && send({ t: 'addMate', name, age: age.value })) { box.value = ''; age.value = ''; }
-      box.focus();
+      if (!name) return box.focus();
+      if (extra.child && !extra.age) return app.querySelector('[data-age=extra]').focus();
+      if (send({ t: 'addMate', name, age: ageOf(extra) })) {
+        box.value = '';
+        Object.assign(extra, { child: false, age: '' });
+      }
     },
     removeMate(btn) { send({ t: 'removeMate', name: btn.dataset.name }); },
     start() {
@@ -977,6 +1069,16 @@
       note.textContent = mineToAdd.problem;
       note.hidden = !mineToAdd.problem;
     },
+    role(btn) {
+      const { name, role } = btn.dataset;
+      const known = read(KNOWN) || {};
+      const y = state.youngest.toLowerCase();
+      known[y] = { ...known[y], [name.toLowerCase()]: role };
+      write(KNOWN, known);
+      changing = null;
+      send({ t: 'role', name, role, to: state.youngest });
+    },
+    changeRole(btn) { changing = btn.dataset.name; render(); },
     wait() { confirming = false; render(); },
     skip(btn) {
       if (confirm('Carry on without ' + nameOf(btn.dataset.id) + '\'s scores for this question?')) send({ t: 'skip', id: btn.dataset.id });
@@ -1033,7 +1135,7 @@
     if (el.dataset.entry) {
       entry[el.dataset.entry] = el.value;
       // An old warning goes as soon as they start correcting it.
-      const warning = app.querySelector('.entry .error');
+      const warning = app.querySelector('.entry .error, .enter .error');
       if (warning) { error = ''; warning.remove(); }
       return;
     }
@@ -1057,6 +1159,8 @@
 
   app.addEventListener('change', (ev) => {
     const el = ev.target;
+    if (el.dataset.age) { const [data, , age] = forms[el.dataset.age]; data[age] = el.value; if (error) { error = ''; render(); } return; }
+    if ('youngest' in el.dataset) { send({ t: 'youngest', name: el.value }); return; }
     if (!el.matches('[data-set]')) return;
     const value = el.type === 'checkbox' ? el.checked : Number(el.value);
     send({ t: 'settings', settings: { [el.dataset.set]: value } });
@@ -1070,7 +1174,7 @@
     if (ev.target.id === 'gtext') { ev.preventDefault(); return actions.addQuestion(); }
     if (ev.target.id === 'code') return actions.join();
     if (ev.target.id === 'name') return document.getElementById('code').focus();
-    if (ev.target.dataset.entry === 'mate' || ev.target.id === 'mateAge') return actions.keepMate();
+    if (ev.target.dataset.entry === 'mate') return actions.keepMate();
     if (ev.target.id === 'mate') return actions.addMate();
     if (!ev.target.matches('[data-answer]')) return;
     const nextBox = document.getElementById('a' + (Number(ev.target.dataset.answer) + 1));
