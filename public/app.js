@@ -97,7 +97,9 @@
     turning: [
       'Oh dear.', 'Who raised you?', 'I\'m saying nothing.', 'Bold.', 'That\'s going in the family history.',
       'Somebody thought about that for a full minute.', 'No comment. Next!', 'That one blew a fuse.',
-      'Suspicious. Very suspicious.', 'Robots don\'t blush, but still.'
+      'Suspicious. Very suspicious.', 'Robots don\'t blush, but still.',
+      'I\'ve checked my database. That is deeply concerning.', 'Even artificial intelligence couldn\'t have predicted that.',
+      'I\'m beginning to understand why you lot are related.'
     ],
     allOut: [
       'That\'s the lot. Score with your heart, not your grudges.',
@@ -132,6 +134,7 @@
     ],
     silent: [
       'No stars at all? Tough crowd.',
+      'Zero stars. Shall I delete the evidence?',
       'Not one star. I\'ve seen livelier sprouts.'
     ],
     nobody: [

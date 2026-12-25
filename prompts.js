@@ -95,7 +95,8 @@ const PROMPTS = [
   'Never trust a person who likes ________',
   'The wifi stopped working because of ________',
   'The tooth fairy has started leaving ________',
-  'There is no room in the fridge because of ________'
+  'There is no room in the fridge because of ________',
+  'The family WhatsApp group was permanently closed after ________'
 ];
 
 // Questions about the people playing. {name} is replaced with a player's name.
@@ -159,7 +160,10 @@ const NAMED = [
   '{name} has just spent the food shop money on ________',
   '{name} cannot be trusted with ________',
   'For Christmas, {name} has knitted everyone ________',
-  '{name} is one sherry away from ________'
+  '{name} is one sherry away from ________',
+  '{name} accidentally ordered 400 ________',
+  '{name}\'s secret job is ________',
+  '{name} has been arrested for attempting to ________'
 ];
 
 // Questions about two of the people playing. {name} and {other} are different players.
