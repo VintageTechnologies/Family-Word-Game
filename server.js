@@ -7,6 +7,7 @@ const { WebSocketServer } = require('ws');
 const { PROMPTS, NAMED, PAIRS, DOUBLES, ORIGINALS, materialFor, shapeOf, FAMILY, ROLES, RELATIVES, GROWN_UP, roleFromName } = require('./prompts');
 const learn = require('./learn');
 const added = require('./added');
+const { release } = require('./release');
 const { buildCards, tally, bestAnswer, topAnswers, awards, MAX_STARS } = require('./scoring');
 
 const PORT = process.env.PORT || 3000;
@@ -38,6 +39,8 @@ const DEFAULTS = { rounds: 3, questions: 5, timer: 45, robot: true };
 // Changes with every release, so that open pages know to load the new version.
 const BUILD = fs.readdirSync(path.join(__dirname, 'public')).filter((f) => /\.(js|css|html)$/.test(f))
   .reduce((h, f) => h.update(fs.readFileSync(path.join(__dirname, 'public', f))), crypto.createHash('sha1')).digest('hex').slice(0, 10);
+
+const RELEASE = release(process.env.RAILWAY_GIT_COMMIT_SHA || BUILD, process.env.DATA_DIR);
 
 const rooms = new Map();
 
@@ -76,6 +79,10 @@ const server = http.createServer((req, res) => {
       res.end(JSON.stringify(answer[1]));
     });
     return;
+  }
+  if (url.pathname === '/version') {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify({ build: BUILD, number: RELEASE.number, at: RELEASE.at }));
   }
   if (url.pathname === '/health') {
     res.writeHead(200, { 'Content-Type': 'text/plain' });

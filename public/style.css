@@ -552,3 +552,13 @@ details[open]>summary::before {content:"▾"}
 .agepick select {width:auto;flex:1}
 .teamadd {display:grid;gap:8px}
 .teamadd .grown {margin-top:0}
+
+/* step 1 fits an iPhone screen, clear of the address bar */
+.enter .mates {margin:0}
+@media(max-width:520px) and (orientation:portrait) {
+  .marquee {max-width:min(78%,34vh)}
+  .enter {gap:8px}
+  .enter button {margin-top:0}
+}
+
+.release {width:fit-content;margin:14px auto 0;padding:4px 14px;border-radius:999px;background:#061742d9;color:#fff;font-size:.85rem;font-weight:700;text-align:center}

@@ -1,6 +1,8 @@
-# Funny Vs Family — Specification Rev Q
+# Funny Vs Family — Specification Rev R
 
 Status: approved, 25 December 2026. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
+
+Changes from Rev Q, requested 25 December 2026: the opening screen fits an iPhone without scrolling, with team-mates added behind one button. At the bottom it shows the release number and the date and time it went live, in UK time. The number goes up by one each time a new commit goes live, whoever released it, starting from 10.
 
 Changes from Rev P, requested 25 December 2026: the game knows who everybody is, relative to the youngest player, so somebody who is both a dad and a son is described once. Each person is set as an adult or a child under 16, adult to begin with. Only a child gives an age; adults are never asked. The youngest is worked out from the children's ages; the host can correct it, or choose if there are no children. In the waiting room each person except the youngest is asked one question, "Who are you to Lydia?", answered with one tap: Mam, Dad, Sister, Brother, Nan, Grandad, Auntie, Uncle, Cousin or Somebody else. Names such as Mam or Auntie Jean answer it by themselves, it can be left unanswered, and the device remembers it. One or two questions a round are then about the youngest and a relative who is playing; ordinary questions about Dad, Mum, Nan or Grandad use the real one's name; and a few grown-up questions are never about a child. Ages are still never sent to other devices or saved, though everyone sees who the youngest is.
 

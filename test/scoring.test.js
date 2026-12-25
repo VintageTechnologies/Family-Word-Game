@@ -85,3 +85,16 @@ test('answers are shown in sentence case, as they were typed after the first let
   assert.deepStrictEqual(buildCards(entries(['eating Nan’s sandwiches', 'my little brother + the receipt', 'élan'])).map((c) => c.text),
     ['Eating Nan’s sandwiches', 'My little brother + the receipt', 'Élan']);
 });
+
+test('a new commit is a new release, and a restart is not', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { release } = require('../release');
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'fvf-'));
+  const first = release('aaa', dir);
+  assert.strictEqual(first.number, 10);
+  assert.deepStrictEqual(release('aaa', dir), first);
+  assert.strictEqual(release('bbb', dir).number, 11);
+  assert.strictEqual(release('ccc', undefined).number, null);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

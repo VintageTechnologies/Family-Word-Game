@@ -19,6 +19,7 @@ The agreed specification is in [SPEC.md](SPEC.md).
 - Add the people sharing your device; you answer as a team and all of you can be named in the questions
 - Small-E can play too, with his own answers and score; rounds of five or more questions include a two-gap challenge
 - One tap in the waiting room says who each person is to the youngest player, and the questions use it
+- The opening screen shows the release number and when it went live, also at /version
 - /status shows how many games are in play
 - After every round, and at the end, each player can write a question for the next one or pass; the owner sees who wrote what at /questions
 - Small-E learns from stars and thumbs-downs. Set DATA_DIR to a folder on a volume to keep what he learns between releases

@@ -156,6 +156,7 @@
   // iPhones quietly drop the connection when you switch to Messages and back.
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (!state) checkVersion(); // an opening screen left open picks up a new release
     if (!pending && (!ws || ws.readyState !== 1 || Date.now() - hiddenAt > 3000)) reconnect();
   });
 
@@ -228,6 +229,7 @@
     mate: '',
     mateChild: false,
     mateAge: '',
+    adding: false,
     code: roomFromUrl()
   };
   const extra = { child: false, age: '' }; // somebody being added in the waiting room
@@ -246,6 +248,26 @@
           <option value="">Choose…</option>${Array.from({ length: 13 }, (_, i) => option(i + 3, i + 3, data[age])).join('')}</select></label>` : ''}`;
   }
 
+  // The release number and when it went live, in UK time.
+  let version = null;
+  function releaseLine() {
+    if (!version) return '';
+    if (!version.number) return '<p class="release">Test version</p>';
+    const when = new Date(version.at).toLocaleString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    return `<p class="release">Release ${version.number} · ${esc(when)}</p>`;
+  }
+  function checkVersion() {
+    fetch('/version').then((r) => r.json()).then((v) => {
+      const stale = version && version.build !== v.build;
+      version = v;
+      if (state) return;
+      const untouched = !entry.mate && entry.name === ((read(NAME) || {}).name || '');
+      if (stale && untouched && !pending) return location.reload();
+      const old = app.querySelector('.release');
+      if (old) old.outerHTML = releaseLine(); else app.insertAdjacentHTML('beforeend', releaseLine());
+    }).catch(() => {});
+  }
+
   function home() {
     const marquee = '<h1 class="marquee"><img src="marquee.webp" alt="Funny Vs Family" width="1536" height="1024"></h1>';
     const problem = error ? `<p role="alert" class="error">${esc(error)}</p>` : '';
@@ -261,7 +283,7 @@
           ${problem}
           <button class="green" data-act="join"${pending ? ' disabled' : ''}>${pending ? 'Joining…' : 'Join the game'}</button>
           <button class="ghost gap" data-act="toWho"${pending ? ' disabled' : ''}>Back</button>
-        </section>`;
+        </section>${releaseLine()}`;
     }
     return `
       ${marquee}
@@ -272,19 +294,18 @@
         <input type="text" id="name" data-entry="name" maxlength="20" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words" value="${esc(entry.name)}" placeholder="The name the family calls you">
         ${grownPick('you', 'You')}
         ${entry.child ? '<p class="muted hint">Under-10s get extra time. Nobody else sees the age.</p>' : ''}
-        <h3>Anyone else on your team?</h3>
-        <p class="muted hint">Add people sharing this device. You answer together, and all of you can turn up in the questions.</p>
         ${entry.mates.length ? `<ul class="mates">${entry.mates.map((m, i) => `
           <li>${esc(m.name)}${m.child ? ', ' + esc(m.age) : ''} <button class="ghost" data-act="dropMate" data-i="${i}" aria-label="Remove ${esc(m.name)}">✕</button></li>`).join('')}</ul>` : ''}
-        ${entry.mates.length < 5 ? `<div class="teamadd">
+        ${entry.adding ? `<div class="teamadd">
+          <p class="muted hint">Sharing this device? You answer together, and all of you can turn up in the questions.</p>
           <input type="text" id="mate" data-entry="mate" maxlength="20" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words" aria-label="Team-mate's name" value="${esc(entry.mate)}" placeholder="Their name">
           ${grownPick('mate', 'Team-mate')}
           <button class="ghost" data-act="keepMate">Add to my team</button>
-        </div>` : ''}
+        </div>` : entry.mates.length < 5 ? `<button class="ghost" data-act="adding">+ Add someone to my team</button>` : ''}
         ${problem}
         <button class="green gap" data-act="toCode"${pending ? ' disabled' : ''}>Join a game</button>
         <button class="ghost gap" data-act="create"${pending ? ' disabled' : ''}>${pending ? 'Creating…' : 'Host a new game'}</button>
-      </section>`;
+      </section>${releaseLine()}`;
   }
 
   // After every round, and at the end, each player is asked for a question for the next one, or can pass.
@@ -960,12 +981,17 @@
       error = '';
       render();
     },
+    adding() {
+      entry.adding = true;
+      render();
+      document.getElementById('mate').focus();
+    },
     keepMate() {
       const name = entry.mate.trim();
       if (!name || entry.mates.length >= 5) return true;
       if (entry.mateChild && !entry.mateAge) { fail(`How old is ${name}? Choose an age.`); return false; }
       entry.mates.push({ name, child: entry.mateChild, age: entry.mateChild ? entry.mateAge : '' });
-      Object.assign(entry, { mate: '', mateChild: false, mateAge: '' });
+      Object.assign(entry, { mate: '', mateChild: false, mateAge: '', adding: false });
       error = '';
       render();
       return true;
@@ -1179,4 +1205,5 @@
 
   render();
   connect();
+  checkVersion();
 })();
