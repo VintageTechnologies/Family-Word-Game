@@ -180,7 +180,7 @@ input.passed { border-style: dashed; border-color: var(--yellow); background: #f
 body { background:#081a50; }
 body::before {
   content:""; position:fixed; inset:0; z-index:-1;
-  background:url(workshop.webp) center/cover no-repeat;
+  background:url(stage.webp) center/100% 100% no-repeat;
 }
 #app {max-width:680px}
 .card,.topbar,button:not(.badge),.letter {
@@ -203,14 +203,7 @@ button:focus-visible,input:focus-visible,select:focus-visible { outline:4px soli
 }
 .tagline {color:white;opacity:1;background:#141265db;border-radius:24px;padding:8px}
 .title,.winner {margin-top:4px}
-.title::before,.winner::before {
-  content:"";display:block;height:clamp(80px,13vh,160px);
-  background:url(small-e.webp) center/contain no-repeat;
-  filter:drop-shadow(0 2px 7px #ffdf85aa);
-}
-#app:has(.question)::after {content:"";display:block;height:158px;background:url(small-e.webp) center bottom/auto 90% no-repeat}
 .reveal {padding-top:8vh}
-.reveal .title::before,.winner::before {height:23vh}
 .reveal .count {color:#ffdc59}
 .letter {background:linear-gradient(#fff8ba,#ffbc31);transform:rotate(-5deg)}
 .board li.first {border:2px solid #eba72e}
@@ -234,11 +227,6 @@ button:focus-visible,input:focus-visible,select:focus-visible { outline:4px soli
 #banner {padding-top:calc(8px + env(safe-area-inset-top))}
 .votehint {background:#061742e6;padding:10px;border-radius:16px;overflow-wrap:anywhere}
 .acard.back {background:#142856e6}
-#app:has(.question)::after,.reveal .title::before {
-  width: min(23vh,116px);height:auto;aspect-ratio:1;
-  margin:18px auto;background:url(robot.png) center/cover;
-  border-radius:50%;border:3px solid gold;
-}
 input {scroll-margin-block:100px}
 #app[data-phase=home] {
   min-height:100vh;min-height:100dvh;max-width:none;
@@ -246,20 +234,20 @@ input {scroll-margin-block:100px}
   display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;
   gap:6px;background:linear-gradient(#04183b33,#05113466);
 }
-/* Clip the mock fields out of the title illustration. */
+/* Scale the marquee independently of the touch controls. */
 [data-phase=home] h1 {
-  width:min(100%,77dvh,950px);aspect-ratio:1086/715;overflow:hidden;
+  width:min(100%,72dvh,950px);aspect-ratio:3/2;overflow:hidden;
   flex:none;border-radius:0 0 8% 8%;
 }
 [data-phase=home] img {width:100%;height:auto;display:block}
 .entry {
-  width:min(92%,72dvh,800px);display:grid;justify-items:center;flex:none;
+  width:min(92%,68dvh,800px);display:grid;justify-items:center;flex:none;
   gap:clamp(8px,1.6dvh,22px);container-type:inline-size;
 }
 .host {
   color:#ffedaa;text-align:center;font-weight:900;background:#071b52;
   padding:5px 20px;border:2px solid #ffcf56;border-radius:50px;
-  font-size:clamp(16px,4.8cqw,26px);
+  font-size:clamp(15px,4.25cqw,26px);
 }
 .entry input[type=text],.doors span {
   background:linear-gradient(#fffdf4,#ffe7b4);color:#10244e;
@@ -291,7 +279,6 @@ input {scroll-margin-block:100px}
   .doors button[data-act] {aspect-ratio:1.65;background-position-y:84%}
 }
 @media(prefers-reduced-motion:no-preference){
-  .reveal .title::before,.winner::before {animation:float 2.8s ease-in-out infinite alternate}
   @keyframes float {to {transform:translateY(-8px)}}
 }
 @media(prefers-reduced-motion:reduce){.acard.pop {animation:none}}
@@ -307,7 +294,6 @@ input {scroll-margin-block:100px}
 
 /* Small-E's commentary, round highlight and family awards */
 .quip {display:flex;align-items:center;gap:10px;margin:0 0 12px}
-.quip img {flex:none;width:72px;height:72px;object-fit:cover;border-radius:50%;border:2px solid gold}
 .quip p {
   position:relative;flex:1;margin:0;padding:12px 16px;border-radius:18px;
   background:var(--pearl);color:var(--ink);font-weight:900;font-size:1.1rem;overflow-wrap:anywhere;
@@ -325,7 +311,6 @@ input {scroll-margin-block:100px}
 .awards li:first-child {border-top:0}
 .awards .icon {flex:none;font-size:1.8rem;line-height:1.2}
 @media(prefers-reduced-motion:no-preference){
-  .quip p {animation:pop .45s cubic-bezier(.2,1.6,.4,1)}
 }
 
 /* scoring each answer out of five stars */
@@ -359,3 +344,100 @@ button.star.on {background:var(--yellow);color:#8a4b00}
 .addmate button {flex:none;width:auto}
 
 .question input.gap {margin-top:10px}
+
+/* Comedy night. The four quadrants are wave, think, cheer and sulk. */
+.face {
+  display:block; flex:0 0 auto; width:clamp(76px,20vw,120px); aspect-ratio:1;
+  background:url(expressions.webp) 0 0/200% 200% no-repeat;
+  filter:drop-shadow(0 3px 5px #0006);
+}
+.face.think {background-position:100% 0}
+.face.cheer {background-position:0 100%}
+.face.sulk {background-position:100% 100%}
+.topbar .face {width:clamp(46px,11vw,68px)}
+.topbar .info {overflow-wrap:anywhere}
+.topbar {background:linear-gradient(120deg,#112c76,#081638);color:white}
+.topbar .muted {color:#a8e9ff;font-size:.88em}
+.timer {color:#84fcff;letter-spacing:-.04em}
+.timer.low {color:#ffb79c}
+.title,.winner {font-size:clamp(1.9rem,6vw,3rem);letter-spacing:-.035em;margin:12px auto 20px}
+.title::after,.winner::after {
+  content:"";display:block;margin:12px auto 0;width:55%;height:4px;
+  background:linear-gradient(90deg,transparent,#ffc44f,#fff3c3,#ffc44f,transparent);
+}
+.quip {max-width:580px;margin:0 auto 14px}
+.quip p {background:#fff7dd;border:2px solid #ffcd65;box-shadow:0 4px 0 #44225266;text-align:left;font-size:clamp(16px,2.8vw,21px);line-height:1.25}
+.quip p::before {border-right-color:#ffcd65;left:-11px}
+.quip b,.cue,.roomcode small {display:block;color:#284ca1;font:900 .72em/1.45 var(--book);letter-spacing:.12em;text-transform:uppercase}
+.quip b {margin-bottom:4px}
+.roomcode small {font-size:14px}
+.roomcode {font-variant-numeric:tabular-nums;line-height:1.1;padding:8px 0;color:#132761}
+.card,.acard {background:linear-gradient(155deg,#fffefa,#fff1d4);border:2px solid #ffc658}
+.card {padding:clamp(16px,3vw,26px)}
+.card h2 {letter-spacing:-.025em;color:#172e64}
+.rules {list-style:none;counter-reset:rule;padding:0}
+.rules li {counter-increment:rule;position:relative;padding-left:40px}
+.rules li::before {content:counter(rule);background:#12378e;color:#fff;border-radius:50%;position:absolute;left:0;top:1px;width:29px;line-height:29px;text-align:center;font-weight:900}
+input[type=text],select {border:2px solid #adaacf;box-shadow:inset 0 3px 5px #1a165211}
+button.green,button.pink {background:linear-gradient(#1777d8,#113181);text-shadow:0 2px #003477}
+button[data-act=start],button[data-act=next],button[data-act=nextQ],button[data-act=done] {
+  background:linear-gradient(#ffe98c,#ffc02f);color:#211342;text-shadow:none;
+}
+.question progress {width:100%;height:8px;display:block;margin:8px 0 18px;accent-color:#2363ce}
+.question label {letter-spacing:-.025em;overflow-wrap:anywhere}
+.question+.quip {margin:20px auto}
+.sheet .item {min-width:0;overflow-wrap:anywhere}
+.reveal .count {width:min(39vw,180px);aspect-ratio:1;display:grid;place-items:center;margin:4vh auto;
+  font-size:min(27vw,125px);background:radial-gradient(#1147ba,#040c49);
+  border:6px solid #ffcf5f;border-radius:50%;box-shadow:0 0 30px #20bdff,inset 0 0 22px #2e9cff}
+.acard {position:relative;border-radius:20px;box-shadow:0 4px 0 #95511e;min-width:0;align-content:center}
+.acard.back {
+  display:grid;place-items:center;padding:10px;border:2px solid #ffcd62;
+  background:repeating-linear-gradient(45deg,#ffffff08 0 2px,transparent 2px 12px),
+    repeating-linear-gradient(-45deg,#ffffff08 0 2px,transparent 2px 12px),radial-gradient(#2151b4,#06164a);
+  box-shadow:inset 0 0 0 5px #091743,inset 0 0 0 6px #ffda7755;
+}
+.acard.back span {display:grid;place-items:center;border-radius:50%;height:46px;width:46px;
+  border:2px solid #ffdd78;color:#ffdd78;background:#091536;box-shadow:0 0 16px #3cafff}
+.acard.back::before,.acard.back::after {content:"✦";position:absolute;color:#ffdc76;left:7%;font-size:22px}
+.acard.back::after {left:auto;right:7%}
+.acard.rate.mine {background:#dbe6ff;opacity:1}
+.acard.rate.rated {background:#fff0b5;border-color:#ffb515}
+.acard.named {grid-template-columns:minmax(0,1fr) auto}
+.acard.win,.best {background:linear-gradient(155deg,#fffaff,#ffdc71);box-shadow:0 0 20px #ffb51377}
+.acard.named .stars {color:#5e3103;font-size:1.2em}
+.starrow {gap:3px;max-width:100%}
+button.star {min-height:44px;width:clamp(44px,13vw,52px);height:clamp(44px,13vw,52px);font-size:1.8rem;background:#e5ebfc;color:#536387;border:1px solid #b0bce2}
+button.star.on {background:linear-gradient(#ffe98c,#ffbc28);color:#7a4100;border-color:#ce871b}
+button.star[aria-pressed=true] {box-shadow:0 0 0 2px #243772}
+.board li {padding:10px;gap:6px}
+.board .name {white-space:normal;overflow-wrap:anywhere}
+.board .place {width:auto;min-width:2em}
+.board .total {background:#0a235a;color:#fff;padding:4px 9px;border-radius:14px;font-size:1.1rem}
+.awards li {align-items:center}
+.awards .icon {width:46px;height:46px;display:grid;place-items:center;background:#112864;border-radius:50%;box-shadow:0 0 0 2px #ffc239;font-size:1.45rem}
+.awards li>div {min-width:0}
+[data-phase=review] button[data-act=next] {position:sticky;bottom:max(10px,env(safe-area-inset-bottom));z-index:2;margin-top:20px}
+[data-phase=home] h1 {mask-image:linear-gradient(black 91%,transparent)}
+.host {padding:5px 9px;font-size:clamp(14px,4.1cqw,24px)}
+@media(min-width:700px) {
+  #app[data-phase=review],#app[data-phase=playing] {max-width:900px}
+  .question {max-width:690px;margin-inline:auto}
+  .question .row {gap:22px}
+}
+@media(max-width:370px) {
+  .acard {padding:13px 8px}
+  .quip p {padding:9px}
+  .host {padding:2px 6px;font-size:14px}
+  .topbar .face {display:none}
+}
+@media(max-height:450px) {
+  .reveal {padding-top:0}
+  .reveal .count {width:24vh;font-size:15vh;margin:4px auto}
+  .reveal .face {width:76px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .reveal .face,.face.cheer {animation:float 1.6s ease-in-out infinite alternate}
+  .acard.pop {animation:turn .38s ease-out}
+  @keyframes turn {from {transform:perspective(500px) rotateX(78deg);opacity:.2} to {transform:none;opacity:1}}
+}

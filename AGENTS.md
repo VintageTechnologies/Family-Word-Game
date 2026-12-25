@@ -8,16 +8,15 @@ Help players look up from their iPads and play together. Use British English, cl
 
 ## Artwork
 
-Small-E is the yellow robot host with a star antenna, cyan smile and blue bow tie. Use public/workshop.webp behind play, public/small-e.webp for the host and public/console.webp for the title and action illustrations. Keep the example B out of live rounds. Check the real HTML controls in both orientations and respect reduced motion.
+Small-E is the yellow robot host with a star antenna, cyan smile and blue bow tie. public/stage.webp is the theatre, public/marquee.webp the title and public/console.webp the source for the two illustrated buttons. The four quadrants in public/expressions.webp are wave, think, cheer and sulk. Keep controls in HTML and respect reduced motion. Use public/show.js for commentary. Only public events may select jokes. Never hint at the author or react to a private rating before scoring closes.
 
 ## Code and checks
 
 - public/app.js renders the game phases. public/style.css controls layout and artwork.
 - server.js serves static assets and owns room state, timers and WebSocket messages. scoring.js turns answers into anonymous cards and counts votes. prompts.js holds the questions, including the ones that name a player.
-- Run npm ci, npm test and npm start. Open two independent browser sessions on port 3000. Voting needs three players, so open three for a full check. Create, join, pass, edit, reconnect, finish, reveal, vote and check scores.
+- Run npm ci, npm test and npm start. Open two independent browser sessions on port 3000. Scoring needs two human devices. Check three devices with Small-E as well. Create, join, pass, edit, reconnect, finish, reveal, vote and check scores.
 - Check iPad portrait and landscape, the on-screen keyboard and narrow phones. Report simulated and physical device checks separately.
 
 ## Releases and handover
 
 Check the latest main and open pull requests before editing. Record changes, tests and remaining questions in GitHub. For a production release check the Railway family-word-game service, deployed revision, /health and the actual game page. Restarting the server clears in-memory rooms. Keep secrets and player data out of logs and issues.
-

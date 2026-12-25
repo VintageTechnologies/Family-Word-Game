@@ -1,0 +1,279 @@
+// Small-E’s family-safe stage script. No private answers or ratings are used.
+const SmallEShow = (() => {
+  const LINES = {
+    ready: [
+      'Faces straight, everyone. No giving the game away.',
+      'I\'ve read these. Some of you need a lie down.',
+      'Brace yourselves. One of these is a shocker.',
+      'Whoever wrote the first one, I\'m telling Father Christmas.',
+      'Deep breath. Tea down. Here we go.',
+      'Remember: laugh at your own and we\'ll all know.'
+    ],
+    turning: [
+      'Oh dear.', 'Who raised you?', 'I\'m saying nothing.', 'Bold.', 'That\'s going in the family history.',
+      'Somebody thought about that for a full minute.', 'No comment. Next!', 'That one blew a fuse.',
+      'Suspicious. Very suspicious.', 'Robots don\'t blush, but still.',
+      'I\'ve checked my database. That is deeply concerning.', 'Even artificial intelligence couldn\'t have predicted that.',
+      'I\'m beginning to understand why you lot are related.',
+    ],
+    allOut: [
+      'That\'s the lot. Score with your heart, not your grudges.',
+      'All out. No bribes, no winking, no pointing.',
+      'Stars at the ready. Be generous. Or don\'t.',
+      'Time to score. Sucking up to Nan is allowed.'
+    ],
+    noVote: [
+      'Nobody to score this one, so everyone wins. Or nobody. I forget.',
+      'No scoring on this one. Just enjoy the chaos.'
+    ],
+    sweep: [
+      'Five stars from everybody for {who}. Everyone else, have a think about what you did.',
+      'Full marks for {who}! The rest of you were just decoration.',
+      'Top marks all round for {who}. That\'s not a win, that\'s a robbery.'
+    ],
+    win: [
+      '{who} takes it. Annoyingly good.',
+      'A win for {who}. Don\'t let it go to your head.',
+      '{who} wins that one. I\'d have given it five, if robots had thumbs.',
+      'Well played, {who}. The others are furious.',
+      '{who}! Who knew you were funny?'
+    ],
+    tie: [
+      'A tie! You can settle it in the car park.',
+      'Too close to call. Everyone\'s a comedian today.',
+      'Dead level. This family can\'t agree on anything.'
+    ],
+    twins: [
+      '{who} wrote the same thing. One brain between you.',
+      'Same answer from {who}. Have you two been practising?'
+    ],
+    silent: [
+      'No stars at all? Tough crowd.',
+      'Zero stars. Shall I delete the evidence?',
+      'Not one star. I\'ve seen livelier sprouts.'
+    ],
+    nobody: [
+      'Nobody answered. I\'ll pretend I didn\'t see that.',
+      'Blank stares all round. Moving on!'
+    ],
+    robotWin: [
+      'That one was MINE. As expected. I am the funniest member of this family.',
+      'I win! Finally, some taste in this house.',
+      'Mine! Comedy is easy when you\'re me.',
+      'Told you. Funniest in the family. It\'s not even close.'
+    ],
+    robotLose: [
+      'Mine came last?! You wouldn\'t know funny if it rebooted you.',
+      'Last. Again. I\'m still the funniest one here, you\'re just scoring it wrong.',
+      'My answer was too clever for you. That\'s what I\'m telling myself.',
+      'Nobody liked mine? It was the best one. I checked. Twice.'
+    ],
+    robotChampion: [
+      'I WIN. Funniest in the family, as I have been saying all along. The washing up is yours.',
+      'Victory! I told you I was the funny one. I\'ll be insufferable until at least Easter.'
+    ],
+    robotLast: [
+      '{who} wins and I came last. I\'m still the funniest. The scoring is clearly broken.',
+      'Well done {who}. I let you win. I am far too funny to need points.'
+    ],
+    champion: [
+      'The rest of you are on washing up.',
+      'Funniest in the family. It\'s official, I\'ve written it down.',
+      'Somebody fetch a crown. A paper one will do.',
+      'Everyone else: better luck next Christmas.'
+    ],
+    draw: [
+      'A draw! Arm wrestle for it.',
+      'Joint winners. You\'ll have to share the last Quality Street.'
+    ]
+  };
+
+  const extras = {
+    competing: ["One of these is mine. You’ll know it. It’s the funny one.", "I’ve slipped in a joke. Try to look surprised when I win."],
+    welcome: [
+      'Big laughs. Tiny trousers.', 'Family secrets welcome.', 'I’ve ironed my bow tie.',
+      'Bring snacks. I’ll bring the cheek.', 'Batteries in. Dignity out.', 'My mum says I’m hilarious.'
+    ],
+    lobby: [
+      'I’ve put the kettle on. It’s my cousin.',
+      'Right, {name}, you’re in. Wipe your feet on the Wi-Fi.',
+      'I’ve saved {name} a seat. It swivels. Sorry.',
+      '{name}, I’ve reserved you a front-row cushion.',
+      'Lovely turnout. I only put six biscuits out.',
+      'I’m doing a head count. {name}, stop bobbing.',
+      'I recognise {name}. We met in the self-checkout queue.',
+      'Quick, before somebody gets the Monopoly out.'
+    ],
+    rules: [
+      'I wrote the rules. My solicitor is a printer.',
+      'Anyone caught peeking will have to explain the Wi-Fi to me.',
+      'Read these aloud in your best headteacher voice.',
+      'I’ll be watching. Well, facing roughly your way.',
+      'No phones at the table! Hang on. As you were.',
+      'If there’s a dispute, I’ll hide behind the toaster.'
+    ],
+    countdown: [
+      'Tea down. Teeth in.', 'Engage daft mode!', 'Ready, steady… oh crumbs.',
+      'Quick! Look clever!', 'Unleash the nonsense!', 'Best silly faces, please.',
+      'Clench your biscuits!', 'Brains in gear. Any gear.', 'I can smell a fib.', 'Places, you lot!'
+    ],
+    writing: [
+      'If you’re giggling, type that bit.',
+      'I’d help, but I’m facing the wrong way.',
+      'I do my best thinking in the airing cupboard.',
+      'Try saying it in a very serious voice.',
+      'Imagine having to explain this to a vicar.',
+      'I’m keeping a straight face. It’s a setting.',
+      'That little snort counts as a laugh.',
+      'If in doubt, blame the dog.',
+      'I can hear a brain. Whose is it?',
+      'I’ve got a spare idea. It’s mostly cheese.',
+      'Don’t look at me. I still eat batteries.',
+      'Picture it on the front of the local paper.',
+      'I’d cross my fingers, but they’re on the same hinge.',
+      'I once thought so hard I opened the garage.',
+      'My spellchecker’s just gone for a lie-down.',
+      'Keep it short. Like me, but with knees.',
+      'Can you make it dafter in three words?',
+      'Take your time. The clock won’t.'
+    ],
+    two: [
+      'Two gaps. Like my smile after the toffee incident.',
+      'A double act! Which half gets the bigger dressing room?',
+      'Two blanks. Make the second one a nasty surprise.',
+      'Two answers. They’re allowed to be strangers.',
+      'First gap, set the trap. Second gap, custard pie.',
+      'Both boxes, please. They get jealous.'
+    ],
+    ready: [
+      'Everyone put your innocent face on. {name}, try again.',
+      'I’ve drawn the curtains. The neighbours know enough.',
+      'Right. Who’s brave enough to read these out?',
+      'Please locate your nearest cushion to scream into.',
+      'Nobody make eye contact with {name}. We’ll be here all day.',
+      'All rise for the family court of very silly ideas.',
+      'Whatever happens next, we’re still having Sunday dinner.',
+      'I’ve put the good china out of range.',
+      'Keep a straight face. Yes, even you, {name}.'
+    ],
+    turning: [
+      'My eyebrows just hit the ceiling.',
+      'Hang on. I need to draw a diagram.',
+      'That’s going on a tea towel.',
+      'I’ve laughed my Bluetooth out.',
+      'I beg your finest pardon?',
+      'My fan’s just come on.',
+      '{name}, pass me a biscuit. It’s a medical emergency.',
+      'I can’t unpicture that.',
+      'Well, there goes the deposit.',
+      'I heard that snort in stereo.',
+      'My warranty specifically mentions this.',
+      'Imagine explaining that to the insurance people.',
+      'I’ve just spat tea out of a USB port.',
+      'That’s why we can’t have nice things.',
+      'Someone embroider that on a cushion.',
+      'Steady, {name}. Breathe through your nose.',
+      'I’ll give you a second to put your teeth back in.',
+      'The toaster’s asking for context.',
+      'I’m going to need a bigger swear jar.',
+      'Is that how you spell it?',
+      'Oddly specific. Have we got a receipt?',
+      'Was there CCTV?',
+      'That’ll be a fun parents’ evening.',
+      'I’m telling my mum. She’s a motherboard.',
+      'A tiny bit of wee just came out. Sorry. Oil.',
+      'I think we’ve found the title of my autobiography.'
+    ],
+    allOut: [
+      'Stars out. Resist the urge to ask “Which one’s yours?”',
+      'Mark them quietly. Your eyebrows are giving live commentary.',
+      'Judge fairly. I’ve hidden the receipts.',
+      'One to five stars. No half marks, even for half a joke.',
+      'Please return your faces to the upright position.',
+      'Do your scoring face. Ooh, very stern.',
+      'Five stars if it made tea come out of your nose.',
+      'Any attempts at bribery should be biscuit-based.'
+    ],
+    scores: [
+      'I’ve added it up twice. Once on my fingers, once properly.',
+      'The scores are in. The excuses are still arriving.',
+      'I’ve checked the figures. One of them winked at me.',
+      'That’s the interval. Ice creams are £400 each.',
+      'Anyone else need half an orange?',
+      'Quick stretch. I’ll do my elbow.',
+      'I’m taking a short break to untangle my legs.',
+      'If you’re behind, call it a dramatic build-up.'
+    ],
+    win: [
+      '{who} takes it! That laugh had a little whistle at the end.',
+      'A big hand for {who}. I’ve only got two little ones.',
+      '{who} wins! I’ve told the local paper. They’ve asked me to stop.',
+      'That’s a win for {who}. The open-top bus is a convertible pram.',
+      '{who}, take a bow. Mind the coffee table.',
+      'A win for {who}! Save something for the wedding speech.',
+      '{who} gets the fancy biscuit. Yes, the one with jam in.'
+    ],
+    sweep: ['{who}! Five stars all round. Even the grumpy end of the sofa.', 'Perfect score for {who}. I’ve run out of glitter.'],
+    twins: ['{who} are on the same wavelength. Please get off my Wi-Fi.', '{who}, which one of you is the photocopier?'],
+    tie: ['Dead heat. I’ll cut the imaginary cake.', 'It’s a tie. You each get a sleeve of the winner’s jacket.'],
+    nobody: ['Was that a sponsored silence?', 'I’ll read them out. Ahem. Done.'],
+    silent: ['I’ve checked under the sofa. No stars there either.'],
+    robotWin: [
+      'MINE! I’ve waited my whole battery life for this.',
+      'That was me. Don’t all ask for a selfie at once.',
+      'I won! Quick, get a photo before the adults demand a recount.',
+      'Yes! Somebody ring the fridge. He said I’d never make it.',
+      'That was mine. My victory dance is mostly elbows.',
+      'I’d drop the mic, but it’s screwed to my hand.',
+      'Guess who wrote that? This extremely handsome doorbell.',
+      'I’m going to be absolutely unbearable for about six minutes.',
+      'My joke! I’m saving this moment as a ringtone.'
+    ],
+    robotLose: [
+      'Last? I tried that on the kettle and it was steaming.',
+      'I’m fine. That’s just condensation on my face.',
+      'Right. Who’s been scoring with their elbows?',
+      'I’m going for a little lie-down in the cutlery drawer.',
+      'I’m putting myself in a bowl of rice until you apologise.',
+      'I’ve just googled “how to resign from a family”.',
+      'That joke cost me twelve per cent battery.',
+      'Last? Even the printer laughed. It’s usually jammed.',
+      'My mum gave that one five stars. Admittedly, I plugged her in.'
+    ],
+    robotChampion: [
+      'I won! Alexa, play my acceptance speech. All nine hours.',
+      'I’m the funniest in the family! Put me in the good photo frame.',
+      'I’d like to thank the extension lead for always being there for me.',
+      'First place! My trophy’s bigger than my downstairs loo.',
+      'This calls for a lap of honour. Can someone get me over the rug?'
+    ],
+    robotLast: [
+      '{who} wins. I’m off to join a family with worse jokes.',
+      'Last! {who}, can you put in a good word for me at the tip?',
+      '{who} wins. I’m taking my microphone and going under the stairs.',
+      'I came last. I’ve asked {who} for lessons. They’re not cheap.'
+    ],
+    champion: ['{who}, you’ve won the right to tell that story at every barbecue.', 'A standing ovation for {who}! Sitting down is also fine.'],
+    draw: ['A draw! Hold the trophy together. No pulling.', 'Joint champions. You can have the crown on alternate Tuesdays.']
+  };
+  for (const [key, lines] of Object.entries(extras)) LINES[key] = [...(LINES[key] || []), ...lines];
+
+  // Only shared, public events select a joke. Reconnecting produces the same line.
+  function say(kind, state, who = '', step = state.q || 0) {
+    const seed = state.showSeed || 0;
+    const question = Math.max(0, state.round - 1) * state.settings.questions + step;
+    const turn = kind === 'turning' ? 17 * question + state.revealed :
+      kind === 'two' || kind === 'countdown' || kind === 'scores' ? state.round : question;
+    const pool = kind === 'ready' && state.settings.robot ? LINES.ready.concat(LINES.competing) : LINES[kind];
+    const template = pool[(seed + turn) % pool.length];
+    const people = state.players.filter(p => !p.robot).flatMap(p => [p.name, ...p.mates]);
+    const name = people[(seed + turn) % people.length] || 'you';
+    const line = template.replace(/\{(who|name)\}/g, (_, key) => key === 'who' ? who : name);
+    const mood = ['robotLast', 'robotLose', 'silent', 'nobody'].includes(kind) ? 'sulk' :
+      ['robotWin', 'robotChampion', 'champion', 'sweep', 'win'].includes(kind) ? 'cheer' :
+      ['turning', 'ready', 'two', 'writing', 'rules', 'twins'].includes(kind) ? 'think' : 'wave';
+    return { line, mood };
+  }
+  return { say, welcome: LINES.welcome[Math.floor(Math.random() * LINES.welcome.length)] };
+})();
+if (typeof module !== 'undefined') module.exports = SmallEShow;

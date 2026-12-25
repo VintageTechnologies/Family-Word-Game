@@ -126,6 +126,8 @@ test('a full game from create to results', async () => {
       }
       host.send({ t: 'next' });
       const vote = await dad.until((s) => s.q === q && s.stage === 'vote');
+      // The host may receive its own snapshot after the other devices.
+      await host.until((s) => s.q === q && s.stage === 'vote');
       assert.ok(vote.cards.every((c) => c.authors === undefined), 'no names during the vote');
       return vote;
     };
