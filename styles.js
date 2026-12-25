@@ -1,64 +1,79 @@
 // The card game behind the host's switches: question cards with gaps, and
 // answer cards that fit any of them. Every question reads as a whole sentence with an answer
-// in it. Mostly outrageous nonsense, with a roast of somebody in the room now and then.
+// in it. Outrageous nonsense, and two questions in five roast somebody in the room.
 const PACKS = ['kids', 'adult', 'x', 'family']; // each has its own switch
 const OVER_18 = ['adult', 'x'];
 
+// The main pack: one hundred questions, written for this game.
+const EVERYDAY = [
+  'The wedding was going beautifully until ________', 'Nan has been banned from Tesco because of ________',
+  'The last thing you want your surgeon to say is ________', 'The dentist looked in my mouth and found ________',
+  'The parents\' evening ended early because of ________', 'The lollipop lady has had enough of ________',
+  'The boiler man took one look and blamed ________', 'The neighbours have started a petition against ________',
+  'The car park at Asda was closed because of ________', 'My driving test was going well until ________',
+  'The teacher confiscated ________', 'The bus driver refused to let ________ on',
+  'Nobody at the buffet would go near ________', 'The weather forecast for tomorrow: ________',
+  'The dog is not allowed back at the vet\'s after ________', 'There is a strange noise in the loft. It is ________',
+  'The supply teacher lasted ten minutes because of ________', 'The fire brigade came out for ________',
+  'The window cleaner saw ________ and has not been back', 'I was not late. I was dealing with ________',
+  'The swimming pool was evacuated because of ________', 'The barber\'s special this week is ________',
+  'The Sunday roast now comes with ________', 'The school nativity has a new part this year: ________',
+  'Lost: one ________. Reward offered'
+];
+const FAMILY_LIFE = [
+  'Nobody knows that Dad secretly enjoys ________', 'The real reason we stopped inviting Uncle Dave was ________',
+  'Mum\'s secret shame is ________', 'The family photo was ruined by ________',
+  'We do not talk about what Grandad did with ________', 'Nan\'s will leaves everything to ________',
+  'This family has never recovered from ________', 'The family group chat went silent after ________',
+  'Dad\'s idea of a romantic gesture is ________', 'Every Christmas, somebody brings up ________',
+  'The family motto is: never apologise for ________', 'Mum said we could not have a dog, so we got ________',
+  'We are not allowed back at the caravan park because of ________', 'Nan told the vicar all about ________',
+  'It is not a family party until someone mentions ________'
+];
+
 // Savage, but safe for any age, and nothing a child would be hurt by.
 const KIDS = {
-  PROMPTS: [
-    'We only invite Dad because of ________', 'The family secret nobody is allowed to mention: ________',
-    'The neighbours moved house because of ________', 'The only thing holding this family together is ________',
-    'The will has been changed. Everything goes to ________', 'The family therapist took one look at us and prescribed ________',
-    'The family disappointment this year is ________', 'Christmas got awkward when somebody mentioned ________',
-    'Nan knows about ________ and she is not afraid to use it', 'Somebody is sleeping on the sofa tonight because of ________',
-    'Our family is best known for ________', 'Nan has been barred from the bingo for ________',
-    'Every family argument starts with ________', 'In this house we do not talk about ________',
-    'The King\'s speech this year was mostly about ________', 'Breaking news: Britain has run out of ________',
-    'Nobody told the vicar about ________', 'The school trip was cancelled because of ________',
-    'The police have asked us to stop ________', 'Scientists have finally found a cure for ________',
-    'The first thing Nan does when we leave is ring somebody about ________', 'Dad has started a podcast about ________',
-    'What is Grandad hiding in the shed? ________', 'Why is the dog looking at us like that? ________',
-    'The vet took one look at the dog and said it was ________', 'We were all having a lovely time until ________',
-    'Mum has banned ________ from the living room', 'The bouncer would not let us in because of ________',
-    'The burglars broke in and left ________', 'Grandad\'s speech was a touching tribute to ________',
-    'What is the council wasting our money on now? ________', 'The new neighbours seem nice, apart from ________',
-    'What did the aliens take one look at and leave? ________', 'Nobody warned me that growing up meant ________',
-    'New from Greggs: ________ in a bap', 'Coming soon to ITV: Celebrity ________', 'And the Turner Prize goes to ________',
-    'This Christmas, John Lewis will make you cry with ________', 'The satnav says turn left at ________',
-    'My last words will be about ________', 'The headteacher resigned after ________',
-    'The hospital said they had never seen so much ________', 'Our new Prime Minister has promised free ________ for everyone',
-    'Father Christmas has written back. He says no to ________',
-    'The Nativity took a dark turn with the arrival of ________', 'The reviews are in. One star. Too much ________',
-    'Instead of a pudding this year, we are having ________', 'The family crest should have ________ on it', 'You can take the family out of Britain, but not ________',
-    'The secret to a long marriage is ________', 'Grandad fought in the war against ________', 'They say money can\'t buy happiness, but it can buy ________',
-    'Our house is haunted by ________', 'The museum has a whole room about ________'
-  ],
+  PROMPTS: EVERYDAY.concat(FAMILY_LIFE),
   NAMED: [
-    '{name} is not allowed near ________ any more', '{name} cried for an hour about ________',
-    '{name} would lose a fight with ________', '{name} was replaced by ________ and nobody noticed',
-    '{name}\'s brain is ninety per cent ________', '{name} would sell the whole family for ________',
-    '{name} thinks nobody knows about ________', '{name}\'s singing sounds like ________',
-    '{name}\'s fashion sense was inspired by ________', 'Scientists are studying {name} to understand ________',
-    '{name} peaked when they discovered ________', '{name} blamed the smell on ________',
-    '{name} cheated at Monopoly using ________', '{name} still owes everyone an apology for ________',
-    '{name} got thrown out of the library for ________', '{name} was voted most annoying for ________',
-    '{name}\'s one great love is ________', 'Nobody sits next to {name} because of ________',
-    '{name} was raised by ________',
-    '{name}\'s only skill is ________', 'If {name} had a smell, it would be ________'
+    'If we searched {name}\'s room, we would find ________', '{name} has a secret stash of ________',
+    '{name} would sell the whole family for ________', '{name}\'s brain is ninety per cent ________',
+    '{name} was replaced by ________ and nobody noticed', '{name} would lose a fight with ________',
+    '{name} cried for an hour about ________', '{name} thinks nobody knows about ________',
+    '{name}\'s singing sounds like ________', '{name} blamed the smell on ________',
+    '{name} still owes everyone an apology for ________', 'Scientists are studying {name} to understand ________',
+    '{name}\'s only skill is ________', '{name} was raised by ________',
+    'Nobody sits next to {name} because of ________', '{name} got thrown out of the library for ________',
+    '{name}\'s last three brain cells are fighting over ________', '{name} has been practising ________ in the mirror',
+    'The doctor says {name} is allergic to ________', '{name} would be a superhero if it were not for ________',
+    '{name} is one bad day away from ________', '{name}\'s life story will be called Me and ________',
+    '{name} got a tattoo of ________', '{name} keeps ________ under the bed', 'For a dare, {name} once ate ________'
   ],
   PAIRS: [
     '{name} would trade {other} for ________', '{name} secretly thinks {other} looks like ________',
     '{name} beat {other} in a fight using ________', '{name} would save ________ from a fire before {other}',
-    '{name} is only nice to {other} because of ________', '{name} reported {other} to the police for ________',
-    '{name} has never forgiven {other} for ________', '{name} and {other} have not spoken since ________',
-    '{name} bought {other} a card that said sorry about ________'
+    '{name} is only nice to {other} because of ________', '{name} has never forgiven {other} for ________',
+    '{name} and {other} have not spoken since ________', '{name} bought {other} a card that said sorry about ________',
+    '{name} swapped {other}\'s birthday present for ________', '{name} caught {other} hiding ________',
+    '{name} is leaving {other} nothing in the will except ________', '{name} and {other} got banned from the zoo for ________',
+    '{name} wrapped up ________ and gave it to {other}', '{name} grassed {other} up for ________',
+    'The only thing {name} and {other} agree on is ________'
   ],
   DOUBLES: [
+    'Nothing says Christmas like ________ covered in ________', 'Introducing the world\'s first ________ powered by ________',
     'This family runs on ________ and ________', 'Dad came downstairs wearing ________ and holding ________',
-    '{name} is ten per cent ________ and ninety per cent ________', '{name} traded their dignity for ________ and ________',
-    'Christmas dinner was going well until ________ met ________', 'We asked for ________ and got ________',
-    'The vicar swapped ________ for ________ and nobody stopped him', 'Nan left the house with ________ and came back with ________'
+    '{name} is ten per cent ________ and ninety per cent ________', 'Christmas dinner was going well until ________ met ________',
+    'We asked for ________ and got ________', 'Nan left the house with ________ and came back with ________',
+    '{name} swapped ________ for ________ and regrets nothing', 'The recipe says ________, but Mum always uses ________',
+    'It started with ________ and ended with ________', 'On the first day of Christmas, Nan gave to me ________ and ________',
+    '{name} went to the shop for ________ and came back with ________', 'Our next family holiday: two weeks of ________ with a view of ________',
+    'The school banned ________ after the incident with ________'
+  ],
+  TRIPLES: [
+    'Dad entered ________, carrying ________, wearing nothing but ________',
+    'The family holiday started with ________, ended with ________, and cost us ________',
+    '{name}\'s recipe for happiness: ________, ________ and a little bit of ________',
+    'For Christmas I want ________, ________ and absolutely no ________',
+    'The three things this family cannot live without: ________, ________ and ________'
   ],
   CARDS: [
     'A haunted air fryer', 'Nan’s other teeth', 'Seventeen angry geese', 'An inflatable vicar', 'A wheelie bin full of custard',
@@ -93,7 +108,7 @@ const ADULT = {
     'The morning after, I woke up next to ________', 'The stripper turned up dressed as ________',
     'Nan\'s wild years mostly involved ________', 'The vicar was not expecting ________ at the christening',
     'My dating profile was taken down because of ________', 'The new aftershave smells of ________',
-    'Never go through customs with ________', 'The naked charity calendar was ruined by ________',
+    'The bouncer found ________ in my handbag', 'The naked charity calendar was ruined by ________',
     'Somebody left ________ on the nudist beach', 'After six glasses of wine, everything looks like ________',
     'The doctor said it was the worst case of ________ he had ever seen', 'What happens in Magaluf stays in Magaluf, except ________',
     'The divorce papers mention ________', 'The hen do was cut short by ________', 'What ruined the mood in the bedroom? ________',
@@ -102,10 +117,10 @@ const ADULT = {
     'What would make a first date unforgettable, for the wrong reasons? ________', 'Why am I standing here with no trousers on? ________',
     'What is that stain? ________', 'What did the works Christmas party do to my reputation? ________', 'My safe word is ________',
     'The most disappointing thing about being naked is ________', 'Only on Channel 5 after midnight: ________',
-    'The sex education lesson was mostly about ________', 'A romantic night in with candles, wine and ________',
+    'The sex education lesson was mostly about ________', 'Date night at ours means a takeaway and ________',
     'I am not proud of it, but I once paid good money for ________', 'The vasectomy was ruined by ________',
     'It is not cheating if it is with ________', 'The clinic called. It is ________', 'The Kama Sutra has a whole chapter on ________',
-    'Dear Deidre, I have a problem with ________', 'I have been faking ________ for years'
+    'The marriage counsellor had never heard of ________', 'I have been faking ________ for years'
   ],
   NAMED: [
     '{name}\'s browser history is mostly ________', '{name} keeps ________ in the bedside drawer',
@@ -186,4 +201,4 @@ const X = {
   ]
 };
 
-module.exports = { PACKS, OVER_18, KIDS, ADULT, X };
+module.exports = { PACKS, OVER_18, KIDS, ADULT, X, EVERYDAY, FAMILY_LIFE };

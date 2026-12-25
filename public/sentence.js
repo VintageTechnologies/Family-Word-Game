@@ -17,7 +17,7 @@ const Sentence = (() => {
     const [first, ...rest] = text.split(' ');
     const bare = first.replace(/['’]\w+$/, '').replace(/[^\p{L}\p{N}]/gu, '');
     const known = names.some((n) => n.split(' ')[0].toLowerCase() === bare.toLowerCase());
-    if (/^\p{Lu}\p{Ll}[\p{L}-]*ing$/u.test(first) && !known) return text.charAt(0).toLowerCase() + text.slice(1);
+    if ((/^\p{Lu}\p{Ll}[\p{L}-]*ing$/u.test(first) || /^(A|An|The)$/.test(first)) && !known) return text.charAt(0).toLowerCase() + text.slice(1);
     if (known || PROPER.has(bare.toLowerCase()) || /\p{Lu}/u.test(first.slice(1)) || (rest[0] && /^\p{Lu}/u.test(rest[0]))) return text;
     return text.charAt(0).toLowerCase() + text.slice(1);
   }
@@ -27,8 +27,10 @@ const Sentence = (() => {
 
   function gapped(question, answer, names) {
     const sides = question.split(GAP);
-    const at = answer.indexOf(' + ');
-    const parts = sides.length > 2 && at >= 0 ? [answer.slice(0, at), answer.slice(at + 3)] : [answer];
+    // One part for each gap; anything left over stays with the last.
+    const bits = answer.split(' + ');
+    const gaps = sides.length - 1;
+    const parts = gaps > 1 ? [...bits.slice(0, gaps - 1), bits.slice(gaps - 1).join(' + ')] : [answer];
     const out = [];
     sides.forEach((side, i) => {
       if (side) out.push({ text: side });
@@ -39,9 +41,9 @@ const Sentence = (() => {
       let text = (parts[i] || '…').trim();
       if (after || i < sides.length - 2) text = unstop(text);
       // "No a sprout", "400 the geese": the question already has the little word.
-      if (/\b(no|our|wrapped|my|the|an?|case of|per cent|free|much|\d+)$/i.test(before)) text = text.replace(/^(an?|the|my) (?=\S)/i, '');
+      if (/\b(no|our|wrapped|my|the|an?|case of|per cent|free|much|first|one|\d+)$/i.test(before)) text = text.replace(/^(an?|the|my) (?=\S)/i, '');
       // What a sign or a chat-up line says goes in quote marks.
-      const said = /\b(would say|door says|chat-up line is|line ever:|profile opens with)$/i.test(before);
+      const said = /\b(would say|to say is|door says|chat-up line is|line ever:|profile opens with)$/i.test(before);
       if (said) { out[out.length - 1].text += '“'; out.push({ text: text.replace(/^["“‘']+(.*?)["”’']+$/, '$1'), answer: true }, { text: '”' }); return; }
       text = starts ? big(text) : inside(text, names);
       out.push({ text, answer: true });

@@ -740,7 +740,7 @@ test('each pack has its own switch, hands are dealt from the ones that are on, a
   await new Promise((resolve) => server.stdout.once('data', resolve));
   const packs = (d, list) => d.send({ t: 'settings', settings: { packs: list } });
   const are = (list) => (s) => s.settings.packs.join() === list;
-  const questions = (s) => [...s.PROMPTS, ...(s.NAMED || []), ...(s.PAIRS || []), ...s.DOUBLES]
+  const questions = (s) => [...s.PROMPTS, ...(s.NAMED || []), ...(s.PAIRS || []), ...s.DOUBLES, ...(s.TRIPLES || [])]
     .map((q) => new RegExp('^' + q.split(/\{\w+\}/).map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\b(Dad|Mum|Nan|Grandad)\b/g, '.+')).join('.+') + '$'));
   const isFrom = (s, q) => questions(s).some((r) => r.test(q));
   try {
@@ -785,7 +785,7 @@ test('each pack has its own switch, hands are dealt from the ones that are on, a
         assert.ok(first.hand.length === 6 && first.hand.every((c) => cards.includes(c)));
         assert.strictEqual(new Set([...first.hand, ...jo.state.hand]).size, 12, 'nobody holds the same card');
         if (list.includes('x')) assert.ok(!first.questions.some((q) => /Kev|Jo\b/.test(q)), 'X-rated names nobody');
-        else assert.ok([2, 3, 4].includes(first.questions.filter((q) => /Kev|Jo\b/.test(q)).length), 'a roast now and then');
+        else assert.ok([4, 5].includes(first.questions.filter((q) => /Kev|Jo\b/.test(q)).length), 'two in five roast somebody, and the one with several gaps may too');
         // Playing a card brings two new ones: that one and the oldest are replaced.
         const [oldest, , played] = first.hand;
         kev.send({ t: 'answers', answers: [played] });

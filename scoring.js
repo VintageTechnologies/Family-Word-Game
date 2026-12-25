@@ -34,8 +34,8 @@ function buildCards(entries) {
     const text = typed.charAt(0).toUpperCase() + typed.slice(1);
     const words = wordsOf(text);
     // Nothing, or a lone letter or digit, is not an answer: it counts as a pass.
-    // Half a two-gap answer is not an answer either.
-    if (!text || (text.length === 1 && words.length) || /^\+|\+$/.test(text)) continue;
+    // An answer with one of its gaps left empty is not an answer either.
+    if (!text || (text.length === 1 && words.length) || /^\+|\+$|\+ \+/.test(text)) continue;
     const key = words.length ? keyOf(words) : text;
     let card = byKey.get(key);
     if (!card) {

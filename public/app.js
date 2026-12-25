@@ -38,7 +38,7 @@
   }
   // A lone letter is not an answer.
   const empty = (v) => v.trim().length < 2;
-  const isAnswer = (q, text) => !empty(text) && (!twoGaps(q) || halves(text).every((t) => t.trim()));
+  const isAnswer = (q, text) => !empty(text) && (!twoGaps(q) || halves(text, gapsIn(q)).every((t) => t.trim()));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
   ));
@@ -199,16 +199,19 @@
     return '<div class="quip">' + face(mood) + '<p><b>Small-E</b>' + esc(line) + '</p></div>';
   }
 
-  // A question with two gaps gets two boxes; the answer is kept as "first + second".
-  const twoGaps = (q) => (q.match(/_{4,}/g) || []).length > 1;
+  // A question with two or three gaps gets a box for each; the answer is kept as "first + second".
+  const gapsIn = (q) => (q.match(/_{4,}/g) || []).length;
+  const twoGaps = (q) => gapsIn(q) > 1;
+  const BOXES = '#cur,#cur2,#cur3';
   // The whole sentence, with the player's words picked out.
   const whole = (q, text) => {
     const everyone = state.players.flatMap((p) => [p.name, ...p.mates]);
     return Sentence.sentence(q, text, everyone).map((p) => (p.answer ? `<b class="ans">${esc(p.text)}</b>` : esc(p.text))).join('');
   };
-  const halves = (text) => {
-    const at = text.indexOf(' + ');
-    return at < 0 ? [text, ''] : [text.slice(0, at), text.slice(at + 3)];
+  // One part for each gap; anything left over stays with the last.
+  const halves = (text, n = 2) => {
+    const bits = text ? text.split(' + ') : [];
+    return Array.from({ length: n }, (_, i) => (i < n - 1 ? bits[i] || '' : bits.slice(i).join(' + ')));
   };
 
   // ---------- screens ----------
@@ -587,7 +590,7 @@
           <li><strong>The big reveal.</strong> ${esc(hostOnly())} taps Next and reads each answer out as a whole sentence. Nobody knows who wrote what until the very end.</li>
           <li><strong>Score the jokes!</strong> Give every answer one to five stars for how funny it is: tap, or slide your finger along. Not funny? Hit the 👎, whatever it says: that's nul pwaa, no points. Everyone has to score, because the stars decide who wins and the game can't carry on without yours. You can't score your own.</li>
           <li><strong>Every star is a point.</strong> If two of you wrote the same answer, you both get its stars.</li>
-          ${s.questions >= 5 ? '<li><strong>Two gaps?</strong> Fill them both or it counts as a pass.</li>' : ''}
+          ${s.questions >= 5 ? '<li><strong>More than one gap?</strong> Fill them all or it counts as a pass.</li>' : ''}
           ${s.robot ? '<li><strong>Small-E plays too.</strong> One answer on every question is his. Score it like any other, and try not to lose to a robot. He learns from your scores.</li>' : ''}
           <li><strong>The big finish.</strong> The leaderboard, then the five best jokes and who wrote them, then the awards. After every round you can each add a question of your own for the next one, or pass.</li>
         </ol>
@@ -616,9 +619,8 @@
           <p class="cue">Question ${i + 1} of ${n}${credit(i)}</p><progress value="${i + 1}" max="${n}" aria-label="Question progress"></progress>
           ${state.scrappedBy ? `<p class="binned">🗑️ ${esc(nameOf(state.scrappedBy))} scrapped the last one.</p>` : ''}
           <label for="cur">${esc(q)}</label>
-          ${twoGaps(q) ? `
-          <input type="text" id="cur" maxlength="38" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="next" value="${esc(halves(text)[0])}" placeholder="First gap">
-          <input type="text" id="cur2" class="gap" aria-label="Second gap" maxlength="38" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="send" value="${esc(halves(text)[1])}" placeholder="Second gap">` : `
+          ${twoGaps(q) ? halves(text, gapsIn(q)).map((part, g, all) => `
+          <input type="text" id="cur${g ? g + 1 : ''}"${g ? ' class="gap"' : ''} aria-label="${['First', 'Second', 'Third'][g]} gap" maxlength="38" autocomplete="off" autocapitalize="${g ? 'none' : 'sentences'}" spellcheck="false" enterkeyhint="${g < all.length - 1 ? 'next' : 'send'}" value="${esc(part)}" placeholder="${['First', 'Second', 'Third'][g]} gap">`).join('') : `
           <input type="text" id="cur" maxlength="80" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="send" value="${esc(text)}" placeholder="Your funniest answer">`}
           <p class="muted hint" id="space" aria-live="polite"></p>
           <div class="row gap">
@@ -649,7 +651,7 @@
 
   // Cards already in the answer stand out.
   function markCards() {
-    const said = [...app.querySelectorAll('#cur,#cur2')].map((el) => el.value);
+    const said = [...app.querySelectorAll(BOXES)].map((el) => el.value);
     app.querySelectorAll('.playcard').forEach((b) => b.setAttribute('aria-pressed', said.includes(b.dataset.text)));
   }
 
@@ -1114,7 +1116,7 @@
     },
     // A card fills the first empty gap. Tapping it again takes it back.
     playCard(btn) {
-      const boxes = [...app.querySelectorAll('#cur,#cur2')];
+      const boxes = [...app.querySelectorAll(BOXES)];
       const text = btn.dataset.text;
       const box = boxes.find((el) => el.value === text) || boxes.find((el) => !el.value.trim()) || boxes[boxes.length - 1];
       box.value = box.value === text ? '' : text;
@@ -1122,7 +1124,7 @@
     },
     sendIt() {
       if (!isAnswer(state.questions[play.q], play.draft[play.q])) {
-        document.getElementById('space').textContent = twoGaps(state.questions[play.q]) ? 'Fill both gaps, or tap Pass.' : 'Type an answer, or tap Pass.';
+        document.getElementById('space').textContent = twoGaps(state.questions[play.q]) ? 'Fill every gap, or tap Pass.' : 'Type an answer, or tap Pass.';
         return;
       }
       sendAnswers();
@@ -1177,15 +1179,14 @@
       if (warning) { error = ''; warning.remove(); }
       return;
     }
-    if (el.id === 'cur' || el.id === 'cur2') {
+    if (el.matches(BOXES)) {
       const space = el.maxLength - el.value.length;
       document.getElementById('space').textContent = space > 15 ? '' : space ? `${space} letter${space === 1 ? '' : 's'} left` : 'That\'s as long as it can be.';
-      const second = document.getElementById('cur2');
-      const first = document.getElementById('cur').value;
-      // Both gaps are needed before it counts as an answer.
+      // Every gap is needed before it counts as an answer.
+      const boxes = [...app.querySelectorAll(BOXES)];
       markCards();
-      play.draft[play.q] = !second ? first
-        : first.trim() || second.value.trim() ? first.trim() + ' + ' + second.value.trim() : '';
+      play.draft[play.q] = boxes.length === 1 ? boxes[0].value
+        : boxes.some((b) => b.value.trim()) ? boxes.map((b) => b.value.trim()).join(' + ') : '';
     } else {
       return;
     }
@@ -1205,8 +1206,11 @@
   // Moving to the next box with the keyboard's return key.
   app.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Enter') return;
-    if (ev.target.id === 'cur' && document.getElementById('cur2')) return document.getElementById('cur2').focus();
-    if (ev.target.id === 'cur' || ev.target.id === 'cur2') return actions.sendIt();
+    if (ev.target.matches(BOXES)) {
+      const boxes = [...app.querySelectorAll(BOXES)];
+      const nextBox = boxes[boxes.indexOf(ev.target) + 1];
+      return nextBox ? nextBox.focus() : actions.sendIt();
+    }
     if (ev.target.id === 'gtext') { ev.preventDefault(); return actions.addQuestion(); }
     if (ev.target.id === 'code') return ev.target.blur();
     if (ev.target.id === 'name') return ev.target.blur();

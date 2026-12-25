@@ -1,6 +1,8 @@
-# Funny Vs Family — Specification Rev S
+# Funny Vs Family — Specification Rev T
 
 Status: approved, 25 December 2026. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
+
+Changes from Rev S, requested 25 December 2026: the Kids pack, which is the main game, is one hundred questions written for this game: 25 everyday situations, 15 family situations, 25 naming one player, 15 naming two players, 15 with two gaps and 5 with three. None is taken from any published card game. Two questions in five now name somebody playing (it was one in four). A question with three gaps takes three cards or three typed answers; a gap left empty makes it a pass. The game keeps count of how its own questions go down, by their wording before any names go in: one that is scrapped half the times it comes up (after five showings), or averages under a star and a half (after four games and twelve scores), is rested while there are others to ask. Questions written by players are not counted.
 
 Changes from Rev R, requested 25 December 2026: the game plays like a cross between a card game of outrageous answers and a family roast.
 
