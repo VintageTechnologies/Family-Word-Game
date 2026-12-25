@@ -14,13 +14,14 @@ The agreed specification is in [SPEC.md](SPEC.md).
 - Questions one at a time with a Pass button, then all your answers on one page to fill in the ones you passed
 - The host turns the answers over one at a time, with no names
 - Everyone scores every answer but their own out of five stars on their own device; every star is a point
-- Names revealed after each question is scored, scores after each round, family awards at the end
+- The host controls every step and sees who has scored; scoring is compulsory
+- Authors stay secret until the end: leaderboard, top five jokes, who said what, then family awards
 - Add the people sharing your device; you answer as a team and all of you can be named in the questions
 - Small-E can play too, with his own answers and score; rounds of five or more questions include a two-gap challenge
 - /status shows how many games are in play
-- At the end of a game each player can write a question for the next one; the owner sees who wrote what at /questions
+- After every round, and at the end, each player can write a question for the next one or pass; the owner sees who wrote what at /questions
 - Small-E learns from stars and thumbs-downs. Set DATA_DIR to a folder on a volume to keep what he learns between releases
-- Players keep the same order and their own colour on every screen
+- Players keep their own colour on every screen; leaderboards run from first to last
 - A device that drops out can rejoin without losing its answers
 
 ## Not built yet

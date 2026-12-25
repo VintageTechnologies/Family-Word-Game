@@ -254,6 +254,26 @@ const SmallEShow = (() => {
       'I came last. I’ve asked {who} for lessons. They’re not cheap.'
     ],
     champion: ['{who}, you’ve won the right to tell that story at every barbecue.', 'A standing ovation for {who}! Sitting down is also fine.'],
+    jokeWin: [
+      'We have a winner! They know who they are. They’re the one trying not to smile.',
+      'That’s the one. I’ll tell you who wrote it at the end. Maybe.',
+      'Top marks to somebody. My lips are sealed. They’re also painted on.',
+      'The family has spoken. The author is looking at the ceiling.',
+      'A worthy winner. No, I’m not saying who.',
+      'Somebody in this room is unbearably pleased with themselves.',
+      'Lovely. I’ve written the name down and eaten the paper.',
+      'That one takes it. Everyone act natural.'
+    ],
+    jokes: [
+      'The five best jokes of the night. And yes, now I’ll tell you who did it.',
+      'The secrets are out! Point at people. It’s allowed now.',
+      'Here they are. Frame them. Or bury them. Up to you.'
+    ],
+    awards: [
+      'And now the awards. I’ve polished them with my sleeve.',
+      'Awards time! Speeches should be shorter than Christmas.',
+      'Some of these are compliments. Good luck working out which.'
+    ],
     draw: ['A draw! Hold the trophy together. No pulling.', 'Joint champions. You can have the crown on alternate Tuesdays.']
   };
   for (const [key, lines] of Object.entries(extras)) LINES[key] = [...(LINES[key] || []), ...lines];
@@ -270,8 +290,8 @@ const SmallEShow = (() => {
     const name = people[(seed + turn) % people.length] || 'you';
     const line = template.replace(/\{(who|name)\}/g, (_, key) => key === 'who' ? who : name);
     const mood = ['robotLast', 'robotLose', 'silent', 'nobody'].includes(kind) ? 'sulk' :
-      ['robotWin', 'robotChampion', 'champion', 'sweep', 'win'].includes(kind) ? 'cheer' :
-      ['turning', 'ready', 'two', 'writing', 'rules', 'twins'].includes(kind) ? 'think' : 'wave';
+      ['robotWin', 'robotChampion', 'champion', 'sweep', 'win', 'jokes', 'awards'].includes(kind) ? 'cheer' :
+      ['turning', 'ready', 'jokeWin', 'two', 'writing', 'rules', 'twins'].includes(kind) ? 'think' : 'wave';
     return { line, mood };
   }
   return { say, welcome: LINES.welcome[Math.floor(Math.random() * LINES.welcome.length)] };
