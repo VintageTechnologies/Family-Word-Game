@@ -5,7 +5,7 @@ const Sentence = (() => {
   // Words that keep their capital in the middle of a sentence.
   const PROPER = new Set(('i mam mum dad nan nana gran grandma grandad grandpa auntie aunt uncle father santa christmas easter boxing ' +
     'god lord sir king queen prince princess england scotland wales ireland britain london newcastle paris spain france benidorm ' +
-    'tesco asda lidl aldi greggs netflix google facebook amazon ikea tiktok youtube ' +
+    'tesco asda lidl aldi greggs netflix google facebook amazon ikea tiktok youtube monopoly ' +
     'monday tuesday wednesday thursday friday saturday sunday january february april june july august september october november december').split(' '));
   // What was said is put in quote marks.
   const SPOKEN = /\b(say|says|shout|mutters|whisper|text|wrote|write|slogan|catchphrase|told|tells|advice|hear from (your|the pilot)|excuse|apology|lie|hear from Nan)\b/i;
@@ -41,9 +41,9 @@ const Sentence = (() => {
       let text = (parts[i] || '…').trim();
       if (after || i < sides.length - 2) text = unstop(text);
       // "No a sprout", "400 the geese": the question already has the little word.
-      if (/\b(no|our|wrapped|my|the|an?|case of|per cent|free|much|first|one|\d+)$/i.test(before)) text = text.replace(/^(an?|the|my) (?=\S)/i, '');
+      if (/\b(no|our|wrapped|my|the|an?|case of|per cent|free|much|first|one|\d+)$/i.test(before) || /\p{Lu}\p{L}*['’]s$/u.test(before)) text = text.replace(/^(an?|the|my) (?=\S)/i, '');
       // What a sign or a chat-up line says goes in quote marks.
-      const said = /\b(would say|to say is|door says|chat-up line is|line ever:|profile opens with)$/i.test(before);
+      const said = /\b(would say|to say is|shouting|door says|chat-up line is|line ever:|profile opens with)$/i.test(before);
       if (said) { out[out.length - 1].text += '“'; out.push({ text: text.replace(/^["“‘']+(.*?)["”’']+$/, '$1'), answer: true }, { text: '”' }); return; }
       text = starts ? big(text) : inside(text, names);
       out.push({ text, answer: true });

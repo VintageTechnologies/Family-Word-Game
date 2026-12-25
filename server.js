@@ -5,7 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const { PROMPTS, NAMED, PAIRS, DOUBLES, ORIGINALS, materialFor, shapeOf, FAMILY, ROLES, RELATIVES, GROWN_UP, roleFromName } = require('./prompts');
-const { PACKS, OVER_18, KIDS, ADULT, X } = require('./styles');
+const { PACKS, OVER_18, KIDS, ADULT, X, ANSWERS } = require('./styles');
 const learn = require('./learn');
 const rated = require('./rated');
 const added = require('./added');
@@ -329,6 +329,7 @@ function viewFor(room, player) {
   }
   if (room.phase === 'playing') {
     v.ask = room.ask;
+    v.double = room.ask === room.doubleQ;
     v.swaps = room.swaps || 0; // goes up when a question is scrapped, so late answers to it are ignored
     v.canScrap = !player.scrapped;
     v.scrappedBy = room.scrappedBy || null;
@@ -338,6 +339,7 @@ function viewFor(room, player) {
   }
   if (room.phase === 'review') {
     v.q = room.q;
+    v.double = room.q === room.doubleQ;
     v.stage = room.stage;
     v.revealed = room.revealed;
     v.canVote = canVote(room);
@@ -402,6 +404,9 @@ function robotAnswer(room, question) {
     return parts.join(' + ');
   };
   if (cardGame(room)) {
+    // An answer written for this very question, if he has one he has not used.
+    const written = (ANSWERS[question] || []).filter((a) => !room.robotUsed.includes([].concat(a).join(' + ')));
+    if (written.length) return use([[].concat(learn.choose(written, 'card', random)).join(' + ')]);
     // He plays from the same pack as everybody else, but never a card somebody is holding.
     const card = () => {
       const all = packFor(room);
@@ -474,8 +479,12 @@ function deal(room, q) {
   }
 }
 
+// A round of the card game has one question of each kind, in this order, then round again.
+const ROUND = ['PROMPTS', 'NAMED', 'PAIRS', 'SECRETS', 'DOUBLES'];
+
 // Questions from the packs that are switched on, with the names filled in and shared round fairly.
-function writeQuestions(room, count) {
+// kinds: in the card game, the kind of question wanted in each place.
+function writeQuestions(room, count, kinds) {
   const unused = (list, n) => {
     // Questions that keep falling flat are rested, unless there is nothing else left.
     let fresh = list.filter((c) => !room.usedPrompts.includes(c) && !rated.retired(c));
@@ -488,19 +497,9 @@ function writeQuestions(room, count) {
     room.usedPrompts.push(...chosen);
     return chosen;
   };
-  // In the card game two questions in five roast somebody in the room, and the rest are
-  // outrageous questions about nothing in particular. The family questions are half about the players. With
-  // X-rated on nobody is named at all, because the players are usually related.
   const packs = room.settings.packs;
-  const onlyFamily = !cardGame(room);
-  const from = { family: { PROMPTS, NAMED, PAIRS, DOUBLES }, kids: { ...KIDS, DOUBLES: KIDS.DOUBLES.concat(KIDS.TRIPLES) }, adult: ADULT, x: X };
-  // Every pack that is switched on gets an equal share.
-  const ask = (kind, n) => Array.from({ length: n }).flatMap(() => {
-    let list = from[pick(packs.filter((k) => from[k][kind]))][kind];
-    if (packs.includes('x')) list = list.filter((q) => !q.includes('{'));
-    return unused(list, 1);
-  });
-  const aboutUs = onlyFamily ? Math.ceil(count / 2) : packs.includes('x') ? 0 : Math.round(count * 0.4);
+  const filthy = packs.includes('x'); // then nobody is named, because the players are usually related
+  const from = { family: { PROMPTS, NAMED, PAIRS, DOUBLES }, kids: KIDS, adult: ADULT, x: X };
   const people = room.players.flatMap(peopleOf);
   const children = childrenOf(room);
   // Everybody gets a turn before anybody is named again, carrying on from round to round.
@@ -509,20 +508,16 @@ function writeQuestions(room, count) {
     if (!room.nameQueue.some(fits)) room.nameQueue.push(...shuffle(people));
     return room.nameQueue.splice(room.nameQueue.findIndex(people.some(fits) ? fits : (n) => n !== not), 1)[0];
   };
-  // Some of those set two people against each other.
-  const pairs = people.length < 2 || aboutUs < 2 ? 0 : aboutUs < 4 ? 1 : 2;
   // Who is who, as { role: [names] }.
   const family = { youngest: [youngestOf(room)].filter(Boolean) };
   for (const [name, role] of Object.entries(rolesOf(room))) (family[role] = family[role] || []).push(name);
   const relations = (q) => (q.match(/\{(?!name|other)\w+\}/g) || []).map((t) => t.slice(1, -1));
-  const askable = FAMILY.filter((q) => relations(q).every((r) => family[r]));
-  const kin = !onlyFamily ? 0 : Math.min(askable.length, aboutUs >= 4 ? 2 : aboutUs >= 2 ? 1 : 0, aboutUs - pairs);
   const fill = (q) => {
     let text = q;
     for (const r of relations(q)) text = text.split(`{${r}}`).join(pick(family[r]));
-    if (!/\{/.test(q) && !packs.includes('x')) {
+    if (!/\{/.test(q) && !filthy) {
       for (const [word, role] of Object.entries(RELATIVES)) {
-        if (family[role]) text = text.replace(new RegExp(`\\b${word}\\b`, 'g'), pick(family[role]).replace(/\$/g, '$$$$'));
+        if (family[role]) text = text.replace(new RegExp(`\\b${word}\\b`, 'g'), pick(family[role]).replace(/\$/g, '$$$$$$$$'));
       }
     }
     if (!q.includes('{name}')) return text;
@@ -530,17 +525,37 @@ function writeQuestions(room, count) {
     text = text.split('{name}').join(name);
     return q.includes('{other}') ? text.split('{other}').join(nextName(name, GROWN_UP.test(q))) : text;
   };
-  // One question a round has two gaps to fill, or now and then three.
+  const written = (list) => list.map((q) => ({ q, by: null, text: fill(q) }));
+
+  if (cardGame(room)) {
+    // One question of the kind asked for, from a pack that has it, each pack getting an equal share.
+    const one = (wanted) => {
+      const lists = (k) => packs.map((p) => from[p][k]).filter(Boolean)
+        .map((l) => (filthy ? l.filter((q) => !q.includes('{')) : l)).filter((l) => l.length);
+      const kind = wanted === 'PAIRS' && people.length < 2 ? 'NAMED' : wanted;
+      const have = lists(kind).length ? lists(kind) : kind === 'TRIPLES' ? lists('DOUBLES') : lists('PROMPTS');
+      return unused(pick(have), 1)[0];
+    };
+    return written((kinds || Array.from({ length: count }, (_, i) => ROUND[i % ROUND.length])).map(one));
+  }
+
+  // The family questions on their own: half are about the players.
+  const aboutUs = Math.ceil(count / 2);
+  // Some of those set two people against each other.
+  const pairs = people.length < 2 || aboutUs < 2 ? 0 : aboutUs < 4 ? 1 : 2;
+  const askable = FAMILY.filter((q) => relations(q).every((r) => family[r]));
+  const kin = Math.min(askable.length, aboutUs >= 4 ? 2 : aboutUs >= 2 ? 1 : 0, aboutUs - pairs);
+  // One question a round has two gaps to fill.
   const doubles = count - aboutUs >= 2 ? 1 : 0;
-  return [...ask('PAIRS', pairs), ...unused(askable, kin), ...ask('NAMED', aboutUs - pairs - kin),
-    ...ask('DOUBLES', doubles), ...ask('PROMPTS', count - aboutUs - doubles)].map((q) => ({ q, by: null, text: fill(q) }));
+  return written([...unused(PAIRS, pairs), ...unused(askable, kin), ...unused(NAMED, aboutUs - pairs - kin),
+    ...unused(DOUBLES, doubles), ...unused(PROMPTS, count - aboutUs - doubles)]);
 }
 
 // A player bins the question everyone is on. Everybody gets a new one and a fresh clock.
 function scrap(room, player) {
   const q = room.ask;
   if (!room.questionBy[q]) rated.scrapped(room.templates[q]);
-  const [fresh] = writeQuestions(room, 1);
+  const [fresh] = writeQuestions(room, 1, [(room.kinds || [])[q] || 'PROMPTS']); // the same kind again
   room.templates[q] = fresh.q;
   room.questions[q] = fresh.text;
   room.questionBy[q] = null;
@@ -565,10 +580,18 @@ function startRound(room) {
   for (const a of theirs) a.asked = true;
 
   // The wording without names is kept beside each question: it is what Small-E learns from.
-  const list = shuffle([
-    ...theirs.map((x) => ({ q: x.text, by: x.by, text: x.text })),
-    ...writeQuestions(room, room.settings.questions - theirs.length)
-  ]);
+  const count = room.settings.questions - theirs.length;
+  const kinds = Array.from({ length: count }, (_, i) => ROUND[i % ROUND.length]);
+  // The very last question of the game is triple trouble, for double points.
+  room.doubleQ = null;
+  if (cardGame(room) && room.round >= room.settings.rounds && count > 0) {
+    kinds[count - 1] = 'TRIPLES';
+    room.doubleQ = room.settings.questions - 1;
+  }
+  const own = theirs.map((x) => ({ q: x.text, by: x.by, text: x.text }));
+  // The card game keeps its order; the family questions are shuffled.
+  const list = cardGame(room) ? [...own, ...writeQuestions(room, count, kinds)] : shuffle([...own, ...writeQuestions(room, count)]);
+  room.kinds = [...own.map(() => 'PROMPTS'), ...kinds];
   room.templates = list.map((x) => x.q);
   room.questionBy = list.map((x) => x.by);
   room.questions = list.map((x) => x.text);
@@ -671,13 +694,14 @@ function closeScoring(room) {
       points[ROBOT.id] = c.points;
     }
   }
+  const worth = room.q === room.doubleQ ? 2 : 1;
   for (const p of room.players) {
-    const n = points[p.id] || 0;
+    const n = (points[p.id] || 0) * worth;
     p.score += n;
     room.roundPoints[p.id] = (room.roundPoints[p.id] || 0) + n;
   }
-  room.robotScore += points[ROBOT.id] || 0;
-  room.roundPoints[ROBOT.id] = (room.roundPoints[ROBOT.id] || 0) + (points[ROBOT.id] || 0);
+  room.robotScore += (points[ROBOT.id] || 0) * worth;
+  room.roundPoints[ROBOT.id] = (room.roundPoints[ROBOT.id] || 0) + (points[ROBOT.id] || 0) * worth;
   remember(room);
 }
 

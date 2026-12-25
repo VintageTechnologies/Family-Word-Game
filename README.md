@@ -10,7 +10,7 @@ The agreed specification is in [SPEC.md](SPEC.md).
 - Up to 16 players, each on their own device
 - Host settings: rounds, questions a round, timer, and a switch each for Kids, Adults, X-rated and Family questions (the rude ones lock while a child is playing)
 - A hand of six answer cards to play, or type your own; each player can scrap one question a game
-- The main pack is one hundred original questions, some with two or three gaps; ones that keep falling flat are rested
+- The main pack is the owner's hundred questions (bank.js), one of each kind a round, with Small-E's own answers; the last question of the game has three gaps for double points; questions that keep falling flat are rested
 - Rules explained on every device before the game starts
 - Funny questions, about half of them about the people playing ("Something Mam would say in the kitchen")
 - Everyone on the same question together, 30 seconds at most, moving on as soon as everybody has answered or passed

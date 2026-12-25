@@ -591,6 +591,7 @@
           <li><strong>Score the jokes!</strong> Give every answer one to five stars for how funny it is: tap, or slide your finger along. Not funny? Hit the 👎, whatever it says: that's nul pwaa, no points. Everyone has to score, because the stars decide who wins and the game can't carry on without yours. You can't score your own.</li>
           <li><strong>Every star is a point.</strong> If two of you wrote the same answer, you both get its stars.</li>
           ${s.questions >= 5 ? '<li><strong>More than one gap?</strong> Fill them all or it counts as a pass.</li>' : ''}
+          ${onlyFamily() ? '' : '<li><strong>Triple trouble.</strong> The very last question of the game has three gaps and is worth double points.</li>'}
           ${s.robot ? '<li><strong>Small-E plays too.</strong> One answer on every question is his. Score it like any other, and try not to lose to a robot. He learns from your scores.</li>' : ''}
           <li><strong>The big finish.</strong> The leaderboard, then the five best jokes and who wrote them, then the awards. After every round you can each add a question of your own for the next one, or pass.</li>
         </ol>
@@ -618,6 +619,7 @@
         <div class="card question">
           <p class="cue">Question ${i + 1} of ${n}${credit(i)}</p><progress value="${i + 1}" max="${n}" aria-label="Question progress"></progress>
           ${state.scrappedBy ? `<p class="binned">🗑️ ${esc(nameOf(state.scrappedBy))} scrapped the last one.</p>` : ''}
+          ${state.double ? `<div class="quip">${face('cheer')}<p><b>Small-E</b>${['', '', 'Two blanks. ', 'Three blanks. '][gapsIn(q)] || ''}Double points. One last chance to disappoint me.</p></div>` : ''}
           <label for="cur">${esc(q)}</label>
           ${twoGaps(q) ? halves(text, gapsIn(q)).map((part, g, all) => `
           <input type="text" id="cur${g ? g + 1 : ''}"${g ? ' class="gap"' : ''} aria-label="${['First', 'Second', 'Third'][g]} gap" maxlength="38" autocomplete="off" autocapitalize="${g ? 'none' : 'sentences'}" spellcheck="false" enterkeyhint="${g < all.length - 1 ? 'next' : 'send'}" value="${esc(part)}" placeholder="${['First', 'Second', 'Third'][g]} gap">`).join('') : `
@@ -701,7 +703,7 @@
     const cards = state.cards;
     const last = state.q === state.questions.length - 1;
     const hostName = esc(hostOnly());
-    const head = topbar(`<strong>${esc(state.questions[state.q])}</strong><div class="muted">Question ${state.q + 1} of ${state.questions.length}${credit(state.q)}</div>`);
+    const head = topbar(`<strong>${esc(state.questions[state.q])}</strong><div class="muted">Question ${state.q + 1} of ${state.questions.length}${credit(state.q)}${state.double ? ' · double points' : ''}</div>`);
     // No stars are shown: the best jokes come out at the end.
     const onward = !last ? 'Next question' : state.round >= state.settings.rounds ? 'Show the final leaderboard' : 'Show the scores';
     let body;
