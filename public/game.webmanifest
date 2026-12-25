@@ -1,0 +1,10 @@
+{
+  "name": "Small-E’s Family Word Game",
+  "short_name": "Small-E",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#081a50",
+  "background_color": "#081a50",
+  "icons": [{"src":"robot.png","sizes":"180x180","type":"image/png"}]
+}
