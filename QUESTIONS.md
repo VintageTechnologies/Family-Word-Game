@@ -13,6 +13,16 @@ Agreed with the owner on 25 December 2026. Every question has to pass all of the
 
 The models: "What did I just sit on?", "You're a pilot. What shouldn't you say over the tannoy?" and "What would Vinny smuggle into the cinema?"
 
-The owner's questions (bank.js, and his later ones) and the short ones (short.js) are asked first; styles.js lists them as FIRST. The rest fill in when his have run out or have been played. Players do the sorting after that: questions that are passed, scrapped or called boring come up less.
+Each question belongs to one of the seven challenges, and has to do that challenge's job:
+
+- **Finish Me Off:** a sentence to finish, or what not to say.
+- **Roast Me:** about one player, who judges the answers.
+- **Bad Advice:** Small-E has a daft problem and asks for help.
+- **Double Trouble:** two gaps that make one ridiculous statement.
+- **Explain Yourself:** an accusation about a player. It ends "Explain yourself." and the player picks the best excuse.
+- **The Missing Link:** "What do X and Y have in common?", where they have nothing in common.
+- **Who Said That?:** a confession anybody could make, that gives a clue to who made it. Nothing painful or private.
+
+The owner's questions (bank.js, and his later ones) and the short ones (short.js) are asked first; styles.js lists them as FIRST. The challenges' own questions are in challenges.js. The rest fill in when his have run out or have been played. Players do the sorting after that: questions that are passed, scrapped or called boring come up less.
 
 npm test checks 4, 5 and 7, and catches the commonest failures of 2 and 3. The rest need somebody to read them.

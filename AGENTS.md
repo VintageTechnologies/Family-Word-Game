@@ -12,7 +12,7 @@ Small-E is the yellow robot host with a star antenna, cyan smile and blue bow ti
 
 ## Code and checks
 
-- public/app.js renders the game phases. public/style.css controls layout and artwork.
+- public/app.js renders the game phases. public/sound.js makes the sounds. public/style.css controls layout and artwork.
 - server.js serves static assets and owns room state, timers and WebSocket messages. scoring.js turns answers into anonymous cards and counts votes. prompts.js holds the questions, including the ones that name a player.
 - Run npm ci, npm test and npm start. Open two independent browser sessions on port 3000. Scoring needs two human devices. Check three devices with Small-E as well. Create, join, pass, edit, reconnect, finish, reveal, vote and check scores.
 - Check iPad portrait and landscape, the on-screen keyboard and narrow phones. Report simulated and physical device checks separately.

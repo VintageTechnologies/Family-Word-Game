@@ -352,6 +352,26 @@ const SmallEShow = (() => {
   const INCHARGE = ['{who}’s in charge. Consider your inheritance.', '{who}’s hosting this round. Keep the words short.',
     '{who}’s in charge now. Standards were low already.', 'All rise for {who}. Or don’t.'];
   const incharge = (turn, who) => INCHARGE[Math.abs(turn) % INCHARGE.length].split('{who}').join(who);
+  // The challenges: an icon, a name, what to do, what goes in the empty box, and Small-E's
+  // announcement when the answers come up.
+  const CHALLENGES = {
+    FINISH: ['💬', 'Finish Me Off', 'Make it outrageous.', 'Your funniest answer', ['Let’s see who needs help.', 'No refunds.', 'I’ve read these. I’m sorry.']],
+    ROAST: ['🔥', 'Roast Me', '{who} picks the winner.', 'Go on, say it', ['{who}’s judging this one. Keep the words short.', '{who}’s in charge. Consider your inheritance.', 'Hold still, {who}.']],
+    ADVICE: ['🚨', 'Bad Advice', 'The worst advice wins.', 'Your terrible advice', ['I asked for help. I got this.', 'Do not try these at home. Try them at Keith’s.', 'My solicitor has asked me to say “allegedly”.']],
+    DOUBLE: ['💥', 'Double Trouble', 'Two gaps. One disaster.', '', ['Two blanks. No brains.', 'Twice the gaps. Half the talent.', 'Brace.']],
+    EXPLAIN: ['👮', 'Explain Yourself', 'Invent {who}’s excuse. {who} picks the best.', 'What’s the excuse?', ['The court will hear your excuses, {who}.', 'Choose your defence, {who}.', 'Anything you say will be laughed at.']],
+    LINK: ['🔗', 'The Missing Link', 'Invent the connection.', 'What’s the link?', ['Science begins here. And ends here.', 'Clever, or just loud?', 'I’ve checked. There’s no link.']],
+    WHO: ['🤔', 'Who Said That?', 'Confess. Then we guess who wrote it.', 'Your confession', ['Look guilty, everyone.', 'Somebody here wrote this. On purpose.', 'Watch their faces.']],
+    YOURS: ['🎤', 'From the audience', 'One of your own questions.', 'Your funniest answer', ['One of you wrote this question. Shame.', 'Homemade. You can tell.']]
+  };
+  const challenge = (kind, who) => {
+    const [icon, name, todo, box, lines] = CHALLENGES[kind] || CHALLENGES.FINISH;
+    const say = (t) => (who ? t.split('{who}').join(who) : t.replace(/^\{who\} picks the winner\.$/, 'No mercy.').replace(/Invent \{who\}’s excuse\..*/, 'Invent the excuse.'));
+    // With nobody in the spotlight, the lines that talk to them are left out.
+    return { icon, name, todo: say(todo), box, line: (turn) => { const l = lines.filter((x) => who || !x.includes('{who}')); return say((l.length ? l : ['Here we go.'])[Math.abs(turn) % (l.length || 1)]); } };
+  };
+  const SLEUTH = ['{who} knows you far too well.', 'Nothing gets past {who}. Except the obvious.', 'Hire {who}. Trust nobody else.'];
+  const sleuth = (turn, who) => (who ? SLEUTH[Math.abs(turn) % SLEUTH.length].split('{who}').join(who) : 'Nobody got a single one. Do you people ever talk?');
   const gone = (n, who) => GONE[(n - 1) % GONE.length].split('{who}').join(who);
 
   // Only shared, public events select a joke. Reconnecting produces the same line.
@@ -380,6 +400,6 @@ const SmallEShow = (() => {
     const line = left[Math.floor(Math.random() * left.length)];
     return { line, seen: again ? [line] : [...used, line] };
   }
-  return { say, nextWelcome, hurry, gone, crowned, incharge };
+  return { say, nextWelcome, hurry, gone, crowned, incharge, challenge, sleuth };
 })();
 if (typeof module !== 'undefined') module.exports = SmallEShow;

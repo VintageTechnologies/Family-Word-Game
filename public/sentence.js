@@ -56,6 +56,8 @@ const Sentence = (() => {
     let q = String(question).trim();
     const a = String(answer).trim();
     if (GAP.test(q)) return gapped(q, a, names);
+    // An accusation, then the excuse.
+    if (/Explain yourself\.$/.test(q)) return [{ text: q + ' ' }, { text: big(a), answer: true }, { text: stop(a) }].filter((p) => p.text);
     // A real question, as players sometimes write: the question, then its answer.
     if (/\?$/.test(q) || /^(who|how|when|where|which|is|are|do|does|did|can|could|would|should|will|has|have)\b/i.test(q) ||
       /^(what|why)(['’]s| is| are| was| were| do| does| did| would| should| could| can| will| has| have)\b/i.test(q)) {

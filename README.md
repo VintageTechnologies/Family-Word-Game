@@ -10,7 +10,9 @@ The agreed specification is in [SPEC.md](SPEC.md).
 - Up to 16 players, each on their own device
 - Host settings: rounds, questions a round, timer, and a switch each for Kids, Adults, X-rated and Family questions (the rude ones lock while a child is playing)
 - Everybody writes their own answers, with three ideas for anybody who is stuck; each player can scrap one question a game
-- Seven styles of question in set proportions and any order (brutal.js, fresh.js, bank.js); the last question of the game has three gaps for double points; devices remember what they have played, and dull questions come up less
+- A game show of seven challenges in a set running order (challenges.js, with questions from bank.js, brutal.js, fresh.js and short.js); devices remember what they have played, and dull questions come up less
+- Whoever a question is about judges it; Who Said That? is a guessing game
+- Curtains, a spotlight and sounds made on the device, with a switch
 - Rules explained on every device before the game starts
 - Funny questions, about half of them about the people playing ("Something Mam would say in the kitchen")
 - Five questions straight through at your own speed, 30 seconds each at most, then everybody reviews them together
