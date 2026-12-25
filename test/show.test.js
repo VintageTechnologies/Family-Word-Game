@@ -52,5 +52,7 @@ test('the owner\'s nagging and leaving lines are used', () => {
   assert.equal(new Set(Array.from({ length: 8 }, (_, i) => show.hurry(i))).size, 8);
   assert.equal(show.gone(1, 'Steven'), 'Steven has left the game. Apparently, the pressure was unbearable.');
   assert.match(show.gone(2, 'Steven'), /^Another human defeated\. Excellent\./);
+  assert.equal(new Set(Array.from({ length: 6 }, (_, i) => show.crowned(i, false))).size, 6);
+  assert.notEqual(show.crowned(0, true), show.crowned(0, false));
   assert.equal(show.gone(7, '$&'), show.gone(1, '$&'));
 });

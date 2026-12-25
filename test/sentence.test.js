@@ -21,7 +21,7 @@ test('answers are read out as whole sentences', () => {
 
 test('every question makes one finished sentence that keeps the answer', () => {
   for (const q of [...PROMPTS, ...NAMED, ...PAIRS, ...DOUBLES, ...FAMILY,
-    ...[KIDS, ADULT, X].flatMap((s) => [...s.PROMPTS, ...(s.NAMED || []), ...(s.PAIRS || []), ...(s.SECRETS || []), ...s.DOUBLES, ...(s.TRIPLES || [])])]) {
+    ...[KIDS, ADULT, X].flatMap((s) => Object.entries(s).filter(([k]) => k !== 'CARDS').flatMap(([, l]) => l))]) {
     const s = sentence(q, ['Socks', 'Socks', 'Socks + gravy', 'Socks + gravy + beans'][(q.match(/_{4,}/g) || []).length]);
     const text = s.map((p) => p.text).join('');
     assert.match(text, /[.!?…]”?$/, q);
@@ -34,19 +34,26 @@ test('the packs are sound, and X-rated never names a player', () => {
   const gaps = (q) => (q.match(/_{4,}/g) || []).length;
   for (const s of [KIDS, ADULT, X]) {
     assert.ok(s.CARDS.length >= 50 && new Set(s.CARDS).size === s.CARDS.length);
-    assert.ok(s.CARDS.every((c) => c.length <= 38 && !c.includes(' + ')), 'every card fits a gap');
-    assert.ok([...s.PROMPTS, ...(s.NAMED || []), ...(s.PAIRS || [])].every((q) => gaps(q) <= 1));
-    assert.ok(s.DOUBLES.every((q) => gaps(q) === 2));
+    assert.ok(s.CARDS.every((c) => c.length <= 38 && !c.includes(' + ')), 'every stock answer fits a gap');
+    for (const kind of ['PAIRS', 'SITUATIONS', 'CHAOS']) assert.ok((s[kind] || []).every((q) => gaps(q) <= 1), kind);
+    assert.ok(s.FINISH.every((q) => gaps(q) === 1) && s.COMBOS.every((q) => gaps(q) === 2));
   }
-  // The main pack is Question Bank Rev A: one hundred questions, each with two answers for Small-E.
-  const { ANSWERS, BANK } = require('../styles');
+  // Question Bank Rev A is kept whole in bank.js.
+  const { ANSWERS, BANK, GROWN_ONLY } = require('../styles');
   const kinds = ['PROMPTS', 'NAMED', 'PAIRS', 'SECRETS', 'DOUBLES', 'TRIPLES'];
   assert.deepStrictEqual(kinds.map((k) => BANK[k].length), [25, 25, 15, 15, 15, 5]);
   const all = kinds.flatMap((k) => BANK[k]);
   assert.strictEqual(new Set(all).size, 100);
-  assert.strictEqual(new Set(kinds.flatMap((k) => KIDS[k])).size, 200, 'with the second hundred');
+  // Every question in the main pack has answers for Small-E.
+  const asked = ['NAMED', 'PAIRS', 'SITUATIONS', 'FINISH', 'COMBOS', 'CHAOS', 'TRIPLES'].flatMap((k) => KIDS[k]);
+  assert.ok(asked.length > 100 && new Set(asked).size === asked.length);
+  assert.ok(GROWN_ONLY.size >= 12);
+  // Nobody who is not playing, and no guesses about who is related to whom.
+  const { MADE_UP } = require('../styles');
+  for (const s of [KIDS, ADULT, X]) for (const q of Object.values(s).flat()) assert.doesNotMatch(q, MADE_UP);
+  for (const [q, answers] of Object.entries({ ...require('../brutal').ANSWERS, ...require('../fresh').ANSWERS })) for (const x of [q, ...answers.flat()]) assert.doesNotMatch(x, MADE_UP);
   assert.ok(KIDS.TRIPLES.every((q) => gaps(q) === 3));
-  for (const q of all) {
+  for (const q of [...new Set([...all, ...asked, ...ADULT.NAMED.filter((x) => ANSWERS[x]), ...ADULT.PAIRS.filter((x) => ANSWERS[x])])]) {
     assert.strictEqual(ANSWERS[q].length, 2, q);
     for (const a of ANSWERS[q]) {
       const parts = [].concat(a);
@@ -55,6 +62,7 @@ test('the packs are sound, and X-rated never names a player', () => {
       assert.match(plain(q.replace(/\{\w+\}/g, 'Sam'), parts.join(' + '), ['Sam']), /[.!?…]”?$/);
     }
   }
+  assert.strictEqual(plain('Invent a law nobody asked for.', 'compulsory hats'), 'Invent a law nobody asked for: Compulsory hats.');
   assert.strictEqual(plain('Our family holiday started with ________, ended with ________ and resulted in a lifetime ban from ________', 'A sing-song + A coastguard rescue + Wales'),
     'Our family holiday started with a sing-song, ended with a coastguard rescue and resulted in a lifetime ban from Wales.');
   assert.strictEqual(plain('The police found ________ hidden inside Sam’s ________', 'The remote + A sock drawer', ['Sam']), 'The police found the remote hidden inside Sam’s sock drawer.');

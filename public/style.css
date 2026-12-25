@@ -319,18 +319,6 @@ input {scroll-margin-block:100px}
 @media(prefers-reduced-motion:no-preference){
 }
 
-/* scoring each answer out of five stars */
-.acard.rate {display:grid;gap:10px;justify-items:center}
-.acard.rate.mine {opacity:.6}
-.acard.rate.rated {background:#fff6cf}
-.starrow {display:flex;gap:4px}
-button.star {
-  width:52px;height:52px;padding:0;border:0;border-radius:14px;box-shadow:none;
-  background:#efecfb;color:#b9b2d6;font-size:2rem;line-height:1;cursor:pointer;
-}
-button.star.on {background:var(--yellow);color:#8a4b00}
-@media(max-width:360px){ button.star {width:46px;height:46px} }
-
 /* each player keeps one colour and one position everywhere */
 .players li,.players li.you {color:var(--ink)}
 .players li.you {outline:3px solid #fff;box-shadow:0 0 0 5px var(--purple)}
@@ -406,15 +394,9 @@ button[data-act=start],button[data-act=next],button[data-act=sendIt] {
   border:2px solid #ffdd78;color:#ffdd78;background:#091536;box-shadow:0 0 16px #3cafff}
 .acard.back::before,.acard.back::after {content:"✦";position:absolute;color:#ffdc76;left:7%;font-size:22px}
 .acard.back::after {left:auto;right:7%}
-.acard.rate.mine {background:#dbe6ff;opacity:1}
-.acard.rate.rated {background:#fff0b5;border-color:#ffb515}
 .acard.named {grid-template-columns:minmax(0,1fr) auto}
 .acard.win,.best {background:linear-gradient(155deg,#fffaff,#ffdc71);box-shadow:0 0 20px #ffb51377}
 .acard.named .stars {color:#5e3103;font-size:1.2em}
-.starrow {gap:3px;max-width:100%}
-button.star {min-height:44px;width:clamp(44px,13vw,52px);height:clamp(44px,13vw,52px);font-size:1.8rem;background:#e5ebfc;color:#536387;border:1px solid #b0bce2}
-button.star.on {background:linear-gradient(#ffe98c,#ffbc28);color:#7a4100;border-color:#ce871b}
-button.star[aria-pressed=true] {box-shadow:0 0 0 2px #243772}
 .board li {padding:10px;gap:6px}
 .board .name {white-space:normal;overflow-wrap:anywhere}
 .board .place {width:auto;min-width:2em}
@@ -458,11 +440,6 @@ button.star[aria-pressed=true] {box-shadow:0 0 0 2px #243772}
 .confirm p {margin:8px 0 12px}
 @media(prefers-reduced-motion:no-preference){.roster li.new {animation:pop .5s cubic-bezier(.2,1.6,.4,1)}}
 
-/* scoring: slide along the stars, or thumbs-down */
-.starrow {touch-action:pan-y;user-select:none;-webkit-user-select:none}
-button.down {width:auto;min-height:44px;padding:6px 16px;font-size:.95rem;background:#e5ebfc;color:var(--ink);border:1px solid #b0bce2;box-shadow:none;border-radius:999px}
-button.down.on {background:#ffd0d0;border-color:var(--red)}
-
 /* joining: who is playing, then the game code */
 #app[data-phase=enter] {max-width:560px}
 .marquee {margin:0 auto 10px;max-width:min(100%,46vh)}
@@ -492,7 +469,6 @@ button.down.on {background:#ffd0d0;border-color:var(--red)}
 /* scoring: what to do, who is left, and the last one in */
 .quip.shout {max-width:none}
 .quip.shout strong {display:block;font:900 1.5em/1.1 var(--book);color:#b3123a;text-transform:uppercase}
-.acard.todo {outline:3px dashed #ffb515;outline-offset:2px}
 .scoring {margin-top:16px}
 .roster li.waiting {outline:3px dashed var(--ink);outline-offset:-3px}
 .roster button.skip {width:auto;padding:0 14px}
@@ -610,14 +586,6 @@ details[open]>summary::before {content:"▾"}
 .enter h3 {color:#ffedaa}
 .enter .agepick {margin-top:10px}
 
-/* a hand of answer cards */
-.hand {display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.playcard {
-  min-height:64px;padding:8px 10px;text-align:left;font:800 1rem/1.2 var(--book);
-  background:#fff;color:#111a33;border:2px solid #10244e;border-radius:12px;box-shadow:0 3px 0 #10244e55;text-shadow:none;
-}
-.playcard[aria-pressed=true] {background:#10244e;color:#ffedaa}
-
 /* a switch for each pack */
 .packs {display:grid;gap:10px}
 .pack {
@@ -633,8 +601,6 @@ details[open]>summary::before {content:"▾"}
 .pack[aria-checked=true] i::after {left:27px}
 .pack:disabled {opacity:.45}
 
-.scrap {min-height:46px;font-size:1rem}
-.scrap small {font-weight:700;opacity:.7}
 .binned {margin:0 0 6px;font-weight:900;color:#b3123a}
 
 
@@ -661,15 +627,6 @@ button.green,button.pink,button.yellow {background:var(--gold);color:var(--dark)
 .question progress::-webkit-progress-value {background:#ffc93f;border-radius:9px}
 .question progress::-moz-progress-bar {background:#ffc93f}
 
-/* the answer cards: words in the middle */
-.playcard,.playcard[aria-pressed=true] {
-  display:grid;place-items:center;text-align:center;min-height:68px;padding:8px 12px;
-  background:var(--tile);color:#fff;border:2px solid #ffcf56;border-radius:18px;box-shadow:0 3px 0 #04102e;font-size:1.1rem;
-}
-.playcard[aria-pressed=true] {background:var(--gold);color:var(--dark)}
-.handhead {display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
-.handhead .timer {font-size:1.35rem;letter-spacing:0}
-.scrap small {opacity:1;color:#ffdf80}
 .binned {color:#ffc0c8}
 
 /* people keep their own bright colour, so their writing is dark */
@@ -685,16 +642,9 @@ button.green,button.pink,button.yellow {background:var(--gold);color:var(--dark)
 .mates li,.enter .mates li {background:#0b2468;color:#fff;border:2px solid #ffcf56}
 
 /* scoring */
-.acard.rate.mine {background:#0b1c4c;border-color:#7f97d6}
-.acard.rate.rated {background:linear-gradient(160deg,#1d4fae,#123680);border-color:#ffcf56}
 .acard.win,.best {background:linear-gradient(160deg,#1d4fae,#123680);border:4px solid #ffcf56;box-shadow:0 0 22px #ffcf5688}
 .acard.win .by,.jokes .by {color:#ffdf80}
 .acard .tag {background:#ffdf80;color:var(--dark)}
-button.star {background:#0a2060;color:#8fa6e6;border:2px solid #5c78c8}
-button.star.on {background:var(--gold);color:#6b3a00;border-color:#fff0b5}
-button.star[aria-pressed=true] {box-shadow:0 0 0 2px #fff}
-button.down {background:#0a2060;color:#fff;border:2px solid #5c78c8}
-button.down.on {background:#b3173a;color:#fff;border-color:#ffc0c8}
 
 /* switches and choices */
 .pack {background:var(--tile);color:#fff;border-color:#5c78c8}
@@ -732,3 +682,35 @@ button.notme {
 .acard.big+.quip {margin-top:18px}
 /* on the smallest phones the button to clear the name takes the joke's place */
 @media(max-height:600px) and (orientation:portrait){.entry:has(.notme) button.host {display:none}}
+
+/* a quiet word about a dull question */
+button.dull {min-height:44px;margin-top:6px;padding:4px;border:0;background:none;box-shadow:none;color:#cfdcff;font-size:.95rem;font-weight:700;text-decoration:underline}
+button.dull:disabled {opacity:1;text-decoration:none}
+
+/* one tap to vote */
+button.acard.pick {
+  display:grid;place-items:center;gap:8px;min-height:84px;padding:16px 14px;border:3px solid #ffcf56;border-radius:20px;
+  background:var(--panel);color:#fff;font-size:1.25rem;text-shadow:none;
+}
+button.acard.pick.chosen {background:linear-gradient(160deg,#1d4fae,#123680);outline:4px solid #ffd44d;box-shadow:0 0 22px #ffcf5688}
+button.acard.pick:disabled {opacity:.75;border-color:#7f97d6;cursor:default}
+button.acard.pick .tag {margin:0}
+
+/* the funniest answer, a pause, then who wrote it */
+.crown {position:relative;min-height:66vh;min-height:66svh;display:grid;align-content:center;gap:16px;text-align:center;overflow:hidden;
+  padding:26px 16px;border:4px solid #ffcf56;border-radius:28px;background:radial-gradient(circle at 50% 35%,#2456bd,#071842 75%);box-shadow:0 0 34px #ffcf5699}
+.crown .atext {font-size:clamp(1.7rem,7.6vw,3rem);font-weight:800;line-height:1.2;overflow-wrap:anywhere}
+.crown .author {margin:0;font:900 clamp(2.2rem,11vw,4.4rem)/1.05 var(--book);color:#ffd44d;overflow-wrap:anywhere;text-shadow:0 3px 0 #04102e}
+.crown .quip {text-align:left;margin:6px auto 0}
+.later {animation:later .45s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes later {from {transform:scale(.4);opacity:0} to {transform:none;opacity:1}}
+.confetti i {position:absolute;top:-14px;width:10px;height:16px;border-radius:2px;background:#ffd44d;animation:fall 2.6s linear both}
+.confetti i:nth-child(3n) {background:#7fe0ff} .confetti i:nth-child(3n+1) {background:#ff9ecb}
+@keyframes fall {from {transform:none;opacity:1} to {transform:translateY(80vh) rotate(540deg);opacity:0}}
+@media(prefers-reduced-motion:reduce){.confetti {display:none} .later {animation-name:laterstill} @keyframes laterstill {from {opacity:0} to {opacity:1}}}
+
+/* stuck, and the quiet links under it */
+.ideas {display:grid;gap:8px;margin-top:12px}
+.ideas button {min-height:52px;font-size:1.05rem}
+.quiet {display:flex;justify-content:space-between;gap:8px}
+.quiet button.dull {flex:1}
