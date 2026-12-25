@@ -89,22 +89,17 @@
   function home() {
     const code = roomFromUrl();
     return `
-      <h1 class="title">Family Word Game</h1>
-      <p class="tagline">Funny answers. Secret votes. No mercy.</p>
-      <div class="card">
-        <label for="name">Your name</label>
-        <input type="text" id="name" maxlength="20" autocomplete="off" value="${esc(read(NAME) || '')}" placeholder="e.g. Nan">
-        ${error ? `<p class="error">${esc(error)}</p>` : ''}
-      </div>
-      <div class="card">
-        <h2>Join a game</h2>
-        <input type="text" id="code" class="code" maxlength="4" autocomplete="off" autocapitalize="characters" value="${esc(code)}" placeholder="CODE">
-        <button class="pink gap" data-act="join">Join</button>
-      </div>
-      <div class="card">
-        <h2>Start a new game</h2>
-        <button data-act="create">Create a game</button>
-      </div>`;
+
+      <h1><img src="welcome.webp" alt="Family Word Game" width="1086" height="1448"></h1>
+      <section class="entry">
+        <input aria-label="Your name" type="text" id="name" maxlength="20" autocomplete="off" value="${esc(read(NAME) || '')}" placeholder="Your name">
+        <input aria-label="Room code" type="text" id="code" maxlength="4" autocomplete="off" autocapitalize="characters" value="${esc(code)}" placeholder="Room code">
+        ${error ? `<p role="alert" class="error">${esc(error)}</p>` : ''}
+        <div class="doors">
+          <button data-act="join"><span>Join a game</span></button>
+          <button data-act="create"><span>Create a game</span></button>
+        </div>
+      </section>`;
   }
 
   function option(value, label, current) {
@@ -356,6 +351,7 @@
   const SCREENS = { lobby, rules, reveal, playing, review, scores, results };
 
   function render() {
+    app.dataset.phase = state ? state.phase : 'home';
     if (!state) {
       viewKey = '';
       app.innerHTML = home();
@@ -519,3 +515,4 @@
   render();
   connect();
 })();
+
