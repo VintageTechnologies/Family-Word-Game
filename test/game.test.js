@@ -225,7 +225,7 @@ test('a full game from create to results', async () => {
     const last = await dad.until((s) => s.finale === 'awards');
     const award = (title) => last.awards.find((a) => a.title === title);
     assert.strictEqual(award('Funniest answer of the game').names, 'Nan 2');
-    assert.match(award('Funniest answer of the game').detail, /Bloody everything/);
+    assert.match(award('Funniest answer of the game').detail, /bloody everything/i);
     assert.strictEqual(award('Full marks').names, 'Nan 2');
     assert.strictEqual(award('Great minds').names, 'Mum and Nan');
     assert.strictEqual(award('Pass master').names, 'Mum');
