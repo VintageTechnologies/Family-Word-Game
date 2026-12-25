@@ -332,6 +332,17 @@ const SmallEShow = (() => {
   for (const [key, lines] of Object.entries(savage)) extras[key] = [...(extras[key] || []), ...lines];
   for (const [key, lines] of Object.entries(extras)) LINES[key] = [...(LINES[key] || []), ...lines];
 
+  // To the last one everybody is waiting for, written by the owner.
+  const HURRY = ['We’re all getting older here.', 'Take your time. I’ve got another battery.', 'Shall we come back tomorrow?',
+    'Even Grandma’s finished.', 'Are you writing a novel?', 'I’ve grown a beard waiting for you.', 'Christmas again already?',
+    'Would you like me to do it for you?'];
+  const hurry = (turn) => HURRY[Math.abs(turn) % HURRY.length];
+  // When somebody runs away. The first two are the owner's.
+  const GONE = ['{who} has left the game. Apparently, the pressure was unbearable.', 'Another human defeated. Excellent. Goodbye, {who}.',
+    '{who} has run away. I didn’t even get to the good insults.', '{who} has gone. More biscuits for the rest of you.',
+    '{who} has left the building. Badly.', 'That’s {who} out. Who’s next?'];
+  const gone = (n, who) => GONE[(n - 1) % GONE.length].split('{who}').join(who);
+
   // Only shared, public events select a joke. Reconnecting produces the same line.
   function say(kind, state, who = '', step = state.q || 0) {
     const seed = state.showSeed || 0;
@@ -358,6 +369,6 @@ const SmallEShow = (() => {
     const line = left[Math.floor(Math.random() * left.length)];
     return { line, seen: again ? [line] : [...used, line] };
   }
-  return { say, nextWelcome };
+  return { say, nextWelcome, hurry, gone };
 })();
 if (typeof module !== 'undefined') module.exports = SmallEShow;

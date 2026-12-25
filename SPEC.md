@@ -1,6 +1,15 @@
-# Funny Vs Family — Specification Rev V
+# Funny Vs Family — Specification Rev W
 
 Status: approved, 25 December 2026. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
+
+Changes from Rev V, requested 25 December 2026:
+
+- The person who creates a room is its admin, as well as its first host. After every block of three games the admin is asked, on the awards screen and in the waiting room, who hosts the next three, and it comes back to the admin after that. The host cannot remove the admin. If the host's device loses connection the admin can take over at any time. If the host leaves, the admin takes over; if the admin leaves, the next player becomes admin.
+- When somebody leaves a game, a robot plays on in their place, named after them (StevenBot), from the question being asked. It adds to their score, plays cards or Small-E's written answers, does not score anybody, and its jokes are credited to it and not to the person. It goes at the end of the game, or when they come back.
+- Small-E announces anybody who leaves, and nags the last one still to answer or score with a new line every five seconds. The lines are the owner's, with four more for leaving.
+- Small-E guides people through setting up, one bubble at a time beside the thing it is about: five steps for the host (share, who's in, how rude, settings, start) and two for players. Each device sees it once, can skip it, and can bring it back with Help. The joining and creating screens and the first question each have one bubble too.
+- The opening screen offers to clear the name saved on the device. The name is only ever saved on that device and is not part of the link.
+- The reading out starts with the first answer already showing, on every device at once, instead of a face-down card. The top of the screen tells the host to read it out loud and tells everybody else who is reading.
 
 Changes from Rev U, requested 25 December 2026:
 

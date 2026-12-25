@@ -17,6 +17,7 @@ const PUBLIC = path.join(__dirname, 'public');
 const MAX_PLAYERS = 16;
 const FINALE = ['board', 'jokes', 'awards']; // the steps of the ending
 const ROBOT = { id: 'small-e', name: 'Small-E' }; // the host, when he plays as a competitor
+const BLOCK = 3; // games before the admin is asked who hosts next
 const MAX_MATES = 5; // extra people sharing one player's device
 const ANSWER_LENGTH = 120; // three gaps, each as long as a card
 const GAP_LENGTH = 38;    // each gap of an answer with more than one
@@ -134,6 +135,11 @@ function makeCode() {
 // Everyone on a player's device: the player first, then anyone they added.
 const peopleOf = (p) => [p.name, ...p.mates];
 const labelOf = (p) => peopleOf(p).join(' & ');
+// When somebody leaves part-way through, a robot plays on in their place and adds to their
+// score. Its jokes are kept under its own id, so that nobody is given credit for the other's.
+const botId = (p) => p.id + '-bot';
+const botName = (p) => p.name + 'Bot';
+const isRobot = (id) => id === ROBOT.id || id.endsWith('-bot');
 
 function cleanName(raw, room) {
   let name = String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 20) || 'Player';
@@ -295,17 +301,21 @@ function viewFor(room, player) {
     phase: room.phase,
     you: player.id,
     hostId: room.hostId,
+    game: (room.games || 0) % BLOCK + 1, // which game of the block
+    handover: !!room.handover,
+    gone: room.gone || null, // the last person to leave, for Small-E to announce
     settings: room.settings,
     round: room.round,
     players: room.players.map((p) => ({
       id: p.id,
       name: p.name,
       mates: p.mates,
-      label: labelOf(p),
+      label: p.left ? botName(p) : labelOf(p),
       score: p.score,
       connected: !!p.ws,
       left: !!p.left,
-      done: voting ? finished(room, p) : room.done.has(p.id)
+      admin: p.id === room.adminId,
+      done: p.left || (voting ? finished(room, p) : room.done.has(p.id))
     }))
   };
   // Small-E sits last in the list, with his own colour and score.
@@ -372,7 +382,7 @@ function viewFor(room, player) {
   }
   if (room.phase === 'scores' || room.phase === 'results') {
     v.roundPoints = room.roundPoints;
-    const names = Object.fromEntries(room.players.map((p) => [p.id, labelOf(p)]));
+    const names = Object.fromEntries(room.players.flatMap((p) => [[p.id, labelOf(p)], ...(p.wasBot ? [[botId(p), botName(p)]] : [])]));
     if (room.settings.robot) names[ROBOT.id] = ROBOT.name;
     if (room.phase === 'results') {
       // The host walks everyone through the ending: the leaderboard, the jokes, the awards.
@@ -440,7 +450,7 @@ function robotAnswer(room, question) {
   }
   // Now and then he brings back a family favourite, but only where a thing fits the question.
   const hits = room.history.flatMap((h) => h.cards)
-    .filter((c) => c.points > 0 && !c.authors.includes(ROBOT.id) && !room.robotUsed.includes(c.text));
+    .filter((c) => c.points > 0 && !c.authors.some(isRobot) && !room.robotUsed.includes(c.text));
   if (shape === 'thing' && hits.length && crypto.randomInt(3) === 0) {
     const best = hits.reduce((a, b) => (b.points > a.points ? b : a));
     room.borrowed.push(best.text);
@@ -603,6 +613,7 @@ function startRound(room) {
   room.robotAnswers = room.settings.robot ? room.templates.map((q) => robotAnswer(room, q)) : [];
 
   deal(room, null);
+  for (const p of room.players) p.botFrom = 0;
   room.answers = {};
   room.done = new Set();
   room.cardSets = [];
@@ -650,7 +661,12 @@ function endRound(room) {
   // Shuffle each question's cards so their order gives nothing away.
   room.cardSets = room.questions.map((_, q) =>
     shuffle(buildCards(
-      room.players.map((p) => ({ id: p.id, text: (room.answers[p.id] || [])[q] || '' }))
+      room.players.map((p) => {
+        const text = (room.answers[p.id] || [])[q] || '';
+        const bot = p.left && q >= (p.botFrom || 0) && !text;
+        if (bot) p.wasBot = true;
+        return bot ? { id: botId(p), text: robotAnswer(room, room.templates[q]) } : { id: p.id, text };
+      })
         .concat(room.settings.robot ? [{ id: ROBOT.id, text: room.robotAnswers[q] }] : [])
     ))
   );
@@ -661,7 +677,7 @@ function endRound(room) {
 }
 
 function stageQuestion(room) {
-  room.revealed = 0;
+  room.revealed = 1; // the first answer is up straight away, on every device
   room.ratings = {};
   room.skipped = [];
   room.stage = cardsNow(room).length ? 'reveal' : 'nobody';
@@ -677,31 +693,31 @@ function remember(room) {
     question: room.questions[room.q],
     cards: cards.map((c) => ({ text: c.text, authors: c.authors, points: c.points, raters: c.raters })),
     given: Object.fromEntries(Object.entries(room.ratings).map(([id, g]) => [id, Object.values(g)])),
-    passed: room.players.filter((p) => !wrote.has(p.id)).map((p) => p.id)
+    passed: room.players.filter((p) => !p.left && !wrote.has(p.id)).map((p) => p.id)
   });
 }
 
 // Close the scoring and add it up.
 function closeScoring(room) {
   const points = tally(cardsNow(room), room.ratings);
-  // More devices score Small-E's card than anyone else's, because nobody scores their own.
-  // So he gets his average star rating times the number of scores a family card actually
+  // More devices score a robot's card than anyone else's, because nobody scores their own.
+  // So each robot gets its average star rating times the number of scores a family card actually
   // received on this question, which allows for anyone who dropped out or did not finish.
   const cards = cardsNow(room);
-  const family = cards.filter((c) => !c.authors.includes(ROBOT.id) && c.raters > 0);
+  const family = cards.filter((c) => !c.authors.some(isRobot) && c.raters > 0);
   for (const c of cards) {
-    if (c.authors.length === 1 && c.authors[0] === ROBOT.id && c.raters > 0) {
+    if (c.authors.length === 1 && isRobot(c.authors[0]) && c.raters > 0) {
       c.stars = c.points; // the unscaled total, which is what he learns from
       const typical = family.length
         ? family.reduce((n, f) => n + f.raters, 0) / family.length
         : Math.max(1, c.raters - 1);
       c.points = Math.round(c.points / c.raters * Math.min(typical, c.raters));
-      points[ROBOT.id] = c.points;
+      points[c.authors[0]] = c.points;
     }
   }
   const worth = room.q === room.doubleQ ? 2 : 1;
   for (const p of room.players) {
-    const n = (points[p.id] || 0) * worth;
+    const n = ((points[p.id] || 0) + (points[botId(p)] || 0)) * worth;
     p.score += n;
     room.roundPoints[p.id] = (room.roundPoints[p.id] || 0) + n;
   }
@@ -714,7 +730,7 @@ function closeScoring(room) {
 function afterQuestion(room) {
   learnFrom(room);
   // How the family's answers to one of the game's own questions went down.
-  const family = cardsNow(room).filter((c) => !c.authors.includes(ROBOT.id) && c.raters > 0);
+  const family = cardsNow(room).filter((c) => !c.authors.some(isRobot) && c.raters > 0);
   if (family.length && room.templates[room.q] && !room.questionBy[room.q]) {
     rated.record(room.templates[room.q], family.reduce((n, c) => n + c.points, 0), family.reduce((n, c) => n + c.raters, 0));
   }
@@ -724,6 +740,10 @@ function afterQuestion(room) {
     return;
   }
   room.phase = room.round >= room.settings.rounds ? 'results' : 'scores';
+  if (room.phase === 'results') {
+    room.games = (room.games || 0) + 1;
+    room.handover = room.games % BLOCK === 0; // the admin says who hosts the next block
+  }
   room.finale = 'board';
   room.questionChoice = {}; // everybody is asked again
 }
@@ -793,10 +813,17 @@ function quit(room, player) {
     player.ws = null;
     return;
   }
-  if (room.hostId === player.id) room.hostId = (staying.find((p) => p.ws) || staying[0]).id;
+  // The admin takes over from a host who leaves; if it is the admin, the next player in line does.
+  const heir = staying.find((p) => p.id === room.adminId && p.ws) || staying.find((p) => p.ws) || staying[0];
+  if (room.hostId === player.id) room.hostId = heir.id;
+  if (room.adminId === player.id) room.adminId = heir.id;
+  room.gone = { n: ((room.gone || {}).n || 0) + 1, name: player.name, at: Date.now(), bot: !['lobby', 'results'].includes(room.phase) };
   if (room.phase === 'lobby') return removePlayer(room, player);
   player.left = true;
   player.hand = [];
+  // The robot answers from here on, starting with this question if it is still being asked.
+  player.botFrom = room.phase === 'playing' ? room.ask : room.phase === 'review' ? Infinity : 0;
+  if (room.phase === 'playing' && !room.done.has(player.id) && room.answers[player.id]) room.answers[player.id][room.ask] = '';
   if (player.ws) player.ws.ctx = null;
   player.ws = null;
   if (room.phase === 'playing' && everyoneIn(room)) return moveOn(room);
@@ -817,7 +844,7 @@ function onMessage(ws, m) {
   if (m.t === 'create') {
     const code = makeCode();
     const player = newPlayer(cleanName(m.name));
-    const room = { code, players: [player], hostId: player.id, settings: { ...DEFAULTS }, timer: null, added: [] };
+    const room = { code, players: [player], hostId: player.id, settings: { ...DEFAULTS }, timer: null, added: [], adminId: player.id, games: 0 };
     describe(player, m, room);
     resetGame(room);
     rooms.set(code, room);
@@ -920,11 +947,22 @@ function onMessage(ws, m) {
     case 'kick': {
       // The host can clear out anyone who joined twice or is not playing.
       const out = room.players.find((p) => p.id === m.id);
-      if (!isHost || room.phase !== 'lobby' || !out || out === player) return;
+      if (!isHost || room.phase !== 'lobby' || !out || out === player || out.id === room.adminId) return;
       return removePlayer(room, out, 'The host removed you from the game. You can join again with the code.');
     }
     case 'leave':
       return quit(room, player);
+    case 'setHost': {
+      // The admin says who hosts, after every block of games. If the host has vanished the admin
+      // can take over at any time, so nobody is left stuck.
+      const to = room.players.find((p) => p.id === m.id && p.ws && !p.left);
+      const host = room.players.find((p) => p.id === room.hostId);
+      const rescue = to === player && !(host && host.ws);
+      const between = room.handover && ['results', 'lobby'].includes(room.phase);
+      if (player.id !== room.adminId || !to || !(between || rescue)) return;
+      room.hostId = to.id;
+      return broadcast(room);
+    }
     case 'removeMate':
       if (room.phase !== 'lobby') return;
       player.mates = player.mates.filter((n) => n !== m.name);
@@ -935,6 +973,7 @@ function onMessage(ws, m) {
       if (!isHost || room.phase !== 'lobby') return;
       // Everyone reads the rules first; the host then starts round one with "next".
       room.phase = 'rules';
+      room.handover = false;
       return broadcast(room);
     case 'moveOn':
       if (!isHost || m.q !== room.ask) return;
@@ -1032,7 +1071,9 @@ function loadGames() {
     room.done = new Set(room.done);
     if (!ALLOWED.timer.includes(room.settings.timer)) room.settings.timer = DEFAULTS.timer;
     if (!room.settings.packs) room.settings.packs = [{ sweet: 'family', adult: 'adult' }[room.settings.style] || 'kids'];
+    if (room.stage === 'reveal') room.revealed = Math.max(1, room.revealed); // there used to be a face-down card first
     if (room.stage === 'names') room.stage = 'nobody'; // saved by a version that showed each answer's stars
+    if (!room.adminId) room.adminId = room.hostId; // saved before there was an admin
     rooms.set(room.code, room);
     // Nobody loses thinking time to a restart.
     if (room.phase === 'reveal') room.timer = setTimeout(() => beginPlaying(room), REVEAL_MS);

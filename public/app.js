@@ -218,9 +218,9 @@
   // ---------- screens ----------
 
   function chips() {
-    return state.players.filter((p) => !p.left).map((p) => {
-      const cls = [p.id === state.you ? 'you' : '', p.connected ? '' : 'off', p.done && state.phase === 'playing' ? 'done' : ''].join(' ');
-      return `<li class="${cls}" style="background:${colourOf(p.id)}">${esc(p.label)}${p.id === state.hostId ? ' ★' : ''}${p.robot ? ' 🤖' : ''}${p.id === state.you ? ' (you)' : ''}</li>`;
+    return state.players.map((p) => {
+      const cls = [p.id === state.you ? 'you' : '', p.connected || p.left ? '' : 'off', p.done && state.phase === 'playing' ? 'done' : ''].join(' ');
+      return `<li class="${cls}" style="background:${colourOf(p.id)}">${esc(p.label)}${p.id === state.hostId ? ' ★' : ''}${p.robot || p.left ? ' 🤖' : ''}${p.id === state.you ? ' (you)' : ''}</li>`;
     }).join('');
   }
 
@@ -301,6 +301,7 @@
         <input type="text" id="name" data-entry="name" maxlength="20" autocomplete="off" autocorrect="off"
           spellcheck="false" autocapitalize="words" enterkeyhint="done" aria-label="Your name"
           value="${esc(entry.name)}" placeholder="Your name">
+        ${saved && saved.name && entry.name === saved.name ? `<button class="notme" data-act="notMe">Not ${esc(entry.name)}? Tap to clear</button>` : ''}
         <div class="whoami">${grownPick('you', 'You')}</div>
         ${error ? `<p role="alert" class="error">${esc(error)}</p>` : ''}
         <div class="doors">
@@ -311,7 +312,11 @@
       </section>`;
     // The next screen: the room code, a child's age, and anyone sharing the device.
     const joining = entry.step === 'join';
+    const sharing = 'Sharing this phone? Add them below. If not, just tap ';
     return `
+      ${guide(joining
+        ? `${cleanCode(entry.code).length === 4 ? 'Your room code\'s in.' : 'Type the four letters from your host.'} ${sharing}Join the game.`
+        : `${sharing}Create the game, then invite everyone.`)}
       <section class="card enter">
         <h2>${joining ? 'Join a game' : 'Create a game'}</h2>
         ${joining ? `<label for="code">Room code</label>
@@ -383,9 +388,9 @@
     return `
       <div class="card">
         <h2>Questions for the ${upNext()}${state.addedCount ? ` (${state.addedCount})` : ''}</h2>
-        <ul class="roster">${people().map((p) => `
+        <ul class="roster">${people().filter((p) => !p.left).map((p) => `
           <li style="background:${colourOf(p.id)}"><span class="rname">${esc(p.label)}</span>
-            <span class="rstate">${p.connected ? words[state.questionChoice[p.id]] : 'Left'}</span></li>`).join('')}</ul>
+            <span class="rstate">${p.connected ? words[state.questionChoice[p.id]] : '⚠️ Lost connection'}</span></li>`).join('')}</ul>
       </div>`;
   }
 
@@ -468,8 +473,8 @@
       <ol class="roster">${state.players.map((p) => `
         <li class="${fresh.includes(p) ? 'new' : ''}${p.connected ? '' : ' lost'}" style="background:${colourOf(p.id)}">
           <span class="rname">${esc(p.label)}${p.id === state.you ? ' (you)' : ''}${kinOf(p)}</span>
-          <span class="rstate">${p.robot ? '🤖 Playing' : !p.connected ? '⚠️ Lost connection' : p.id === state.hostId ? '★ Host' : '✓ In'}</span>
-          ${isHost() && !p.robot && p.id !== state.you ? `<button class="ghost" data-act="kick" data-id="${p.id}" aria-label="Remove ${esc(p.label)}">✕</button>` : ''}
+          <span class="rstate">${p.robot ? '🤖 Playing' : !p.connected ? '⚠️ Lost connection' : p.id === state.hostId ? `★ Host${p.admin ? ' and admin' : ''}` : p.admin ? '✓ Admin' : '✓ In'}</span>
+          ${isHost() && !p.robot && p.id !== state.you && !p.admin ? `<button class="ghost" data-act="kick" data-id="${p.id}" aria-label="Remove ${esc(p.label)}">✕</button>` : ''}
         </li>`).join('')}</ol>`;
   }
 
@@ -511,7 +516,9 @@
     const few = state.players.filter((p) => !p.robot).length < 2
       ? '<p class="muted hint gap">You need at least two players to score each other.</p>' : '';
     const settings = host ? `
+      ${tip('packs')}
       ${packsCard()}
+      ${tip('settings')}
       <div class="card">
         <h2>Game settings</h2>
         <div class="settings">
@@ -526,23 +533,28 @@
           <label class="check wide"><input type="checkbox" data-set="robot"${s.robot ? ' checked' : ''}> Small-E plays too, with his own answers and score</label>
         </div>
       </div>
+      ${tip('start')}
       ${startPanel()}` : `
       <div class="card center"><p class="muted">Waiting for ${esc(hostOnly())} to start the game…</p></div>`;
     return `
       <h1 class="title">Waiting room</h1>
-      ${quip('lobby')}
+      <p class="tagline">Game ${state.game} of 3. ${isHost() ? 'You\'re hosting.' : `${esc(hostOnly())} is hosting.`}</p>
+      ${tip('share') || (tipsOn() ? '' : quip('lobby'))}
       ${rudeNote()}
       <div class="card">
         <div class="roomcode"><small>Share your room code</small>${esc(state.code)}</div>
         <button class="ghost gap" data-act="share">Share the link</button>
       </div>
+      ${tip('people')}
       <div class="card">
         <h2>Who's in (${people().length})</h2>
         ${roster()}
         ${state.addedCount ? `<p class="muted hint gap">${state.addedCount} question${state.addedCount === 1 ? '' : 's'} written by players will be asked first.</p>` : ''}
         ${few}
       </div>
+      ${hostCard()}
       ${familyCard()}
+      ${tip('team')}
       <div class="card">
         <h2>Your team</h2>
         <p class="muted">Forgotten someone? Add them here before the game starts.</p>
@@ -636,7 +648,8 @@
         </div>`;
     return `
       ${topbar(`<strong>Round ${state.round} of ${state.settings.rounds}</strong><div class="muted">Make them laugh</div>`, '<div class="timer" id="timer"></div>')}
-      <p class="votehint" id="waitnote" role="status" hidden>Everyone is waiting for you!</p>
+      <div id="waitnote" hidden>${nagging()}</div>
+      ${!guided.play && !play.sent ? guide(state.hand ? 'Tap a card or type your own answer. Then tap Send.' : 'Type your funniest answer. Then tap Send.') : ''}
       ${card}
       <div class="card gap">
         <h2>Who's answered</h2>
@@ -649,6 +662,7 @@
 
   // Server updates during a question only touch the list, so typing is never interrupted.
   function refreshPlaying() {
+    refreshTop();
     const list = document.getElementById('chips');
     if (list) list.innerHTML = chips();
     const note = document.getElementById('waitnote');
@@ -661,11 +675,77 @@
     app.querySelectorAll('.playcard').forEach((b) => b.setAttribute('aria-pressed', said.includes(b.dataset.text)));
   }
 
-  // The way out, at the top right of every screen in a game.
-  const wayOut = '<div class="wayout"><button class="ghost" data-act="leave">Leave, I\'m scared</button></div>';
+  // Small-E announces anybody who has just left, for a few seconds.
+  function goneNote() {
+    const g = state.gone;
+    if (!g || Date.now() + offset - g.at > 9000) return '';
+    return `<div class="quip">${face('cheer')}<p><b>Small-E</b>${esc(SmallEShow.gone(g.n, g.name))}${g.bot ? ` ${esc(g.name)}Bot is taking over.` : ''}</p></div>`;
+  }
+  // If the host's device has vanished, the admin can take over so nobody is stuck.
+  const hostGone = () => me().admin && !isHost() && !(state.players.find((p) => p.id === state.hostId) || {}).connected;
+  function refreshTop() {
+    for (const [id, html] of [['gone', goneNote()], ['rescue', hostGone()
+      ? `<div class="card center"><p>${esc(hostOnly())} has lost connection.</p><button class="green gap" data-act="setHost" data-id="${state.you}">Take over as host</button></div>` : '']]) {
+      const box = document.getElementById(id);
+      if (box && box.dataset.was !== html) { box.innerHTML = html; box.dataset.was = html; }
+    }
+  }
+  // Small-E's guide to setting up: one bubble at a time, beside the thing it is about. Each device
+  // sees it until it has been through once; Help brings it back.
+  const TIPS = 'fvf-tips';
+  let guided = read(TIPS) || {};
+  let tipAt = 0;
+  let tipRole = '';
+  const tipList = () => (isHost() ? [
+    ['share', `${me().admin ? 'You\'re the admin, so you run the show.' : 'You\'re hosting this one.'} First, tap Share the link and send it to everyone.`],
+    ['people', 'Everyone appears here as they join. Wrong person? Tap the ✕.'],
+    ['packs', 'Pick how rude it gets. Switch on as many as you like.'],
+    ['settings', 'Change the rounds and time here, or leave them. They\'re fine.'],
+    ['start', `All in? Tap this and we're off.${me().admin ? ' After three games, you choose who hosts next.' : ''}`]
+  ] : [
+    ['share', `You're in! ${hostOnly()} starts the game when everyone's here.`],
+    ['team', 'Someone sharing your phone? Add them here. If not, sit back.']
+  ]);
+  const tipsOn = () => !guided[isHost() ? 'host' : 'player'];
+  function tip(spot) {
+    const role = isHost() ? 'host' : 'player';
+    if (role !== tipRole) { tipRole = role; tipAt = 0; }
+    const list = tipList();
+    if (!tipsOn() || !list[tipAt] || list[tipAt][0] !== spot) return '';
+    const last = tipAt === list.length - 1;
+    return `
+      <div class="quip tip" id="tip">${face('wave')}<div><p><b>Step ${tipAt + 1} of ${list.length}</b>${esc(list[tipAt][1])}</p>
+        <div class="row"><button class="ghost" data-act="skipTips">${last ? 'Back to the start' : 'Skip'}</button><button class="yellow" data-act="nextTip">${last ? 'Got it' : 'Next'}</button></div></div></div>`;
+  }
+  function doneWithTips(kind) {
+    guided = { ...guided, [kind]: true };
+    write(TIPS, guided);
+  }
+  const showTip = () => { const el = document.getElementById('tip'); if (el) el.scrollIntoView({ block: 'center' }); };
+  // A plain word from Small-E about what to do on this screen.
+  const guide = (text) => `<div class="quip tip">${face('wave')}<p><b>Small-E</b>${esc(text)}</p></div>`;
+
+  // At the top of every screen in a game: help while setting up, and the way out.
+  const wayOut = () => `<div class="wayout">${state.phase === 'lobby' ? '<button class="ghost" data-act="help">Help</button>' : ''}<button class="ghost" data-act="leave">Leave, I'm scared</button></div><div id="gone" role="status"></div><div id="rescue"></div>`;
+
+  // Small-E nags the last one in, with a new line every few seconds.
+  const nagTurn = () => Math.floor(Date.now() / 5000);
+  const nagging = () => `<div class="quip">${face('sulk')}<p><b>Everyone is waiting for you</b><span class="nag">${esc(SmallEShow.hurry(nagTurn()))}</span></p></div>`;
+
+  // After every block of three games the admin says who hosts next.
+  function hostCard() {
+    if (!me().admin || !state.handover) return '';
+    return `
+      <div class="card">
+        <h2>That's three games. Who's hosting the next three?</h2>
+        <div class="hosts">${people().filter((p) => p.connected && !p.left).map((p) => `
+          <button class="ghost" data-act="setHost" data-id="${p.id}" aria-pressed="${p.id === state.hostId}">${esc(p.label)}${p.id === state.you ? ' (me)' : ''}</button>`).join('')}</div>
+        <p class="muted hint">You're the admin, so this comes back to you after another three.</p>
+      </div>`;
+  }
 
   function drawPlaying() {
-    app.innerHTML = wayOut + playing();
+    app.innerHTML = wayOut() + playing();
     refreshPlaying();
     tick();
     window.scrollTo(0, 0);
@@ -710,7 +790,7 @@
     const cards = state.cards;
     const last = state.q === state.questions.length - 1;
     const hostName = esc(hostOnly());
-    const head = topbar(`<strong>${esc(state.questions[state.q])}</strong><div class="muted">Question ${state.q + 1} of ${state.questions.length}${credit(state.q)}${state.double ? ' · double points' : ''}</div>`);
+    let head = topbar(`<strong>${esc(state.questions[state.q])}</strong><div class="muted">Question ${state.q + 1} of ${state.questions.length}${credit(state.q)}${state.double ? ' · double points' : ''}</div>`);
     // No stars are shown: the best jokes come out at the end.
     const onward = !last ? 'Next question' : state.round >= state.settings.rounds ? 'Show the final leaderboard' : 'Show the scores';
     let body;
@@ -721,13 +801,12 @@
     if (state.stage === 'reveal') {
       // One whole sentence at a time, for the host to read out.
       const left = cards.length - state.revealed;
-      const now = state.revealed ? cards[state.revealed - 1] : null;
-      body = `${quip(!now ? 'ready' : 'turning')}
-        ${now ? `<div class="acard pop big"><p class="cue">Answer ${state.revealed} of ${cards.length}${host ? ' · read it out' : ''}</p><div class="atext">${whole(state.questions[state.q], now.text)}</div></div>`
-          : `<div class="acard back big"><span>?</span></div>
-          <p class="votehint">${host ? `Read out the question, then tap Next for the first of ${cards.length} answers.` : `${cards.length} answers to come`}</p>`}`;
-      button = left ? 'Next' : state.canVote ? 'Score the jokes' : onward;
-      waiting = left ? `${hostName} is reading them out…` : `Get ready to score. Waiting for ${hostName}…`;
+      const now = cards[state.revealed - 1];
+      head = topbar(`<strong>${host ? 'Read this out loud' : `${hostName} is reading the answers out`}</strong><div class="muted">Question ${state.q + 1} of ${state.questions.length}${host ? '. Everyone can see it too' : ''}</div>`);
+      body = `<div class="acard pop big"><p class="cue">Answer ${state.revealed} of ${cards.length}</p><div class="atext">${whole(state.questions[state.q], now.text)}</div></div>
+        ${quip(state.revealed === 1 ? 'ready' : 'turning')}`;
+      button = left ? 'Next answer' : state.canVote ? 'Score the jokes' : onward;
+      waiting = left ? '' : 'Get ready to score.';
     } else if (state.stage === 'vote') {
       const mine = state.myRatings;
       const left = cards.filter((c, i) => !c.mine && mine[i] === undefined).length;
@@ -740,7 +819,7 @@
               <button class="star${mine[i] >= n ? ' on' : ''}" data-act="rate" data-i="${i}" data-n="${n}" aria-label="${n} star${n === 1 ? '' : 's'}" aria-pressed="${mine[i] === n}">★</button>`).join('')}</div>
             <button class="down${mine[i] === 0 ? ' on' : ''}" data-act="rate" data-i="${i}" data-n="0" aria-label="${nil(i)} No points" aria-pressed="${mine[i] === 0}">👎 ${nil(i)}</button>`}
           </div>`).join('')}</div>
-        ${host ? scoringList() : `<p class="votehint">${state.lastOne ? 'Everyone is waiting for you!' : `${state.voted} of ${state.voters} have finished scoring`}</p>`}`;
+        ${host ? scoringList() : (state.lastOne ? nagging() : `<p class="votehint">${state.voted} of ${state.voters} have finished scoring</p>`)}`;
       button = onward;
       locked = !state.allScored;
       waiting = left ? '' : state.allScored ? `All in. Waiting for ${hostName}…` : 'You\'re done. Waiting for the others…';
@@ -768,7 +847,7 @@
       return `
       <li class="${lead ? 'first' : ''}" style="background:${colourOf(p.id)}">
         <span class="place">${lead ? '👑' : place(pos)}</span>
-        <span class="name">${esc(p.label)}${p.id === state.you ? ' (you)' : ''}${p.left ? ' <small>ran away</small>' : ''}</span>
+        <span class="name">${esc(p.label)}${p.id === state.you ? ' (you)' : ''}${p.left ? ` <small>${esc(p.name)} ran away</small>` : ''}</span>
         <span class="plus">+${(state.roundPoints || {})[p.id] || 0}</span>
         <span class="total">${p.score}</span>
       </li>`;
@@ -819,6 +898,7 @@
             <li><span class="icon" aria-hidden="true">${a.icon}</span>
               <div><strong>${esc(a.title)}: ${esc(a.names)}</strong><div class="muted">${esc(a.detail)}</div></div></li>`).join('')}</ul>
         </div>` : ''}
+        ${hostCard()}
         ${questionCard()}
         ${isHost() ? questionStatus() + '<button class="green" data-act="again">Play again</button>' : wait(`${hostName} can start another game.`)}
   `;
@@ -920,7 +1000,8 @@
     const box = document.getElementById('mate');
     const typed = box ? { value: box.value, focus: false } : null;
     if (state.phase !== 'lobby') { confirming = false; seen = null; news = ''; }
-    app.innerHTML = wayOut + SCREENS[state.phase]();
+    app.innerHTML = wayOut() + SCREENS[state.phase]();
+    refreshTop();
     threeLines();
     const again = document.getElementById('mate');
     if (typed && again) {
@@ -941,6 +1022,11 @@
 
   function tick() {
     if (!state) return;
+    refreshTop();
+    app.querySelectorAll('.nag').forEach((el) => {
+      const line = SmallEShow.hurry(nagTurn());
+      if (el.textContent !== line) el.textContent = line;
+    });
     const count = document.getElementById('count');
     if (count) count.textContent = Math.max(1, 3 - Math.floor((Date.now() - revealAt) / 1000));
     const timer = document.getElementById('timer');
@@ -1039,7 +1125,8 @@
       else prompt('Copy this link', url);
     },
     leave() {
-      const next = isHost() && people().find((p) => p.id !== state.you && !p.left && p.connected);
+      const others = people().filter((p) => p.id !== state.you && !p.left && p.connected);
+      const next = isHost() && (others.find((p) => p.admin) || others[0]);
       if (!confirm('Leave this game and go back to the main menu?' + (next ? ` ${next.name} will be the host.` : ''))) return;
       send({ t: 'leave' });
       write(LEFT, session);
@@ -1146,6 +1233,7 @@
       }
       sendAnswers();
       play.sent = true;
+      if (!guided.play) doneWithTips('play');
       drawPlaying();
       send({ t: 'done', q: play.q, swaps: state.swaps });
     },
@@ -1153,9 +1241,36 @@
       play.draft[play.q] = '';
       sendAnswers();
       play.sent = true;
+      if (!guided.play) doneWithTips('play');
       drawPlaying();
       send({ t: 'done', q: play.q, swaps: state.swaps });
     },
+    help() {
+      guided = {};
+      tipAt = 0;
+      write(TIPS, null);
+      render();
+      showTip();
+    },
+    nextTip() {
+      tipAt += 1;
+      if (tipAt >= tipList().length) { tipAt = 0; doneWithTips(tipRole); return render(); }
+      render();
+      showTip();
+    },
+    skipTips() {
+      if (tipAt === tipList().length - 1) tipAt = 0;
+      else doneWithTips(tipRole);
+      render();
+      showTip();
+    },
+    notMe() {
+      Object.assign(entry, { name: '', child: false, age: '', mates: [], mate: '', mateChild: false, mateAge: '' });
+      write(NAME, null);
+      render();
+      document.getElementById('name').focus();
+    },
+    setHost(btn) { send({ t: 'setHost', id: btn.dataset.id }); },
     scrap() {
       if (confirm('Scrap this question for everyone? You only get one a game.')) send({ t: 'scrap', q: play.q, swaps: state.swaps });
     },

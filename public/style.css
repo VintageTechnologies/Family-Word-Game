@@ -708,3 +708,27 @@ button.down.on {background:#b3173a;color:#fff;border-color:#ffc0c8}
 /* the way out */
 .wayout {display:flex;justify-content:flex-end;margin-bottom:8px}
 .wayout button {width:auto;min-height:44px;padding:4px 18px;font-size:1rem}
+
+/* choosing who hosts next */
+.hosts {display:grid;gap:10px}
+.hosts button[aria-pressed=true] {background:var(--gold);color:var(--dark)}
+.hosts+.hint {margin-top:10px}
+.tagline {margin-bottom:14px}
+
+/* Small-E's guide */
+.tip {animation:tipin .35s cubic-bezier(.2,1.6,.4,1)}
+.tip>div {flex:1;min-width:0}
+.tip p {border:3px solid #ffd44d;box-shadow:0 0 18px #ffcf5688}
+.tip .row {margin-top:8px;gap:8px}
+.tip .row button {min-height:46px;padding:4px 10px;font-size:1rem}
+@keyframes tipin {from {transform:scale(.85);opacity:0} to {transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.tip {animation:none}}
+.wayout {gap:8px}
+button.notme {
+  width:auto;min-height:44px;padding:4px 16px;margin:-4px 0;border:0;background:#061742d9;color:#ffedaa;
+  box-shadow:none;font-size:clamp(14px,3.8cqw,20px);text-decoration:underline;
+}
+
+.acard.big+.quip {margin-top:18px}
+/* on the smallest phones the button to clear the name takes the joke's place */
+@media(max-height:600px) and (orientation:portrait){.entry:has(.notme) button.host {display:none}}

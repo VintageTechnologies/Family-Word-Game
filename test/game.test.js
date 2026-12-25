@@ -137,8 +137,9 @@ test('a full game from create to results', async () => {
     const revealAll = async (q, count) => {
       const start = await dad.until((s) => s.phase === 'review' && s.q === q && s.stage === 'reveal');
       assert.strictEqual(start.cards.length, count);
-      assert.ok(start.cards.every((c) => c.text === null && c.authors === undefined), 'cards start face down');
-      for (let i = 1; i <= count; i++) {
+      assert.strictEqual(start.revealed, 1, 'the first answer is up for everybody straight away');
+      assert.ok(start.cards.every((c, i) => (c.text === null) === (i > 0) && c.authors === undefined), 'the rest stay hidden');
+      for (let i = 2; i <= count; i++) {
         dad.send({ t: 'next' }); // players cannot turn cards over
         host.send({ t: 'next' });
         const s = await dad.until((x) => x.q === q && x.revealed === i);
@@ -317,7 +318,7 @@ test('Small-E plays as a competitor, and half a two-gap answer is a pass', async
     for (let q = 0; q < 5; q++) {
       const start = await mam.until((s) => s.phase === 'review' && s.q === q && s.stage === 'reveal');
       assert.strictEqual(start.cards.length, 2, 'one human answer and Small-E\'s on every question');
-      for (let i = 0; i < 3; i++) mam.send({ t: 'next' });
+      for (let i = 0; i < 2; i++) mam.send({ t: 'next' });
       const vote = await dad.until((s) => s.q === q && s.stage === 'vote');
       // Each of them gives every card that is not their own two stars.
       for (const d of [mam, dad]) vote.cards.forEach((_, i) => d.send({ t: 'rate', card: i, stars: 2 }));
@@ -351,7 +352,7 @@ test('Small-E plays as a competitor, and half a two-gap answer is a pass', async
     finishRound(mam);
     for (let q = 0; q < 3; q++) {
       await mam.until((s) => s.phase === 'review' && s.q === q && s.stage === 'reveal');
-      for (let i = 0; i < 3; i++) mam.send({ t: 'next' });
+      for (let i = 0; i < 2; i++) mam.send({ t: 'next' });
       const vote = await mam.until((s) => s.q === q && s.stage === 'vote');
       assert.ok(vote.cards.every((c) => c.authors === undefined), 'no authors reach a device before scoring closes');
       vote.cards.forEach((_, i) => mam.send({ t: 'rate', card: i, stars: 5 }));
@@ -970,6 +971,95 @@ test('anyone can leave: the game goes on, the host is replaced, and they can com
     late.send({ t: 'join', code, name: 'Late' });
     assert.match((await reply).msg, /no game with that code/);
     for (const d of [kev, jo, sam, kev2, late]) d.ws.close();
+  } finally {
+    server.kill();
+  }
+});
+
+test('a robot plays on for whoever leaves, and the admin picks a host after every three games', async () => {
+  const port = PORT + 14;
+  const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+    env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'inherit'] });
+  await new Promise((resolve) => server.stdout.once('data', resolve));
+  try {
+    const [kev, jo, sam] = [device(port), device(port), device(port)];
+    await Promise.all([kev.open, jo.open, sam.open]);
+    kev.send({ t: 'create', name: 'Kev' });
+    const { code } = await kev.until((s) => s.phase === 'lobby');
+    for (const [d, name, n] of [[jo, 'Jo', 3], [sam, 'Sam', 4]]) {
+      d.send({ t: 'join', code, name });
+      await kev.until((s) => s.players.length === n);
+    }
+    const [kevId, joId, samId] = kev.state.players.map((p) => p.id);
+    kev.send({ t: 'settings', settings: { rounds: 1, questions: 3 } });
+    // Play to the awards, with d as host and the others scoring everything three stars.
+    const play = async (d, all, during) => {
+      d.send({ t: 'start' });
+      d.send({ t: 'next' });
+      await d.until((s) => s.phase === 'playing');
+      if (during) await during();
+      for (let q = d.state.ask; q < 3; q++) {
+        await d.until((s) => s.ask === q);
+        d.send({ t: 'moveOn', q });
+      }
+      const seen = [];
+      await d.until((s) => s.phase === 'review');
+      while (d.state.phase !== 'results' || d.state.finale !== 'awards') {
+        const s = d.state;
+        const was = JSON.stringify([s.phase, s.q, s.stage, s.revealed, s.finale]);
+        if (s.stage === 'vote') {
+          for (const x of all) {
+            await x.until((y) => y.stage === 'vote' && y.q === s.q);
+            x.state.cards.forEach((_, card) => x.send({ t: 'rate', card, stars: 3 }));
+          }
+          await d.until((y) => y.allScored);
+          seen.push(s.cards.length);
+        }
+        d.send({ t: 'next' });
+        await d.until((y) => JSON.stringify([y.phase, y.q, y.stage, y.revealed, y.finale]) !== was);
+        if (d.state.finale === 'jokes') seen.said = d.state.whoSaid;
+      }
+      return seen;
+    };
+    kev.send({ t: 'setHost', id: joId }); // not until three games are done
+    const first = await play(kev, [kev, jo], async () => {
+      sam.send({ t: 'leave' });
+      const s = await kev.until((x) => x.players[2].left);
+      assert.ok(s.players[2].label === 'SamBot' && s.players[2].done && s.gone.name === 'Sam' && s.gone.bot);
+      assert.strictEqual(s.hostId, kevId);
+    });
+    assert.deepStrictEqual([...first], [2, 2, 2], 'Small-E and SamBot answer when nobody else does');
+    assert.ok(first.said.every((q) => q.cards.flatMap((c) => c.by).includes('SamBot')) && !JSON.stringify(first.said).includes('"Sam"'));
+    // Three questions, the last for double points, and a robot's score is what one other person would give.
+    assert.strictEqual(kev.state.players[2].score, kev.state.players[3].score);
+    assert.ok(kev.state.players[2].score > 0 && !kev.state.awards.some((x) => /Sam\b/.test(x.names)));
+    assert.ok(!kev.state.handover);
+    for (let g = 2; g <= 3; g++) {
+      kev.send({ t: 'next' });
+      const lobby = await kev.until((s) => s.phase === 'lobby');
+      assert.ok(lobby.game === g && lobby.players.length === 3, 'the robot goes when the game is over');
+      await play(kev, [kev, jo]);
+    }
+    assert.ok(kev.state.handover);
+    jo.send({ t: 'setHost', id: joId }); // only the admin
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.strictEqual(kev.state.hostId, kevId);
+    kev.send({ t: 'setHost', id: joId });
+    await jo.until((s) => s.hostId === joId);
+    assert.ok(jo.state.players[0].admin && !jo.state.players[1].admin, 'Kev is still the admin');
+    jo.send({ t: 'next' });
+    await jo.until((s) => s.phase === 'lobby' && s.game === 1);
+    jo.send({ t: 'kick', id: kevId }); // nobody can remove the admin
+    jo.send({ t: 'start' });
+    await kev.until((s) => s.phase === 'rules');
+    kev.send({ t: 'setHost', id: kevId }); // Jo is still there, so it waits for the next block
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.strictEqual(kev.state.hostId, joId);
+    jo.ws.close(); // her phone dies: the admin can step in
+    await kev.until((s) => !s.players[1].connected);
+    kev.send({ t: 'setHost', id: kevId });
+    await kev.until((s) => s.hostId === kevId);
+    for (const d of [kev, sam]) d.ws.close();
   } finally {
     server.kill();
   }
