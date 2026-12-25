@@ -221,13 +221,28 @@ test('a full game from create to results', async () => {
     const award = (title) => last.awards.find((a) => a.title === title);
     assert.strictEqual(award('Funniest answer of the game').names, 'Nan 2');
     assert.match(award('Funniest answer of the game').detail, /BBQ/);
-    assert.strictEqual(award('Clean sweep').names, 'Nan 2', 'everybody who could vote for it did');
+    // Everybody who could vote for BBQ did, and the same for Nan's Bananas (she can't vote for her own).
+    assert.strictEqual(award('Clean sweep').names, 'Nan 2 and Nan');
     assert.strictEqual(award('Great minds').names, 'Mum and Nan');
     assert.strictEqual(award('Pass master').names, 'Mum');
 
     host.send({ t: 'next' });
     const again = await dad.until((s) => s.phase === 'lobby');
-    assert.deepStrictEqual(again.players.map((p) => p.score), [0, 0, 0]);
+    assert.ok(again.players.every((p) => p.score === null), 'no scores in the waiting room');
+
+    // The next game starts from nothing: everybody passes, so nobody has a point at the end.
+    host.send({ t: 'start' });
+    await host.until((s) => s.phase === 'rules');
+    host.send({ t: 'next' });
+    await host.until((s) => s.phase === 'playing');
+    finishRound(host);
+    await host.until((s) => s.phase !== 'playing');
+    for (let i = 0; i < 30 && host.state.phase === 'review'; i++) {
+      host.send({ t: 'next' });
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    }
+    const fresh = await dad.until((s) => s.phase === 'results');
+    assert.deepStrictEqual(fresh.players.map((p) => p.score), [0, 0, 0], 'nothing carried over');
 
     for (const d of [host, nan2, dad]) d.ws.close();
   } finally {
