@@ -1,4 +1,4 @@
-// Family Word Game server: serves the web app and keeps every device in a room in sync.
+// Funny Vs Family server: serves the web app and keeps every device in a room in sync.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -567,4 +567,4 @@ setInterval(() => {
   }
 }, 10000).unref(); // a device that vanishes shows as lost within about 20 seconds
 
-server.listen(PORT, () => console.log(`Family Word Game listening on ${PORT}`));
+server.listen(PORT, () => console.log(`Funny Vs Family listening on ${PORT}`));
