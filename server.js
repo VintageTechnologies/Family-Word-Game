@@ -10,7 +10,7 @@ const learn = require('./learn');
 const rated = require('./rated');
 const added = require('./added');
 const { release } = require('./release');
-const { buildCards, tally, topAnswers, awards } = require('./scoring');
+const { PLACES, buildCards, tally, topAnswers, awards } = require('./scoring');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -267,7 +267,7 @@ function learnFrom(room) {
   learn.record({
     answer: room.robotAnswers[room.q],
     shape: cardGame(room) ? 'card' : shapeOf(room.templates[room.q]),
-    stars: 2.5 * card.raters + 2.5 * card.points,
+    stars: 2.5 * card.raters + 2.5 * card.points / PLACES[0],
     raters: card.raters,
     downs: 0,
     devices: card.raters
@@ -275,7 +275,10 @@ function learnFrom(room) {
 }
 // Anybody can vote as long as there is an answer that is not theirs.
 const mayVote = (room, p) => cardsNow(room).some((c) => !c.authors.includes(p.id));
-const finished = (room, p) => room.votes[p.id] !== undefined;
+// Everybody picks their top three, or as many as there are that are not their own.
+const need = (room, p) => Math.min(PLACES.length, cardsNow(room).filter((c) => !c.authors.includes(p.id)).length);
+const picksOf = (room, p) => [].concat(room.votes[p.id] === undefined ? [] : room.votes[p.id]);
+const finished = (room, p) => need(room, p) > 0 && picksOf(room, p).length >= need(room, p);
 // The people everybody is waiting for: on the line, with a vote to cast, and not skipped by the host.
 const waitingOn = (room) => room.players.filter((p) =>
   p.ws && mayVote(room, p) && !finished(room, p) && !(room.skipped || []).includes(p.id));
@@ -376,7 +379,8 @@ function viewFor(room, player) {
       return card;
     });
     if (voting) {
-      v.myVote = room.votes[player.id];
+      v.myPicks = picksOf(room, player);
+      v.need = need(room, player);
       const scorers = room.players.filter((p) => p.ws && mayVote(room, p));
       const waiting = waitingOn(room);
       v.voters = scorers.length;
@@ -619,6 +623,7 @@ function scrap(room, player, q) {
 function startRound(room) {
   clearTimeout(room.timer);
   room.round += 1;
+  if (room.round > 1) passHost(room);
   keepClean(room);
 
   // Questions the players wrote come first, taking turns between devices if there are too many.
@@ -713,7 +718,7 @@ function remember(room) {
   room.history.push({
     round: room.round,
     question: room.questions[room.q],
-    cards: cards.map((c) => ({ text: c.text, authors: c.authors, points: c.points, raters: c.raters })),
+    cards: cards.map((c) => ({ text: c.text, authors: c.authors, points: c.points, raters: c.raters, tops: c.tops })),
     passed: room.players.filter((p) => !p.left && !wrote.has(p.id)).map((p) => p.id)
   });
 }
@@ -755,6 +760,15 @@ function afterQuestion(room) {
   }
   room.finale = 'board';
   room.questionChoice = {}; // everybody is asked again
+}
+
+// A new host for every round after the first: the next one along who is still here.
+function passHost(room) {
+  const at = room.players.findIndex((p) => p.id === room.hostId);
+  for (let i = 1; i <= room.players.length; i++) {
+    const p = room.players[(at + i) % room.players.length];
+    if (p.ws && !p.left) { room.hostId = p.id; return; }
+  }
 }
 
 function next(room) {
@@ -996,11 +1010,14 @@ function onMessage(ws, m) {
       room.handover = false;
       return broadcast(room);
     case 'vote': {
-      // One vote each, for the funniest. It can be changed until the last one is in.
+      // Top three, funniest first. Tapping one again takes it back, until the last pick is in.
       if (room.phase !== 'review' || room.stage !== 'vote') return;
       const card = cardsNow(room)[m.card];
       if (!Number.isInteger(m.card) || !card || card.authors.includes(player.id)) return; // not your own
-      room.votes[player.id] = m.card;
+      const picks = picksOf(room, player);
+      if (picks.includes(m.card)) room.votes[player.id] = picks.filter((i) => i !== m.card);
+      else if (picks.length < need(room, player)) room.votes[player.id] = [...picks, m.card];
+      else return;
       if (!waitingOn(room).length) closeVoting(room);
       return broadcast(room);
     }

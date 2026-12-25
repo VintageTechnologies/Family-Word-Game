@@ -1,6 +1,12 @@
-# Funny Vs Family — Specification Rev X
+# Funny Vs Family — Specification Rev Y
 
 Status: approved, 25 December 2026. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
+
+Changes from Rev X, requested 25 December 2026. Where they differ from the Rev W list below, these take precedence.
+
+- Top three instead of one vote. Everybody picks the funniest, then second, then third, from the answers that are not their own: three points, two and one. With fewer than three to choose from they pick as many as there are. Tapping a pick again takes it back; the last pick from the last person ends the voting. The answer with the most points is the winner on every screen.
+- A new host every round after the first: the next player along who is still connected. The host reads the answers out and moves the game on; everybody picks. Small-E announces them. The admin's rights are unchanged.
+- Clean sweep now means everybody who could put the answer first.
 
 Changes from Rev W, requested 25 December 2026. The golden rule: every feature has to make people laugh, make answering easier or keep the game moving. If it does none of those it comes out.
 

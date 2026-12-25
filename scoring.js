@@ -1,4 +1,4 @@
-// Answers become anonymous cards; the stars everyone gives them become points.
+// Answers become anonymous cards; everyone's top three become points.
 
 const { plain } = require('./public/sentence');
 
@@ -47,11 +47,22 @@ function buildCards(entries) {
   return [...byKey.values()];
 }
 
-// votes: { voterId: cardIndex }. One each, for the funniest. Everyone who wrote a card gets all of
-// its votes; nobody can vote for their own. voters: everyone who could have voted.
+// Funniest, second and third.
+const PLACES = [3, 2, 1];
+
+// votes: { voterId: [cardIndex, ...] }, funniest first: three points, two and one. Everyone who
+// wrote a card gets all of its points; nobody can pick their own. voters: everyone who could have.
 function tally(cards, votes, voters) {
   cards.forEach((c, i) => {
-    c.points = Object.entries(votes).filter(([id, card]) => card === i && !c.authors.includes(id)).length;
+    c.points = 0;
+    c.tops = 0; // how many put it first
+    for (const [id, picks] of Object.entries(votes)) {
+      if (c.authors.includes(id)) continue;
+      const place = [...new Set([].concat(picks))].slice(0, PLACES.length).indexOf(i);
+      if (place < 0) continue;
+      c.points += PLACES[place];
+      if (place === 0) c.tops += 1;
+    }
     c.raters = voters.filter((id) => !c.authors.includes(id)).length;
   });
   const points = {};
@@ -102,7 +113,7 @@ function awards(history, names) {
   for (const h of history) {
     for (const c of h.cards) {
       if (c.authors.length > 1 && !twin) twin = c;
-      if (c.raters >= 2 && c.points === c.raters) c.authors.forEach((id) => bump(perfect, id));
+      if (c.raters >= 2 && (c.tops === undefined ? c.points : c.tops) === c.raters) c.authors.forEach((id) => bump(perfect, id));
     }
     h.passed.forEach((id) => bump(passes, id));
   }
@@ -110,7 +121,7 @@ function awards(history, names) {
   const full = leaders(perfect, 1);
   if (full) {
     out.push({ icon: '🌟', title: 'Clean sweep', names: who(full.ids),
-      detail: `Everybody's vote, ${times(full.n)}. Show-off.` });
+      detail: `Everybody's favourite, ${times(full.n)}. Show-off.` });
   }
   if (twin) {
     out.push({ icon: '🧠', title: 'Great minds', names: who(twin.authors),
@@ -125,4 +136,4 @@ function awards(history, names) {
   return out;
 }
 
-module.exports = { wordsOf, keyOf, buildCards, tally, bestAnswer, topAnswers, awards };
+module.exports = { PLACES, wordsOf, keyOf, buildCards, tally, bestAnswer, topAnswers, awards };

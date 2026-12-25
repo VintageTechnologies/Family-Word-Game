@@ -15,7 +15,8 @@ The agreed specification is in [SPEC.md](SPEC.md).
 - Funny questions, about half of them about the people playing ("Something Mam would say in the kitchen")
 - Five questions straight through at your own speed, 30 seconds each at most, then everybody reviews them together
 - The host taps Next to bring up each answer as a whole sentence to read out, with no names
-- One vote each for the funniest; the winner fills every screen, then who wrote it
+- Everybody picks their top three (3, 2 and 1 points); the winner fills every screen, then who wrote it
+- A new host every round
 - The host controls every step and sees who has scored; scoring is compulsory
 - The scores stay secret until the end: leaderboard, top five jokes, who said what, then awards
 - Add the people sharing your device; you answer as a team and all of you can be named in the questions
