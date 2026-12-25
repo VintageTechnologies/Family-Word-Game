@@ -280,16 +280,35 @@
       </section>`;
   }
 
-  // Anyone can write questions for this game, before it starts or between rounds.
+  // At the end of a game each player is asked if they want to write a question for the next one.
   const mineToAdd = { text: '', by: '', problem: '' };
   function questionCard() {
     const team = [me().name, ...me().mates];
     if (!team.includes(mineToAdd.by)) mineToAdd.by = team[0];
-    const mine = state.myAdded || [];
+    const mine = state.myAdded;
+    const choice = state.questionChoice[state.you];
+    const list = mine.length ? `<ul class="given">${mine.map((g) => `<li>${esc(g.text)} <span class="muted">· ${esc(g.by)}</span></li>`).join('')}</ul>` : '';
+    if (choice === 'asked') {
+      return `
+      <div class="card gift">
+        <h2>Want to add a question for the next game?</h2>
+        <p class="muted">Make up something funny for everyone to answer.</p>
+        <button class="green" data-act="wantQuestion">Yes, I've got one</button>
+        <button class="ghost" data-act="noQuestion">No thanks</button>
+      </div>`;
+    }
+    if (choice !== 'writing') {
+      return `
+      <div class="card gift">
+        <h2>${mine.length ? 'Your question is in!' : 'No question this time'}</h2>
+        ${mine.length ? `<p class="muted">It'll be asked first in the next game. Keep it secret.</p>${list}` : ''}
+        <button class="ghost" data-act="wantQuestion">${mine.length ? 'Add another' : 'Changed your mind? Add one'}</button>
+      </div>`;
+    }
     return `
       <div class="card gift">
-        <h2>Make up your own questions</h2>
-        <p class="muted">Write something funny for everyone to answer. Your questions are asked first, and nobody sees them until then. Tap Add a gap to leave a blank to fill in.</p>
+        <h2>Your question for the next game</h2>
+        <p class="muted">Nobody sees it until it's asked. Tap Add a gap to leave a blank to fill in.</p>
         <label for="gtext">Your question</label>
         <textarea id="gtext" data-gift="text" rows="2" maxlength="140" placeholder="Something Grandad keeps in his shed">${esc(mineToAdd.text)}</textarea>
         <button class="ghost" data-act="addGap">Add a gap ____</button>
@@ -297,8 +316,22 @@
         <select id="gby" data-gift="by">${team.map((n) => option(esc(n), esc(n), esc(mineToAdd.by))).join('')}</select>` : ''}
         <p role="alert" class="error" id="gproblem"${mineToAdd.problem ? '' : ' hidden'}>${esc(mineToAdd.problem)}</p>
         <button class="green" data-act="addQuestion">Add question</button>
-        ${mine.length ? `<p class="muted">From this device:</p><ul class="given">${mine.map((g) => `<li>${esc(g.text)} <span class="muted">· ${esc(g.by)}${g.asked ? ' · asked' : ''}</span></li>`).join('')}</ul>` : ''}
-        <p class="muted hint">${state.addedCount ? `${state.addedCount} player question${state.addedCount === 1 ? '' : 's'} waiting to be asked. ` : ''}The game's owner can see what you add and who wrote it.</p>
+        <button class="ghost" data-act="noQuestion">Cancel</button>
+        ${list}
+        <p class="muted hint">The game's owner can see what you add and who wrote it.</p>
+      </div>`;
+  }
+
+  // The host can see who is still deciding before starting the next game.
+  const deciding = () => people().filter((p) => p.connected && p.id !== state.you && ['asked', 'writing'].includes(state.questionChoice[p.id]));
+  function questionStatus() {
+    const words = { asked: 'Deciding…', writing: '✍️ Writing…', added: '✓ Question in', no: 'No thanks' };
+    return `
+      <div class="card">
+        <h2>Questions for the next game${state.addedCount ? ` (${state.addedCount})` : ''}</h2>
+        <ul class="roster">${people().map((p) => `
+          <li style="background:${colourOf(p.id)}"><span class="rname">${esc(p.label)}</span>
+            <span class="rstate">${p.connected ? words[state.questionChoice[p.id]] : 'Left'}</span></li>`).join('')}</ul>
       </div>`;
   }
 
@@ -372,6 +405,7 @@
       <div class="card">
         <h2>Who's in (${people().length})</h2>
         ${roster()}
+        ${state.addedCount ? `<p class="muted hint gap">${state.addedCount} question${state.addedCount === 1 ? '' : 's'} written by players will be asked first.</p>` : ''}
         ${few}
       </div>
       <div class="card">
@@ -385,7 +419,6 @@
           <button class="green" data-act="addMate">Add</button>
         </div>` : ''}
       </div>
-      ${questionCard()}
       ${settings}
       <button class="ghost gap" data-act="leave">Leave</button>`;
   }
@@ -422,7 +455,7 @@
       <div class="card">
         <ol class="rules">
           <li><strong>Be the funniest.</strong> There are no right answers. The aim is to make everyone else laugh.</li>
-          <li><strong>${s.questions} questions, one at a time.</strong> Some are about the people in this room, and any you make up yourselves are asked first. Sharing a device? Agree on one answer between you. Type your funniest answer, then tap Next. Stuck? Tap Pass and move on. A single letter doesn't count as an answer.</li>
+          <li><strong>${s.questions} questions, one at a time.</strong> Some are about the people in this room, and any you wrote after the last game are asked first. Sharing a device? Agree on one answer between you. Type your funniest answer, then tap Next. Stuck? Tap Pass and move on. A single letter doesn't count as an answer.</li>
           <li><strong>Then check your answers.</strong> After the last question you see all your answers on one page and can fill in any you passed.</li>
           <li><strong>You have ${timerText()} for the whole round.</strong> Tap "I've finished" when you're happy.</li>
           <li><strong>The big reveal.</strong> ${esc(hostOnly())} turns the answers over one at a time. Nobody knows who wrote what.</li>
@@ -430,7 +463,7 @@
           <li><strong>Every star is a point.</strong> Your score is all the stars everyone gave your answers. If two of you wrote the same answer, you both get its stars.</li>
           ${s.questions >= 5 ? '<li><strong>Two gaps?</strong> Fill them both or it counts as a pass.</li>' : ''}
           ${s.robot ? '<li><strong>Small-E plays too.</strong> One answer on every question is his. Score it like any other, and try not to lose to a robot. He learns from your scores.</li>' : ''}
-          <li><strong>Awards at the end.</strong> Funniest answer of the game, and a few you might not want.</li>
+          <li><strong>Awards at the end.</strong> Funniest answer of the game, and a few you might not want. Then you can each add a question for the next game.</li>
         </ol>
         <p class="muted gap">${s.rounds} round${s.rounds === 1 ? '' : 's'}. Most points wins.</p>
         ${state.players.filter((p) => !p.robot).length < 2 ? '<p class="error">You need at least two players to score each other.</p>' : ''}
@@ -607,7 +640,6 @@
         <p class="by">${esc(state.best.names)} · ★ ${state.best.points}</p>
       </div>` : ''}
       <div class="card">${board()}</div>
-      ${questionCard()}
       ${state.round === state.settings.rounds - 1 ? '<p class="votehint">Last round next. Still anyone\'s game.</p>' : ''}
       ${isHost()
         ? '<button class="green" data-act="next">Next round</button>'
@@ -628,6 +660,7 @@
         return ['champion', winners[0]];
       })()) : ''}
       <div class="card"><h2>Final scores</h2>${board()}</div>
+      ${questionCard()}
       ${(state.awards || []).length ? `
       <div class="card">
         <h2>Family awards</h2>
@@ -635,7 +668,8 @@
           <li><span class="icon" aria-hidden="true">${a.icon}</span>
             <div><strong>${esc(a.title)}: ${esc(a.names)}</strong><div class="muted">${esc(a.detail)}</div></div></li>`).join('')}</ul>
       </div>` : ''}
-      ${isHost() ? '<button class="green" data-act="next">Play again</button>' : ''}
+      ${isHost() ? questionStatus() : ''}
+      ${isHost() ? '<button class="green" data-act="again">Play again</button>' : ''}
       <button class="ghost gap" data-act="leave">Leave</button>`;
   }
 
@@ -834,6 +868,17 @@
       document.getElementById('confirm').scrollIntoView({ block: 'center' });
     },
     go() { send({ t: 'start' }); },
+    wantQuestion() { send({ t: 'wantQuestion', want: true }); },
+    noQuestion() {
+      mineToAdd.text = '';
+      mineToAdd.problem = '';
+      send({ t: 'wantQuestion', want: false });
+    },
+    again() {
+      const busy = names(deciding().map((p) => p.id));
+      if (busy && !confirm('Still thinking about a question: ' + busy + '. Go to the next game anyway?')) return;
+      send({ t: 'next' });
+    },
     addGap() {
       const box = document.getElementById('gtext');
       const before = box.value.slice(0, box.selectionStart).trimEnd();

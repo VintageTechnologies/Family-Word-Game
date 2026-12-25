@@ -394,7 +394,7 @@ test('ages stay private, teams arrive with the player, and under-10s get extra t
   }
 });
 
-test('players write their own questions, asked in their game only, and the owner sees who wrote them', async () => {
+test('at the end players can add questions for the next game, asked in their game only, and the owner sees who wrote them', async () => {
   const fs = require('node:fs');
   const port = PORT + 5;
   const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'fvf-'));
@@ -425,35 +425,51 @@ test('players write their own questions, asked in their game only, and the owner
     const nan = device(port);
     await Promise.all([dad.open, nan.open]);
     dad.send({ t: 'create', name: 'Dad', mates: [{ name: 'Lydia' }] });
-    dad.send({ t: 'settings', settings: { rounds: 2, questions: 3 } });
+    dad.send({ t: 'settings', settings: { rounds: 1, questions: 3 } });
     const { code } = await dad.until((s) => s.phase === 'lobby' && s.settings.questions === 3);
     nan.send({ t: 'join', code, name: 'Nan' });
     await nan.until((s) => s.phase === 'lobby');
+    const playTo = async (phase) => {
+      dad.send({ t: 'endRound' });
+      while (dad.state.phase !== phase) {
+        const was = JSON.stringify([dad.state.phase, dad.state.q, dad.state.stage, dad.state.revealed]);
+        if (dad.state.phase === 'review') dad.send({ t: 'next' });
+        await dad.until((s) => JSON.stringify([s.phase, s.q, s.stage, s.revealed]) !== was);
+      }
+    };
+
+    // Only the end of a game is the time to add one, and everybody is asked.
+    dad.send({ t: 'addQuestion', text: 'Far too early' });
+    await begin(dad);
+    await playTo('results');
+    assert.strictEqual(dad.state.addedCount, 0);
+    assert.deepStrictEqual(dad.state.players.filter((p) => !p.robot).map((p) => dad.state.questionChoice[p.id]), ['asked', 'asked']);
+    nan.send({ t: 'wantQuestion', want: false });
+    await dad.until((s) => s.questionChoice[s.players[1].id] === 'no');
+    nan.send({ t: 'wantQuestion', want: true });
+    await dad.until((s) => s.questionChoice[s.players[1].id] === 'writing');
     for (const n of ['one', 'two', 'three']) dad.send({ t: 'addQuestion', text: `Lydia's  question ${n}`, by: 'Lydia' });
     dad.send({ t: 'addQuestion', text: "LYDIA'S question one" });     // the same again
     dad.send({ t: 'addQuestion', text: 'A __ B __ C __ D' });          // too many gaps
     dad.send({ t: 'addQuestion', text: '  ' });
     await dad.until((s) => s.addedCount === 3);
     nan.send({ t: 'addQuestion', text: 'My {name} + ___ = ____', by: 'Lydia' }); // Lydia is not on this device
-    await dad.until((s) => s.addedCount === 4);
+    await dad.until((s) => s.addedCount === 4 && s.questionChoice[s.players[1].id] === 'added');
     assert.strictEqual(dad.state.myAdded.length, 3);
     await nan.until((s) => s.addedCount === 4);
-    assert.deepStrictEqual(nan.state.myAdded, [{ text: 'My name + ________ = ________', by: 'Nan', asked: false }]);
+    assert.deepStrictEqual(nan.state.myAdded, [{ text: 'My name + ________ = ________', by: 'Nan' }]);
     assert.ok(!JSON.stringify(nan.state).includes("Lydia's question"), 'nobody sees another device\'s questions early');
 
+    dad.send({ t: 'next' });
+    await dad.until((s) => s.phase === 'lobby' && s.addedCount === 4);
+    dad.send({ t: 'settings', settings: { rounds: 2 } });
     const one = await begin(dad);
     assert.strictEqual(one.questions.length, 3);
     assert.ok(one.questions.includes('My name + ________ = ________'), 'every device gets a turn');
     one.questions.forEach((q, i) => assert.strictEqual(one.questionBy[i], q.startsWith('Lydia') ? 'Lydia' : 'Nan'));
 
     // Round two asks the one left over, then goes back to the game's own questions.
-    dad.send({ t: 'endRound' });
-    while (dad.state.phase !== 'scores') {
-      const was = JSON.stringify([dad.state.phase, dad.state.q, dad.state.stage, dad.state.revealed]);
-      if (dad.state.phase === 'review') dad.send({ t: 'next' });
-      await dad.until((s) => JSON.stringify([s.phase, s.q, s.stage, s.revealed]) !== was);
-    }
-    assert.strictEqual(dad.state.addedCount, 1);
+    await playTo('scores');
     dad.send({ t: 'next' });
     const two = await dad.until((s) => s.phase === 'playing' && s.round === 2);
     assert.strictEqual(two.questionBy.filter((b) => b === 'Lydia').length, 1);

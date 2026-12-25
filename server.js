@@ -14,7 +14,7 @@ const PUBLIC = path.join(__dirname, 'public');
 const MAX_PLAYERS = 16;
 const ROBOT = { id: 'small-e', name: 'Small-E' }; // the host, when he plays as a competitor
 const MAX_MATES = 5;
-const MAX_ADDED = 20;   // questions one device can add to a game
+const MAX_ADDED = 20;   // questions one device can add for the next game
 const YOUNG = 10;       // anyone under this age gets extra time
 const EXTRA_TIME = 0.5; // half as long again // extra people sharing one player's device
 const REVEAL_MS = 3500;
@@ -171,6 +171,7 @@ function resetGame(room) {
   room.showSeed = crypto.randomInt(1000000);
   room.usedPrompts = [];
   room.nameQueue = [];
+  room.questionChoice = {}; // at the end: 'writing', 'added' or 'no' for each player
   room.robotScore = 0;
   room.robotAnswers = [];
   room.robotUsed = [];
@@ -248,9 +249,13 @@ function viewFor(room, player) {
     v.questions = room.questions;
     v.questionBy = room.questionBy;
   }
-  if (room.phase === 'lobby' || room.phase === 'scores') {
-    v.myAdded = room.added.filter((a) => a.player === player.id).map((a) => ({ text: a.text, by: a.by, asked: a.asked }));
+  if (room.phase === 'lobby' || room.phase === 'results') {
     v.addedCount = room.added.filter((a) => !a.asked).length;
+  }
+  if (room.phase === 'results') {
+    // Everyone is asked if they want to write a question for the next game.
+    v.myAdded = room.added.filter((a) => a.player === player.id && !a.asked).map((a) => ({ text: a.text, by: a.by }));
+    v.questionChoice = Object.fromEntries(room.players.map((p) => [p.id, room.questionChoice[p.id] || 'asked']));
   }
   if (room.phase === 'playing') {
     // Younger players' devices run to the later time.
@@ -575,17 +580,23 @@ function onMessage(ws, m) {
       if (!isHost || room.phase !== 'lobby') return;
       applySettings(room, m.settings);
       return broadcast(room);
+    case 'wantQuestion':
+      if (room.phase !== 'results') return;
+      room.questionChoice[player.id] = m.want ? 'writing'
+        : room.added.some((a) => a.player === player.id && !a.asked) ? 'added' : 'no';
+      return broadcast(room);
     case 'addQuestion': {
-      // A question for this game, recorded with the name of whoever wrote it.
-      if (room.phase !== 'lobby' && room.phase !== 'scores') return;
+      // A question for the next game, recorded with the name of whoever wrote it.
+      if (room.phase !== 'results') return;
       const text = String(m.text || '').replace(/[{}]/g, '').replace(/_{2,}/g, '________')
         .replace(/\s+/g, ' ').trim().slice(0, 140);
       const by = peopleOf(player).includes(m.by) ? m.by : player.name;
       if (text.length < 4 || (text.match(/_{4,}/g) || []).length > 2) return;
-      if (room.added.filter((a) => a.player === player.id).length >= MAX_ADDED) return;
+      if (room.added.filter((a) => a.player === player.id && !a.asked).length >= MAX_ADDED) return;
       if (room.added.some((a) => a.text.toLowerCase() === text.toLowerCase())) return;
       room.added.push({ text, by, player: player.id, asked: false });
       added.add({ text, by, game: room.code });
+      room.questionChoice[player.id] = 'added';
       return broadcast(room);
     }
     case 'addMate':

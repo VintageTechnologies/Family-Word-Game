@@ -37,7 +37,7 @@
     app.innerHTML = `
       <h1 class="title">Added questions</h1>
       <div class="card">
-        <p class="muted">Every question players have written for their games. Each one is only asked in the game it was added in.</p>
+        <p class="muted">Every question players have written at the end of a game. Each one is only asked in that group's next game.</p>
         <label for="who">Added by</label>
         <select id="who"><option value="">Everyone (${questions.length})</option>${people.map((p) =>
     `<option value="${esc(p)}"${p === who ? ' selected' : ''}>${esc(p)} (${questions.filter((a) => a.by === p).length})</option>`).join('')}</select>
