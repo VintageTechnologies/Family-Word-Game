@@ -325,3 +325,39 @@ test('Small-E plays as a competitor, and half a two-gap answer is a pass', async
     server.kill();
   }
 });
+
+test('the host sees everyone arrive, and can remove a duplicate', async () => {
+  const port = PORT + 3;
+  const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+    env: { ...process.env, PORT: String(port) },
+    stdio: ['ignore', 'pipe', 'inherit']
+  });
+  await new Promise((resolve) => server.stdout.once('data', resolve));
+  try {
+    const [host, first, second, wrong] = [device(port), device(port), device(port), device(port)];
+    await Promise.all([host, first, second, wrong].map((d) => d.open));
+    const errors = [];
+    for (const d of [first, wrong]) d.ws.on('message', (raw) => { const m = JSON.parse(raw); if (m.t === 'error') errors.push(m); });
+    host.send({ t: 'create', name: 'Mam' });
+    host.send({ t: 'settings', settings: { robot: false } });
+    const { code } = await host.until((s) => s.phase === 'lobby' && s.players.length === 1);
+    first.send({ t: 'join', code: ' ' + code.toLowerCase().split('').join(' '), name: 'Sis' }); // spaces and capitals do not matter
+    await host.until((s) => s.players.length === 2);
+    second.send({ t: 'join', code, name: 'Sis' });
+    const both = await host.until((s) => s.players.length === 3);
+    second.send({ t: 'kick', id: both.players[1].id }); // only the host can remove people
+    host.send({ t: 'kick', id: both.players[0].id }); // and not themselves
+    host.send({ t: 'kick', id: both.players[1].id });
+    const left = await host.until((s) => s.players.length === 2);
+    assert.deepStrictEqual(left.players.map((p) => p.label), ['Mam', 'Sis 2']);
+    second.send({ t: 'leave' });
+    await host.until((s) => s.players.length === 1);
+    wrong.send({ t: 'join', code: 'QQQQ', name: 'Nan' });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.ok(errors[0].gone && /removed/.test(errors[0].msg));
+    assert.match(errors[1].msg, /no game with that code/);
+    for (const d of [host, first, second, wrong]) d.ws.close();
+  } finally {
+    server.kill();
+  }
+});

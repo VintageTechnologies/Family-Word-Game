@@ -15,7 +15,8 @@ const MAX_MATES = 5; // extra people sharing one player's device
 const REVEAL_MS = 3500;
 const ROOM_IDLE_MS = 3 * 60 * 60 * 1000;
 
-const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+// Codes get read out over the phone, so letters that sound or look alike are left out.
+const CODE_CHARS = 'AFHJKLRTWXYZ';
 const MIN_SCORERS = 2; // nobody scores their own answer, so one player cannot score
 
 const ALLOWED = {
@@ -433,6 +434,16 @@ function attach(ws, room, player) {
   broadcast(room);
 }
 
+function removePlayer(room, player, msg) {
+  room.players = room.players.filter((p) => p !== player);
+  if (player.ws) {
+    player.ws.ctx = null;
+    if (msg) send(player.ws, { t: 'error', gone: true, msg });
+    player.ws = null;
+  }
+  broadcast(room);
+}
+
 function onMessage(ws, m) {
   if (m.t === 'create') {
     const code = makeCode();
@@ -444,8 +455,8 @@ function onMessage(ws, m) {
   }
 
   if (m.t === 'join' || m.t === 'rejoin') {
-    const room = rooms.get(String(m.code || '').toUpperCase().trim());
-    if (!room) return send(ws, { t: 'error', gone: m.t === 'rejoin', msg: 'That game was not found. Check the code and try again.' });
+    const room = rooms.get(String(m.code || '').toUpperCase().replace(/[^A-Z]/g, ''));
+    if (!room) return send(ws, { t: 'error', gone: m.t === 'rejoin', msg: m.t === 'rejoin' ? 'That game has ended. Ask the host for the new code.' : 'There is no game with that code. Check each letter with the host, or ask them to share the link.' });
     if (m.t === 'rejoin') {
       const player = room.players.find((p) => p.token === m.token);
       if (!player) return send(ws, { t: 'error', gone: true, msg: 'Please join the game again.' });
@@ -481,6 +492,15 @@ function onMessage(ws, m) {
       if (room.phase !== 'lobby' || player.mates.length >= MAX_MATES || !String(m.name || '').trim()) return;
       player.mates.push(cleanName(m.name, room));
       return broadcast(room);
+    case 'kick': {
+      // The host can clear out anyone who joined twice or is not playing.
+      const out = room.players.find((p) => p.id === m.id);
+      if (!isHost || room.phase !== 'lobby' || !out || out === player) return;
+      return removePlayer(room, out, 'The host removed you from the game. You can join again with the code.');
+    }
+    case 'leave':
+      if (room.phase === 'lobby' && !isHost) return removePlayer(room, player);
+      return;
     case 'removeMate':
       if (room.phase !== 'lobby') return;
       player.mates = player.mates.filter((n) => n !== m.name);
@@ -545,6 +565,6 @@ setInterval(() => {
       rooms.delete(code);
     }
   }
-}, 30000).unref();
+}, 10000).unref(); // a device that vanishes shows as lost within about 20 seconds
 
 server.listen(PORT, () => console.log(`Family Word Game listening on ${PORT}`));
