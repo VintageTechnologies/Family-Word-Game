@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const { PROMPTS, NAMED, PAIRS, DOUBLES, ORIGINALS, materialFor, shapeOf } = require('./prompts');
 const learn = require('./learn');
+const added = require('./added');
 const { buildCards, tally, bestAnswer, awards, MAX_STARS } = require('./scoring');
 
 const PORT = process.env.PORT || 3000;
@@ -13,6 +14,7 @@ const PUBLIC = path.join(__dirname, 'public');
 const MAX_PLAYERS = 16;
 const ROBOT = { id: 'small-e', name: 'Small-E' }; // the host, when he plays as a competitor
 const MAX_MATES = 5;
+const MAX_ADDED = 20;   // answers one device can add for Small-E in a game
 const YOUNG = 10;       // anyone under this age gets extra time
 const EXTRA_TIME = 0.5; // half as long again // extra people sharing one player's device
 const REVEAL_MS = 3500;
@@ -55,11 +57,22 @@ const server = http.createServer((req, res) => {
       devices: live.reduce((n, r) => n + r.players.filter((p) => p.ws).length, 0)
     }));
   }
+  if (url.pathname === '/api/added' && req.method === 'POST') {
+    let body = '';
+    req.on('data', (d) => { body += d; if (body.length > 4096) req.destroy(); });
+    req.on('end', () => {
+      let answer;
+      try { answer = added.owner(JSON.parse(body) || {}); } catch (err) { answer = [400, { error: 'Something went wrong. Try again.' }]; }
+      res.writeHead(answer[0], { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(answer[1]));
+    });
+    return;
+  }
   if (url.pathname === '/health') {
     res.writeHead(200, { 'Content-Type': 'text/plain' });
     return res.end('ok');
   }
-  const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+  const rel = url.pathname === '/' ? 'index.html' : url.pathname === '/answers' ? 'answers.html' : url.pathname.slice(1);
   const file = path.normalize(path.join(PUBLIC, rel));
   if (!file.startsWith(PUBLIC + path.sep)) {
     res.writeHead(403);
@@ -163,7 +176,6 @@ function resetGame(room) {
   room.robotUsed = [];
   room.borrowed = [];  // family answers Small-E has brought back: never learnt from
   room.templates = [];
-  room.misfits = new Set();
   room.questions = [];
   room.answers = {};
   room.done = new Set();
@@ -188,19 +200,22 @@ const robotCard = (room) => cardsNow(room).find((c) =>
 function learnFrom(room) {
   const card = robotCard(room);
   if (!card || !room.templates[room.q]) return;
+  // A line a player added is only learnt from once the owner has approved it.
+  if (room.added.some((a) => a.text === card.text) && !added.isApproved(card.text)) return;
   learn.record({
     answer: card.text,
     shape: shapeOf(room.templates[room.q]),
     stars: card.stars || 0,
     raters: card.raters,
-    downs: room.misfits.size,
-    devices: room.players.filter((p) => p.ws).length
+    // A thumbs-down is a score of 0: the answer did not fit the question.
+    downs: Object.values(room.ratings).filter((given) => given[cardsNow(room).indexOf(card)] === 0).length,
+    devices: card.raters
   });
 }
 // The cards a player scores: every one they did not write.
 const toScore = (room, p) => cardsNow(room).map((c, i) => (c.authors.includes(p.id) ? -1 : i)).filter((i) => i >= 0);
 const mayVote = (room, p) => toScore(room, p).length > 0;
-const finished = (room, p) => toScore(room, p).every((i) => (room.ratings[p.id] || {})[i]);
+const finished = (room, p) => toScore(room, p).every((i) => (room.ratings[p.id] || {})[i] !== undefined);
 const canVote = (room) => room.players.length >= MIN_SCORERS && room.players.some((p) => p.ws && mayVote(room, p));
 
 // What one player is allowed to see. Answers stay private while playing, and
@@ -234,6 +249,9 @@ function viewFor(room, player) {
   if (['playing', 'review', 'scores'].includes(room.phase)) {
     v.questions = room.questions;
   }
+  if (room.phase === 'lobby' || room.phase === 'scores') {
+    v.myAdded = room.added.filter((a) => a.player === player.id).map((a) => ({ text: a.text, by: a.by }));
+  }
   if (room.phase === 'playing') {
     // Younger players' devices run to the later time.
     v.endsAt = isYoung(player) ? room.lateEndsAt : room.endsAt;
@@ -260,8 +278,8 @@ function viewFor(room, player) {
       v.voted = scorers.filter((p) => finished(room, p)).length;
     }
     if (named && robotCard(room)) {
-      // Anyone can tell Small-E his answer did not fit the question.
-      v.misfit = { card: cardsNow(room).indexOf(robotCard(room)), count: room.misfits.size, mine: room.misfits.has(player.id) };
+      const credit = room.added.find((a) => a.text === robotCard(room).text);
+      if (credit) v.addedBy = credit.by;
     }
     if (named) {
       const wrote = new Set(cardsNow(room).flatMap((c) => c.authors));
@@ -296,8 +314,15 @@ function robotAnswer(room, question) {
     return parts.join(' + ');
   };
   // Lines written for this kind of question first; his general list is made of things.
+  const unusedOf = (list) => list.filter((a) => !room.robotUsed.includes(a));
+  // Something a player in this game added for him goes first, if it suits the question.
+  const mine = unusedOf(room.added.filter((a) => a.kind === shape).map((a) => a.text));
+  if (mine.length) return use(pick(mine));
   const own = () => {
     let fresh = materialFor(question, room.robotUsed);
+    const extra = unusedOf(added.approved(shape));
+    if (shape === 'thing') fresh = unusedOf(ORIGINALS);
+    fresh = fresh.concat(extra);
     if (!fresh.length && shape !== 'thing' && shape !== 'pair') fresh = materialFor(question, []);
     if (!fresh.length) fresh = ORIGINALS.filter((a) => !room.robotUsed.includes(a));
     if (!fresh.length) { room.robotUsed = []; fresh = ORIGINALS; }
@@ -397,7 +422,6 @@ function endRound(room) {
 function stageQuestion(room) {
   room.revealed = 0;
   room.ratings = {};
-  room.misfits = new Set();
   room.stage = cardsNow(room).length ? 'reveal' : 'names';
   if (room.stage === 'names') remember(room);
 }
@@ -510,7 +534,7 @@ function onMessage(ws, m) {
   if (m.t === 'create') {
     const code = makeCode();
     const player = newPlayer(cleanName(m.name));
-    const room = { code, players: [player], hostId: player.id, settings: { ...DEFAULTS }, timer: null };
+    const room = { code, players: [player], hostId: player.id, settings: { ...DEFAULTS }, timer: null, added: [] };
     describe(player, m, room);
     resetGame(room);
     rooms.set(code, room);
@@ -552,6 +576,18 @@ function onMessage(ws, m) {
       if (!isHost || room.phase !== 'lobby') return;
       applySettings(room, m.settings);
       return broadcast(room);
+    case 'addAnswer': {
+      // An answer for Small-E to use, recorded with the name of whoever added it.
+      if (room.phase !== 'lobby' && room.phase !== 'scores') return;
+      const text = String(m.text || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      const by = peopleOf(player).includes(m.by) ? m.by : player.name;
+      if (text.length < 2 || text.includes(' + ') || !added.KINDS.includes(m.kind)) return;
+      if (room.added.filter((a) => a.player === player.id).length >= MAX_ADDED) return;
+      if (room.added.some((a) => a.text.toLowerCase() === text.toLowerCase())) return;
+      room.added.push({ text, kind: m.kind, by, player: player.id });
+      added.add({ text, kind: m.kind, by, game: room.code });
+      return broadcast(room);
+    }
     case 'addMate':
       if (room.phase !== 'lobby' || player.mates.length >= MAX_MATES || !String(m.name || '').trim()) return;
       {
@@ -582,18 +618,12 @@ function onMessage(ws, m) {
     case 'endRound':
       if (!isHost) return;
       return endRound(room);
-    case 'misfit':
-      // A thumbs-down for Small-E's answer, once everyone can see it was his.
-      if (room.phase !== 'review' || room.stage !== 'names' || !robotCard(room)) return;
-      if (m.on === false) room.misfits.delete(player.id);
-      else room.misfits.add(player.id);
-      return broadcast(room);
     case 'rate': {
       if (room.phase !== 'review' || room.stage !== 'vote') return;
       const card = cardsNow(room)[m.card];
       const stars = Number(m.stars);
       if (!card || card.authors.includes(player.id)) return; // no scoring your own answer
-      if (!Number.isInteger(stars) || stars < 1 || stars > MAX_STARS) return;
+      if (!Number.isInteger(stars) || stars < 0 || stars > MAX_STARS) return;
       (room.ratings[player.id] = room.ratings[player.id] || {})[m.card] = stars;
       // Scoring closes by itself once everyone has scored every answer.
       if (room.players.filter((p) => p.ws && mayVote(room, p)).every((p) => finished(room, p))) showNames(room);

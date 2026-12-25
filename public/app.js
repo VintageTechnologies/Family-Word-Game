@@ -280,6 +280,30 @@
       </section>`;
   }
 
+  // Anyone can hand Small-E an answer, before the game or between rounds.
+  const KINDS = [['thing', 'A thing'], ['said', 'Something somebody would say'], ['place', 'A place'], ['reason', 'A reason or excuse'],
+    ['doing', 'Something people do'], ['food', 'A food or flavour'], ['title', 'A name or title']];
+  const gift = { text: '', kind: 'thing', by: '' };
+  function giftCard() {
+    if (!state.settings.robot) return '';
+    const team = [me().name, ...me().mates];
+    if (!team.includes(gift.by)) gift.by = team[0];
+    const mine = state.myAdded || [];
+    return `
+      <div class="card gift">
+        <h2>Add your own answers</h2>
+        <p class="muted">Give Small-E something funny to say. He'll use it when a question suits it. The game's owner can see what you add and who added it.</p>
+        <label for="gtext">The answer</label>
+        <input type="text" id="gtext" data-gift="text" maxlength="60" autocomplete="off" value="${esc(gift.text)}" placeholder="Grandad's other caravan">
+        <label for="gkind">What kind of answer is it?</label>
+        <select id="gkind" data-gift="kind">${KINDS.map(([k, label]) => option(k, label, gift.kind)).join('')}</select>
+        ${team.length > 1 ? `<label for="gby">Who is adding it?</label>
+        <select id="gby" data-gift="by">${team.map((n) => option(esc(n), esc(n), esc(gift.by))).join('')}</select>` : ''}
+        <button class="ghost gap" data-act="addAnswer">Add answer</button>
+        ${mine.length ? `<p class="muted">Added from this device:</p><ul class="given">${mine.map((g) => `<li>${esc(g.text)} <span class="muted">· ${esc(g.by)}</span></li>`).join('')}</ul>` : ''}
+      </div>`;
+  }
+
   function option(value, label, current) {
     return `<option value="${value}"${String(value) === String(current) ? ' selected' : ''}>${label}</option>`;
   }
@@ -361,6 +385,7 @@
           <button class="green" data-act="addMate">Add</button>
         </div>` : ''}
       </div>
+      ${giftCard()}
       ${settings}
       <button class="ghost gap" data-act="leave">Leave</button>`;
   }
@@ -401,10 +426,10 @@
           <li><strong>Then check your answers.</strong> After the last question you see all your answers on one page and can fill in any you passed.</li>
           <li><strong>You have ${timerText()} for the whole round.</strong> Tap "I've finished" when you're happy.</li>
           <li><strong>The big reveal.</strong> ${esc(hostOnly())} turns the answers over one at a time. Nobody knows who wrote what.</li>
-          <li><strong>Score every answer.</strong> On your own device, give each answer from one to five stars for how funny it is. You can't score your own. Then the names are revealed.</li>
+          <li><strong>Score every answer.</strong> On your own device, give each answer one to five stars for how funny it is: tap, or slide your finger along. If it doesn't fit the question, give it a thumbs-down, worth nothing. You can't score your own. Then the names are revealed.</li>
           <li><strong>Every star is a point.</strong> Your score is all the stars everyone gave your answers. If two of you wrote the same answer, you both get its stars.</li>
           ${s.questions >= 5 ? '<li><strong>Two gaps?</strong> Fill them both or it counts as a pass.</li>' : ''}
-          ${s.robot ? '<li><strong>Small-E plays too.</strong> One answer on every question is his. Score it like any other, and try not to lose to a robot. If his answer doesn\'t fit the question, give it a thumbs-down when the names come up. He learns from it.</li>' : ''}
+          ${s.robot ? '<li><strong>Small-E plays too.</strong> One answer on every question is his. Score it like any other, and try not to lose to a robot. He learns from your scores.</li>' : ''}
           <li><strong>Awards at the end.</strong> Funniest answer of the game, and a few you might not want.</li>
         </ol>
         <p class="muted gap">${s.rounds} round${s.rounds === 1 ? '' : 's'}. Most points wins.</p>
@@ -513,14 +538,15 @@
       body = quip(!state.revealed ? 'ready' : left ? 'turning' : state.canVote ? 'allOut' : 'noVote') + body;
     } else if (state.stage === 'vote') {
       const mine = state.myRatings;
-      const left = cards.filter((c, i) => !c.mine && !mine[i]).length;
+      const left = cards.filter((c, i) => !c.mine && mine[i] === undefined).length;
       body = `
-        <p class="votehint">${left ? 'How funny is each one? Tap the stars. You can\'t score your own.' : 'All scored. You can change them until scoring closes.'}</p>
+        <p class="votehint">${left ? 'How funny is each one? Tap or slide along the stars. You can\'t score your own.' : 'All scored. You can change them until scoring closes.'}</p>
         <div class="cards">${cards.map((c, i) => `
-          <div class="acard rate${c.mine ? ' mine' : ''}${mine[i] ? ' rated' : ''}">
+          <div class="acard rate${c.mine ? ' mine' : ''}${mine[i] === undefined ? '' : ' rated'}">
             <div class="atext">${esc(c.text)}</div>
             ${c.mine ? '<span class="tag">Yours</span>' : `<div class="starrow" role="group" aria-label="Stars for this answer">${[1, 2, 3, 4, 5].map((n) => `
-              <button class="star${mine[i] >= n ? ' on' : ''}" data-act="rate" data-i="${i}" data-n="${n}" aria-label="${n} star${n === 1 ? '' : 's'}" aria-pressed="${mine[i] === n}">★</button>`).join('')}</div>`}
+              <button class="star${mine[i] >= n ? ' on' : ''}" data-act="rate" data-i="${i}" data-n="${n}" aria-label="${n} star${n === 1 ? '' : 's'}" aria-pressed="${mine[i] === n}">★</button>`).join('')}</div>
+            <button class="down${mine[i] === 0 ? ' on' : ''}" data-act="rate" data-i="${i}" data-n="0" aria-pressed="${mine[i] === 0}">👎 Doesn't fit</button>`}
           </div>`).join('')}</div>
         <p class="votehint">${state.voted} of ${state.voters} have finished scoring</p>`;
       button = 'Close the scoring';
@@ -528,13 +554,12 @@
     } else {
       const sorted = cards.slice().sort((a, b) => b.points - a.points);
       const top = sorted.length ? sorted[0].points : 0;
-      const his = state.misfit ? cards[state.misfit.card] : null;
+      const his = state.addedBy ? cards.find((c) => c.authors.length === 1 && c.authors[0] === 'small-e') : null;
       body = sorted.length ? `<div class="cards">${sorted.map((c) => `
           <div class="acard named${c.points === top && top > 0 ? ' win' : ''}">
             <div class="atext">${esc(c.text)}</div>
-            <div class="by">${c.authors.map(tile).join(' ')}</div>
+            <div class="by">${c.authors.map(tile).join(' ')}${c === his && state.addedBy ? ` <span class="credit">from ${esc(state.addedBy)}</span>` : ''}</div>
             <div class="stars">${c.points ? '★ ' + c.points : '–'}</div>
-            ${c === his ? `<button class="misfit${state.misfit.mine ? ' on' : ''}" data-act="misfit" aria-pressed="${state.misfit.mine}">👎 Doesn't fit the question${state.misfit.count ? ' · ' + state.misfit.count : ''}</button>` : ''}
           </div>`).join('')}</div>`
         : '<div class="card center"><p class="muted">Nobody answered this one.</p></div>';
       if (state.passed.length) {
@@ -583,6 +608,7 @@
         <p class="by">${esc(state.best.names)} · ★ ${state.best.points}</p>
       </div>` : ''}
       <div class="card">${board()}</div>
+      ${giftCard()}
       ${state.round === state.settings.rounds - 1 ? '<p class="votehint">Last round next. Still anyone\'s game.</p>' : ''}
       ${isHost()
         ? '<button class="green" data-act="next">Next round</button>'
@@ -616,7 +642,42 @@
 
   const SCREENS = { lobby, rules, reveal, playing, review, scores, results };
 
+  // Sliding a finger along the stars sets the score, like a slider. Nothing is sent until
+  // the finger lifts, and the screen is not redrawn under it.
+  let slide = null;
+  const starAt = (x) => {
+    const stars = [...slide.row.children];
+    return Math.max(1, stars.filter((s) => s.getBoundingClientRect().left <= x).length);
+  };
+  const paint = (n) => [...slide.row.children].forEach((s, i) => s.classList.toggle('on', i < n));
+  app.addEventListener('pointerdown', (ev) => {
+    const row = ev.target.closest('.starrow');
+    if (row && ev.isPrimary) slide = { row, x: ev.clientX, moved: false, late: false };
+  });
+  window.addEventListener('pointermove', (ev) => {
+    if (!slide || !ev.isPrimary || (!slide.moved && Math.abs(ev.clientX - slide.x) < 8)) return;
+    slide.moved = true;
+    slide.n = starAt(ev.clientX);
+    paint(slide.n);
+  });
+  const endSlide = (ev) => {
+    if (!slide || !ev.isPrimary) return;
+    const { moved, n, row, late } = slide;
+    slide = null;
+    if (moved && ev.type === 'pointerup') {
+      const i = Number(row.firstElementChild.dataset.i);
+      slid = Date.now();
+      if (state && state.stage === 'vote') send({ t: 'rate', card: i, stars: n });
+    }
+    // Leave a plain tap's button in place until its click has landed.
+    if (late || moved) setTimeout(render, moved ? 0 : 60);
+  };
+  let slid = 0;
+  window.addEventListener('pointerup', endSlide);
+  window.addEventListener('pointercancel', endSlide);
+
   function render() {
+    if (slide) { slide.late = true; return; }
     app.dataset.phase = state ? state.phase : 'enter';
     if (!state) {
       viewKey = '';
@@ -643,14 +704,20 @@
       return drawPlaying();
     }
     // Someone joining must not wipe a name that is half typed.
+    const at = document.activeElement;
+    const active = at && at.id;
+    const caret = at && at.type === 'text' ? [at.selectionStart, at.selectionEnd] : null;
     const box = document.getElementById('mate');
-    const typed = box ? { value: box.value, focus: document.activeElement === box } : null;
+    const typed = box ? { value: box.value, focus: false } : null;
     if (state.phase !== 'lobby') { confirming = false; seen = null; news = ''; }
     app.innerHTML = SCREENS[state.phase]();
     const again = document.getElementById('mate');
     if (typed && again) {
       again.value = typed.value;
-      if (typed.focus) again.focus();
+    }
+    if (['mate', 'lobbyAge', 'gtext'].includes(active) && document.getElementById(active)) {
+      document.getElementById(active).focus();
+      if (caret) document.getElementById(active).setSelectionRange(...caret);
     }
     if (changed || (state.phase === 'review' && app.dataset.turn !== state.q + ':' + state.stage)) {
       window.scrollTo(0, 0);
@@ -768,7 +835,12 @@
       document.getElementById('confirm').scrollIntoView({ block: 'center' });
     },
     go() { send({ t: 'start' }); },
-    misfit() { send({ t: 'misfit', on: !state.misfit.mine }); },
+    addAnswer() {
+      const text = gift.text.trim();
+      if (text.length < 2 || !send({ t: 'addAnswer', ...gift, text })) return;
+      gift.text = '';
+      document.getElementById('gtext').value = '';
+    },
     wait() { confirming = false; render(); },
     kick(btn) {
       if (confirm('Remove ' + nameOf(btn.dataset.id) + ' from the game?')) send({ t: 'kick', id: btn.dataset.id });
@@ -798,7 +870,10 @@
       sendAnswers();
       send({ t: 'endRound' });
     },
-    rate(btn) { send({ t: 'rate', card: Number(btn.dataset.i), stars: Number(btn.dataset.n) }); },
+    rate(btn) {
+      if (Date.now() - slid < 300) return; // the click that follows a slide
+      send({ t: 'rate', card: Number(btn.dataset.i), stars: Number(btn.dataset.n) });
+    },
     next() { send({ t: 'next' }); }
   };
 
@@ -814,6 +889,7 @@
 
   app.addEventListener('input', (ev) => {
     const el = ev.target;
+    if (el.dataset.gift) { gift[el.dataset.gift] = el.value; return; }
     if (el.dataset.entry) {
       entry[el.dataset.entry] = el.value;
       // An old warning goes as soon as they start correcting it.
@@ -849,6 +925,7 @@
     if (ev.key !== 'Enter') return;
     if (ev.target.id === 'cur' && document.getElementById('cur2')) return document.getElementById('cur2').focus();
     if (ev.target.id === 'cur' || ev.target.id === 'cur2') return actions.nextQ();
+    if (ev.target.id === 'gtext') return actions.addAnswer();
     if (ev.target.id === 'code') return actions.join();
     if (ev.target.id === 'name') return document.getElementById('age').focus();
     if (ev.target.dataset.entry === 'mate' || ev.target.id === 'mateAge') return actions.keepMate();

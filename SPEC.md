@@ -1,13 +1,15 @@
-# Funny Vs Family — Specification Rev M
+# Funny Vs Family — Specification Rev N
 
 Status: approved, 25 December 2026. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
+
+Changes from Rev M, requested 25 December 2026: players can add their own answers for Small-E, in the waiting room and between rounds, choosing what kind of answer it is. Each is recorded with who added it, when and in which game. It is used straight away in that game when a question suits it, and credited when names are revealed. The owner's private page at /answers, behind a passcode the owner chooses on first visit, lists every added answer with who added it; other games only use an answer once the owner approves it there. Players are told the owner can see what they add. Typed answers to questions are still not kept. Needs DATA_DIR on a Railway volume to last between releases. Small-E's learning keeps a line a player added only once the owner has approved it.
 
 Changes from Rev L, requested 25 December 2026: joining is two steps. Step 1, "Who's playing?": your name, your age (optional), anyone else on your team with their ages, then Join a game or Host a new game. Step 2: enter the game code. An invitation link fills the code in. The host sees each team arrive in the waiting room and starts when everyone is in. The device remembers step 1 for next time. Ages are optional, are kept only in memory for the game, and are never sent to other devices. A device with anyone under 10 gets half as long again on the timer; other devices lock when their own time is up.
 
 Changes from Rev K, requested 25 December 2026, from the first family game with Small-E:
 
 - Small-E works out what kind of answer each question wants (something said, a place, a reason, something done, a food, a name or title, or a thing) and answers with a line of that kind. He only brings back a family answer where a thing fits.
-- When names are revealed, every device can give Small-E's own answer a thumbs-down, "Doesn't fit the question". It is not offered earlier, because that would show which answer is his.
+- Every answer being scored has a thumbs-down, "Doesn't fit". It is worth no points and counts as that device's score. It is on every card, so it does not show which answer is Small-E's, and for his it is what he learns relevance from. Stars can be tapped or slid along.
 - Small-E learns across games. For each of his lines he keeps the stars it received and the thumbs-downs for each kind of question. A line most of the room thumbs down is not used for that kind of question again; lines that score well are chosen more often; a line scored often and poorly is nearly retired.
 - What he keeps: his own line, the kind of question, star totals and thumbs-down counts. No names, no questions with names in them, and nothing a player wrote.
 - The learning is saved to DATA_DIR when that is set (a Railway volume). Without it, it lasts only until the next release or restart.
