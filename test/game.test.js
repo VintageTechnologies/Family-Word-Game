@@ -234,7 +234,7 @@ test('people sharing a device all appear in the questions', async () => {
     dad.send({ t: 'next' });
     const round = await dad.until((s) => s.phase === 'playing');
     assert.strictEqual(round.questions.filter((q) => gaps(q) === 2).length, 1, 'one question has two gaps');
-    const about = round.questions.filter((q) => !PROMPTS.includes(q) && gaps(q) < 2).join(' | ');
+    const about = round.questions.filter((q) => !PROMPTS.includes(q)).join(' | ');
     for (const name of ['Dad', 'Lydia', 'Nan']) assert.ok(about.includes(name), name + ' is missing from ' + about);
     for (const d of [dad, nan]) d.ws.close();
   } finally {
@@ -394,7 +394,7 @@ test('ages stay private, teams arrive with the player, and under-10s get extra t
   }
 });
 
-test('added answers are recorded with who added them, and only the owner sees the list', async () => {
+test('players write their own questions, asked in their game only, and the owner sees who wrote them', async () => {
   const fs = require('node:fs');
   const port = PORT + 5;
   const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'fvf-'));
@@ -404,80 +404,89 @@ test('added answers are recorded with who added them, and only the owner sees th
     await new Promise((resolve) => s.stdout.once('data', resolve));
     return s;
   };
+  const stop = async (s) => {
+    if (s.exitCode !== null || s.signalCode) return;
+    s.kill();
+    await new Promise((resolve) => s.once('exit', resolve));
+  };
   const api = async (body) => {
     const r = await fetch(`http://localhost:${port}/api/added`, { method: 'POST', body: JSON.stringify(body) });
     return { status: r.status, ...(await r.json()) };
   };
-  const play = async (d) => {
+  const begin = async (d) => {
     d.send({ t: 'start' });
     await d.until((s) => s.phase === 'rules');
     d.send({ t: 'next' });
-    await d.until((s) => s.phase === 'playing');
-    d.send({ t: 'done' });
-    const seen = [];
-    for (let q = 0; q < 10; q++) {
-      await d.until((s) => s.phase === 'review' && s.q === q);
-      while (d.state.q === q && d.state.phase === 'review' && d.state.stage !== 'names') {
-        const at = JSON.stringify([d.state.stage, d.state.revealed]);
-        assert.strictEqual(d.state.addedBy, undefined, 'no credit before the names');
-        d.send({ t: 'next' });
-        await d.until((s) => JSON.stringify([s.stage, s.revealed]) !== at);
-      }
-      seen.push({ text: d.state.cards[0].text, by: d.state.addedBy });
-      d.send({ t: 'next' });
-    }
-    await d.until((s) => s.phase === 'results');
-    return seen;
+    return d.until((s) => s.phase === 'playing');
   };
   let server = await run();
   try {
     const dad = device(port);
-    await dad.open;
+    const nan = device(port);
+    await Promise.all([dad.open, nan.open]);
     dad.send({ t: 'create', name: 'Dad', mates: [{ name: 'Lydia' }] });
-    dad.send({ t: 'settings', settings: { rounds: 1, questions: 10 } });
-    for (const kind of ['thing', 'said', 'place', 'reason', 'doing', 'food', 'title']) dad.send({ t: 'addAnswer', text: 'Mine ' + kind, kind, by: 'Lydia' });
-    dad.send({ t: 'addAnswer', text: 'mine thing', kind: 'thing' }); // the same again
-    dad.send({ t: 'addAnswer', text: 'Nonsense', kind: 'nope' });
-    dad.send({ t: 'addAnswer', text: 'Pretending', kind: 'title', by: 'Nan' }); // Nan is not on this device
-    const lobby = await dad.until((s) => s.myAdded && s.myAdded.length === 8);
-    assert.deepStrictEqual(lobby.myAdded[7], { text: 'Pretending', by: 'Dad' });
-    const used = (await play(dad)).filter((s) => s.by);
-    assert.ok(used.length, 'Small-E used something they added');
-    assert.ok(used.every((s) => s.by === (s.text === 'Pretending' ? 'Dad' : 'Lydia')));
+    dad.send({ t: 'settings', settings: { rounds: 2, questions: 3 } });
+    const { code } = await dad.until((s) => s.phase === 'lobby' && s.settings.questions === 3);
+    nan.send({ t: 'join', code, name: 'Nan' });
+    await nan.until((s) => s.phase === 'lobby');
+    for (const n of ['one', 'two', 'three']) dad.send({ t: 'addQuestion', text: `Lydia's  question ${n}`, by: 'Lydia' });
+    dad.send({ t: 'addQuestion', text: "LYDIA'S question one" });     // the same again
+    dad.send({ t: 'addQuestion', text: 'A __ B __ C __ D' });          // too many gaps
+    dad.send({ t: 'addQuestion', text: '  ' });
+    await dad.until((s) => s.addedCount === 3);
+    nan.send({ t: 'addQuestion', text: 'My {name} + ___ = ____', by: 'Lydia' }); // Lydia is not on this device
+    await dad.until((s) => s.addedCount === 4);
+    assert.strictEqual(dad.state.myAdded.length, 3);
+    await nan.until((s) => s.addedCount === 4);
+    assert.deepStrictEqual(nan.state.myAdded, [{ text: 'My name + ________ = ________', by: 'Nan', asked: false }]);
+    assert.ok(!JSON.stringify(nan.state).includes("Lydia's question"), 'nobody sees another device\'s questions early');
+
+    const one = await begin(dad);
+    assert.strictEqual(one.questions.length, 3);
+    assert.ok(one.questions.includes('My name + ________ = ________'), 'every device gets a turn');
+    one.questions.forEach((q, i) => assert.strictEqual(one.questionBy[i], q.startsWith('Lydia') ? 'Lydia' : 'Nan'));
+
+    // Round two asks the one left over, then goes back to the game's own questions.
+    dad.send({ t: 'endRound' });
+    while (dad.state.phase !== 'scores') {
+      const was = JSON.stringify([dad.state.phase, dad.state.q, dad.state.stage, dad.state.revealed]);
+      if (dad.state.phase === 'review') dad.send({ t: 'next' });
+      await dad.until((s) => JSON.stringify([s.phase, s.q, s.stage, s.revealed]) !== was);
+    }
+    assert.strictEqual(dad.state.addedCount, 1);
+    dad.send({ t: 'next' });
+    const two = await dad.until((s) => s.phase === 'playing' && s.round === 2);
+    assert.strictEqual(two.questionBy.filter((b) => b === 'Lydia').length, 1);
+    assert.strictEqual(two.questionBy.filter((b) => b === null).length, 2);
+    assert.ok(!two.questions.some((q) => one.questions.includes(q)));
 
     assert.strictEqual((await api({ action: 'list', pass: 'guess' })).status, 403);
     assert.strictEqual((await api({ action: 'claim', pass: 'short' })).status, 400);
-    assert.strictEqual((await api({ action: 'claim', pass: 'test passcode' })).answers.length, 8);
+    assert.strictEqual((await api({ action: 'claim', pass: 'test passcode' })).questions.length, 4);
     assert.strictEqual((await api({ action: 'claim', pass: 'somebody else' })).status, 403);
     const bad = await api({ action: 'list', pass: 'somebody else' });
-    assert.ok(bad.status === 403 && !bad.answers);
-    const { answers } = await api({ action: 'list', pass: 'test passcode' });
-    assert.deepStrictEqual([answers[0].text, answers[0].by, answers[0].approved], ['Mine thing', 'Lydia', false]);
-    await api({ action: 'approve', pass: 'test passcode', id: answers[0].id });
-    await api({ action: 'remove', pass: 'test passcode', id: answers[1].id });
-    assert.ok(!fs.readFileSync(path.join(dir, 'added-answers.json'), 'utf8').includes('test passcode'), 'the passcode is not stored');
+    assert.ok(bad.status === 403 && !bad.questions);
+    const { questions } = await api({ action: 'list', pass: 'test passcode' });
+    assert.deepStrictEqual([questions[0].text, questions[0].by, questions[0].game], ["Lydia's question one", 'Lydia', code]);
+    await api({ action: 'remove', pass: 'test passcode', id: questions[0].id });
+    assert.ok(!fs.readFileSync(path.join(dir, 'added-questions.json'), 'utf8').includes('test passcode'), 'the passcode is not stored');
 
-    // Another game, after a restart: nothing unapproved turns up, and the list is still there.
+    // After a restart the list is still there, and another game never gets these questions.
     dad.ws.close();
-    server.kill();
-    await new Promise((resolve) => server.once('exit', resolve));
+    nan.ws.close();
+    await stop(server);
     server = await run();
-    const nan = device(port);
-    await nan.open;
-    nan.send({ t: 'create', name: 'Nan' });
-    nan.send({ t: 'settings', settings: { rounds: 1, questions: 10 } });
-    await nan.until((s) => s.settings.questions === 10);
-    const texts = (await play(nan)).map((s) => s.text);
-    assert.ok(texts.every((t) => !/^Pretending$|^Mine (?!thing)/.test(t)), texts.join());
-    assert.strictEqual((await api({ action: 'list', pass: 'test passcode' })).answers.length, 7);
+    const sis = device(port);
+    await sis.open;
+    sis.send({ t: 'create', name: 'Sis' });
+    await sis.until((s) => s.phase === 'lobby');
+    assert.ok((await begin(sis)).questionBy.every((b) => b === null));
+    assert.strictEqual((await api({ action: 'list', pass: 'test passcode' })).questions.length, 3);
     for (let i = 0; i < 10; i++) await api({ action: 'list', pass: 'wrong' + i });
     assert.strictEqual((await api({ action: 'list', pass: 'test passcode' })).status, 429, 'guessing is slowed down');
-    nan.ws.close();
+    sis.ws.close();
   } finally {
-    if (server.exitCode === null) {
-      server.kill();
-      await new Promise((resolve) => server.once('exit', resolve));
-    }
+    await stop(server);
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

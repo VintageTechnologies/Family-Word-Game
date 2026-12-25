@@ -14,7 +14,7 @@ const PUBLIC = path.join(__dirname, 'public');
 const MAX_PLAYERS = 16;
 const ROBOT = { id: 'small-e', name: 'Small-E' }; // the host, when he plays as a competitor
 const MAX_MATES = 5;
-const MAX_ADDED = 20;   // answers one device can add for Small-E in a game
+const MAX_ADDED = 20;   // questions one device can add to a game
 const YOUNG = 10;       // anyone under this age gets extra time
 const EXTRA_TIME = 0.5; // half as long again // extra people sharing one player's device
 const REVEAL_MS = 3500;
@@ -72,7 +72,7 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/plain' });
     return res.end('ok');
   }
-  const rel = url.pathname === '/' ? 'index.html' : url.pathname === '/answers' ? 'answers.html' : url.pathname.slice(1);
+  const rel = url.pathname === '/' ? 'index.html' : url.pathname === '/questions' ? 'questions.html' : url.pathname.slice(1);
   const file = path.normalize(path.join(PUBLIC, rel));
   if (!file.startsWith(PUBLIC + path.sep)) {
     res.writeHead(403);
@@ -200,8 +200,6 @@ const robotCard = (room) => cardsNow(room).find((c) =>
 function learnFrom(room) {
   const card = robotCard(room);
   if (!card || !room.templates[room.q]) return;
-  // A line a player added is only learnt from once the owner has approved it.
-  if (room.added.some((a) => a.text === card.text) && !added.isApproved(card.text)) return;
   learn.record({
     answer: card.text,
     shape: shapeOf(room.templates[room.q]),
@@ -248,9 +246,11 @@ function viewFor(room, player) {
   }
   if (['playing', 'review', 'scores'].includes(room.phase)) {
     v.questions = room.questions;
+    v.questionBy = room.questionBy;
   }
   if (room.phase === 'lobby' || room.phase === 'scores') {
-    v.myAdded = room.added.filter((a) => a.player === player.id).map((a) => ({ text: a.text, by: a.by }));
+    v.myAdded = room.added.filter((a) => a.player === player.id).map((a) => ({ text: a.text, by: a.by, asked: a.asked }));
+    v.addedCount = room.added.filter((a) => !a.asked).length;
   }
   if (room.phase === 'playing') {
     // Younger players' devices run to the later time.
@@ -276,10 +276,6 @@ function viewFor(room, player) {
       const scorers = room.players.filter((p) => p.ws && mayVote(room, p));
       v.voters = scorers.length;
       v.voted = scorers.filter((p) => finished(room, p)).length;
-    }
-    if (named && robotCard(room)) {
-      const credit = room.added.find((a) => a.text === robotCard(room).text);
-      if (credit) v.addedBy = credit.by;
     }
     if (named) {
       const wrote = new Set(cardsNow(room).flatMap((c) => c.authors));
@@ -314,15 +310,8 @@ function robotAnswer(room, question) {
     return parts.join(' + ');
   };
   // Lines written for this kind of question first; his general list is made of things.
-  const unusedOf = (list) => list.filter((a) => !room.robotUsed.includes(a));
-  // Something a player in this game added for him goes first, if it suits the question.
-  const mine = unusedOf(room.added.filter((a) => a.kind === shape).map((a) => a.text));
-  if (mine.length) return use(pick(mine));
   const own = () => {
     let fresh = materialFor(question, room.robotUsed);
-    const extra = unusedOf(added.approved(shape));
-    if (shape === 'thing') fresh = unusedOf(ORIGINALS);
-    fresh = fresh.concat(extra);
     if (!fresh.length && shape !== 'thing' && shape !== 'pair') fresh = materialFor(question, []);
     if (!fresh.length) fresh = ORIGINALS.filter((a) => !room.robotUsed.includes(a));
     if (!fresh.length) { room.robotUsed = []; fresh = ORIGINALS; }
@@ -344,8 +333,15 @@ function startRound(room) {
   clearTimeout(room.timer);
   room.round += 1;
 
-  // About half the questions are about the people playing, sharing the names round fairly.
-  const count = room.settings.questions;
+  // Questions the players wrote come first, taking turns between devices if there are too many.
+  const turns = {};
+  const theirs = shuffle(room.added.filter((a) => !a.asked))
+    .map((a) => ({ a, turn: (turns[a.player] = (turns[a.player] || 0) + 1) }))
+    .sort((x, y) => x.turn - y.turn).slice(0, room.settings.questions).map((x) => x.a);
+  for (const a of theirs) a.asked = true;
+
+  // About half the rest are about the people playing, sharing the names round fairly.
+  const count = room.settings.questions - theirs.length;
   const unused = (list, n) => {
     let fresh = list.filter((c) => !room.usedPrompts.includes(c));
     if (fresh.length < n) {
@@ -373,12 +369,15 @@ function startRound(room) {
   // One question a round has two gaps to fill.
   const doubles = count - aboutUs >= 2 ? 1 : 0;
   // The wording without names is kept beside each question: it is what Small-E learns from.
-  room.templates = shuffle([
-    ...unused(PAIRS, pairs),
+  const list = shuffle([
+    ...theirs.map((a) => ({ q: a.text, by: a.by })),
+    ...[...unused(PAIRS, pairs),
     ...unused(NAMED, aboutUs - pairs),
     ...unused(DOUBLES, doubles),
-    ...unused(PROMPTS, count - aboutUs - doubles)
+    ...unused(PROMPTS, count - aboutUs - doubles)].map((q) => ({ q, by: null }))
   ]);
+  room.templates = list.map((x) => x.q);
+  room.questionBy = list.map((x) => x.by);
   room.questions = room.templates.map((q) => (q.includes('{name}') ? fill(q) : q));
   room.robotAnswers = room.settings.robot ? room.templates.map((q) => robotAnswer(room, q)) : [];
 
@@ -576,16 +575,17 @@ function onMessage(ws, m) {
       if (!isHost || room.phase !== 'lobby') return;
       applySettings(room, m.settings);
       return broadcast(room);
-    case 'addAnswer': {
-      // An answer for Small-E to use, recorded with the name of whoever added it.
+    case 'addQuestion': {
+      // A question for this game, recorded with the name of whoever wrote it.
       if (room.phase !== 'lobby' && room.phase !== 'scores') return;
-      const text = String(m.text || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      const text = String(m.text || '').replace(/[{}]/g, '').replace(/_{2,}/g, '________')
+        .replace(/\s+/g, ' ').trim().slice(0, 140);
       const by = peopleOf(player).includes(m.by) ? m.by : player.name;
-      if (text.length < 2 || text.includes(' + ') || !added.KINDS.includes(m.kind)) return;
+      if (text.length < 4 || (text.match(/_{4,}/g) || []).length > 2) return;
       if (room.added.filter((a) => a.player === player.id).length >= MAX_ADDED) return;
       if (room.added.some((a) => a.text.toLowerCase() === text.toLowerCase())) return;
-      room.added.push({ text, kind: m.kind, by, player: player.id });
-      added.add({ text, kind: m.kind, by, game: room.code });
+      room.added.push({ text, by, player: player.id, asked: false });
+      added.add({ text, by, game: room.code });
       return broadcast(room);
     }
     case 'addMate':

@@ -18,7 +18,7 @@ The agreed specification is in [SPEC.md](SPEC.md).
 - Add the people sharing your device; you answer as a team and all of you can be named in the questions
 - Small-E can play too, with his own answers and score; rounds of five or more questions include a two-gap challenge
 - /status shows how many games are in play
-- Players can add answers for Small-E; the owner sees who added what, and approves them for other games, at /answers
+- Players can write questions for their own game; the owner sees who wrote what at /questions
 - Small-E learns from stars and thumbs-downs. Set DATA_DIR to a folder on a volume to keep what he learns between releases
 - Players keep the same order and their own colour on every screen
 - A device that drops out can rejoin without losing its answers

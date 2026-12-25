@@ -1,17 +1,15 @@
-// Answers people have added for Small-E, with who added them, and the owner's private list.
-// An answer is used straight away in the game it was added in. Other games only get it once
-// the owner approves it, so a stranger cannot put words into your family's game.
+// Questions players have written for their own games, with who added them, and the owner's
+// private list. A question is only ever asked in the game it was added in.
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const FILE = process.env.DATA_DIR ? path.join(process.env.DATA_DIR, 'added-answers.json') : null;
-const KINDS = ['thing', 'said', 'place', 'reason', 'doing', 'food', 'title'];
+const FILE = process.env.DATA_DIR ? path.join(process.env.DATA_DIR, 'added-questions.json') : null;
 const MAX = 3000;
 const MAX_WRONG = 10;            // wrong passcodes allowed...
 const WINDOW = 15 * 60 * 1000;   // ...in this long
 
-let data = { owner: null, answers: [] };
+let data = { owner: null, questions: [] };
 let wrong = [];
 if (FILE) {
   try { data = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch (err) {
@@ -27,16 +25,13 @@ function save() {
   fs.renameSync(FILE + '.tmp', FILE);
 }
 
-function add({ text, kind, by, game }) {
-  if (data.answers.length >= MAX) return null;
-  const entry = { id: crypto.randomBytes(6).toString('hex'), text, kind, by, game, at: Date.now(), approved: false };
-  data.answers.push(entry);
+function add({ text, by, game }) {
+  if (data.questions.length >= MAX) return null;
+  const entry = { id: crypto.randomBytes(6).toString('hex'), text, by, game, at: Date.now() };
+  data.questions.push(entry);
   save();
   return entry;
 }
-
-const approved = (kind) => data.answers.filter((a) => a.approved && a.kind === kind).map((a) => a.text);
-const isApproved = (text) => data.answers.some((a) => a.approved && a.text === text);
 
 const hash = (pass, salt) => crypto.scryptSync(pass, salt, 32).toString('hex');
 
@@ -51,7 +46,7 @@ function owner(req) {
     const salt = crypto.randomBytes(16).toString('hex');
     data.owner = { salt, hash: hash(pass, salt) };
     save();
-    return [200, { answers: data.answers }];
+    return [200, { questions: data.questions }];
   }
   if (!data.owner) return [403, { error: 'Set a passcode first.' }];
   wrong = wrong.filter((t) => t > Date.now() - WINDOW);
@@ -60,15 +55,13 @@ function owner(req) {
     Buffer.from(hash(pass, data.owner.salt), 'hex'), Buffer.from(data.owner.hash, 'hex'));
   if (!ok) { wrong.push(Date.now()); return [403, { error: 'That passcode is not right.' }]; }
   if (action !== 'list') {
-    const entry = data.answers.find((a) => a.id === req.id);
-    if (!entry) return [404, { error: 'That answer has already gone.' }];
-    if (action === 'approve') entry.approved = true;
-    else if (action === 'unapprove') entry.approved = false;
-    else if (action === 'remove') data.answers = data.answers.filter((a) => a !== entry);
+    const entry = data.questions.find((a) => a.id === req.id);
+    if (!entry) return [404, { error: 'That question has already gone.' }];
+    if (action === 'remove') data.questions = data.questions.filter((a) => a !== entry);
     else return [400, { error: 'Unknown request.' }];
     save();
   }
-  return [200, { answers: data.answers }];
+  return [200, { questions: data.questions }];
 }
 
-module.exports = { KINDS, add, approved, isApproved, owner };
+module.exports = { add, owner };

@@ -280,33 +280,33 @@
       </section>`;
   }
 
-  // Anyone can hand Small-E an answer, before the game or between rounds.
-  const KINDS = [['thing', 'A thing'], ['said', 'Something somebody would say'], ['place', 'A place'], ['reason', 'A reason or excuse'],
-    ['doing', 'Something people do'], ['food', 'A food or flavour'], ['title', 'A name or title']];
-  const gift = { text: '', kind: 'thing', by: '' };
-  function giftCard() {
-    if (!state.settings.robot) return '';
+  // Anyone can write questions for this game, before it starts or between rounds.
+  const mineToAdd = { text: '', by: '', problem: '' };
+  function questionCard() {
     const team = [me().name, ...me().mates];
-    if (!team.includes(gift.by)) gift.by = team[0];
+    if (!team.includes(mineToAdd.by)) mineToAdd.by = team[0];
     const mine = state.myAdded || [];
     return `
       <div class="card gift">
-        <h2>Add your own answers</h2>
-        <p class="muted">Give Small-E something funny to say. He'll use it when a question suits it. The game's owner can see what you add and who added it.</p>
-        <label for="gtext">The answer</label>
-        <input type="text" id="gtext" data-gift="text" maxlength="60" autocomplete="off" value="${esc(gift.text)}" placeholder="Grandad's other caravan">
-        <label for="gkind">What kind of answer is it?</label>
-        <select id="gkind" data-gift="kind">${KINDS.map(([k, label]) => option(k, label, gift.kind)).join('')}</select>
-        ${team.length > 1 ? `<label for="gby">Who is adding it?</label>
-        <select id="gby" data-gift="by">${team.map((n) => option(esc(n), esc(n), esc(gift.by))).join('')}</select>` : ''}
-        <button class="ghost gap" data-act="addAnswer">Add answer</button>
-        ${mine.length ? `<p class="muted">Added from this device:</p><ul class="given">${mine.map((g) => `<li>${esc(g.text)} <span class="muted">· ${esc(g.by)}</span></li>`).join('')}</ul>` : ''}
+        <h2>Make up your own questions</h2>
+        <p class="muted">Write something funny for everyone to answer. Your questions are asked first, and nobody sees them until then. Tap Add a gap to leave a blank to fill in.</p>
+        <label for="gtext">Your question</label>
+        <textarea id="gtext" data-gift="text" rows="2" maxlength="140" placeholder="Something Grandad keeps in his shed">${esc(mineToAdd.text)}</textarea>
+        <button class="ghost" data-act="addGap">Add a gap ____</button>
+        ${team.length > 1 ? `<label for="gby">Who wrote it?</label>
+        <select id="gby" data-gift="by">${team.map((n) => option(esc(n), esc(n), esc(mineToAdd.by))).join('')}</select>` : ''}
+        <p role="alert" class="error" id="gproblem"${mineToAdd.problem ? '' : ' hidden'}>${esc(mineToAdd.problem)}</p>
+        <button class="green" data-act="addQuestion">Add question</button>
+        ${mine.length ? `<p class="muted">From this device:</p><ul class="given">${mine.map((g) => `<li>${esc(g.text)} <span class="muted">· ${esc(g.by)}${g.asked ? ' · asked' : ''}</span></li>`).join('')}</ul>` : ''}
+        <p class="muted hint">${state.addedCount ? `${state.addedCount} player question${state.addedCount === 1 ? '' : 's'} waiting to be asked. ` : ''}The game's owner can see what you add and who wrote it.</p>
       </div>`;
   }
 
   function option(value, label, current) {
     return `<option value="${value}"${String(value) === String(current) ? ' selected' : ''}>${label}</option>`;
   }
+
+  const credit = (i) => (state.questionBy && state.questionBy[i] ? ' · written by ' + esc(state.questionBy[i]) : '');
 
   const people = () => state.players.filter((p) => !p.robot);
 
@@ -385,7 +385,7 @@
           <button class="green" data-act="addMate">Add</button>
         </div>` : ''}
       </div>
-      ${giftCard()}
+      ${questionCard()}
       ${settings}
       <button class="ghost gap" data-act="leave">Leave</button>`;
   }
@@ -422,7 +422,7 @@
       <div class="card">
         <ol class="rules">
           <li><strong>Be the funniest.</strong> There are no right answers. The aim is to make everyone else laugh.</li>
-          <li><strong>${s.questions} questions, one at a time.</strong> Some are about the people in this room. Sharing a device? Agree on one answer between you. Type your funniest answer, then tap Next. Stuck? Tap Pass and move on. A single letter doesn't count as an answer.</li>
+          <li><strong>${s.questions} questions, one at a time.</strong> Some are about the people in this room, and any you make up yourselves are asked first. Sharing a device? Agree on one answer between you. Type your funniest answer, then tap Next. Stuck? Tap Pass and move on. A single letter doesn't count as an answer.</li>
           <li><strong>Then check your answers.</strong> After the last question you see all your answers on one page and can fill in any you passed.</li>
           <li><strong>You have ${timerText()} for the whole round.</strong> Tap "I've finished" when you're happy.</li>
           <li><strong>The big reveal.</strong> ${esc(hostOnly())} turns the answers over one at a time. Nobody knows who wrote what.</li>
@@ -453,7 +453,7 @@
       return `
         ${head}
         <div class="card question">
-          <p class="cue">Question ${i + 1} of ${n}</p><progress value="${i+1}" max="${n}" aria-label="Question progress"></progress>
+          <p class="cue">Question ${i + 1} of ${n}${credit(i)}</p><progress value="${i+1}" max="${n}" aria-label="Question progress"></progress>
           <label for="cur">${esc(state.questions[i])}</label>
           ${twoGaps(state.questions[i]) ? `
           <input type="text" id="cur" maxlength="40" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="next" value="${esc(halves(play.draft[i])[0])}" placeholder="First gap">
@@ -521,7 +521,7 @@
     const cards = state.cards;
     const last = state.q === state.questions.length - 1;
     const hostName = esc(hostOnly());
-    const head = topbar(`<strong>${esc(state.questions[state.q])}</strong><div class="muted">Question ${state.q + 1} of ${state.questions.length}</div>`);
+    const head = topbar(`<strong>${esc(state.questions[state.q])}</strong><div class="muted">Question ${state.q + 1} of ${state.questions.length}${credit(state.q)}</div>`);
     let body;
     let button;
     let waiting;
@@ -554,11 +554,10 @@
     } else {
       const sorted = cards.slice().sort((a, b) => b.points - a.points);
       const top = sorted.length ? sorted[0].points : 0;
-      const his = state.addedBy ? cards.find((c) => c.authors.length === 1 && c.authors[0] === 'small-e') : null;
       body = sorted.length ? `<div class="cards">${sorted.map((c) => `
           <div class="acard named${c.points === top && top > 0 ? ' win' : ''}">
             <div class="atext">${esc(c.text)}</div>
-            <div class="by">${c.authors.map(tile).join(' ')}${c === his && state.addedBy ? ` <span class="credit">from ${esc(state.addedBy)}</span>` : ''}</div>
+            <div class="by">${c.authors.map(tile).join(' ')}</div>
             <div class="stars">${c.points ? '★ ' + c.points : '–'}</div>
           </div>`).join('')}</div>`
         : '<div class="card center"><p class="muted">Nobody answered this one.</p></div>';
@@ -608,7 +607,7 @@
         <p class="by">${esc(state.best.names)} · ★ ${state.best.points}</p>
       </div>` : ''}
       <div class="card">${board()}</div>
-      ${giftCard()}
+      ${questionCard()}
       ${state.round === state.settings.rounds - 1 ? '<p class="votehint">Last round next. Still anyone\'s game.</p>' : ''}
       ${isHost()
         ? '<button class="green" data-act="next">Next round</button>'
@@ -706,7 +705,7 @@
     // Someone joining must not wipe a name that is half typed.
     const at = document.activeElement;
     const active = at && at.id;
-    const caret = at && at.type === 'text' ? [at.selectionStart, at.selectionEnd] : null;
+    const caret = at && (at.type === 'text' || at.type === 'textarea') ? [at.selectionStart, at.selectionEnd] : null;
     const box = document.getElementById('mate');
     const typed = box ? { value: box.value, focus: false } : null;
     if (state.phase !== 'lobby') { confirming = false; seen = null; news = ''; }
@@ -835,11 +834,30 @@
       document.getElementById('confirm').scrollIntoView({ block: 'center' });
     },
     go() { send({ t: 'start' }); },
-    addAnswer() {
-      const text = gift.text.trim();
-      if (text.length < 2 || !send({ t: 'addAnswer', ...gift, text })) return;
-      gift.text = '';
-      document.getElementById('gtext').value = '';
+    addGap() {
+      const box = document.getElementById('gtext');
+      const before = box.value.slice(0, box.selectionStart).trimEnd();
+      const after = box.value.slice(box.selectionEnd).trimStart();
+      const start = (before ? before + ' ' : '') + '________';
+      box.value = start + (after && !/^[.,!?]/.test(after) ? ' ' : '') + after;
+      mineToAdd.text = box.value;
+      box.focus();
+      box.setSelectionRange(start.length, start.length);
+    },
+    addQuestion() {
+      const text = mineToAdd.text.trim();
+      const same = (state.myAdded || []).some((g) => g.text.toLowerCase() === text.toLowerCase());
+      mineToAdd.problem = text.length < 4 ? 'Write your question first.'
+        : (text.match(/_{2,}/g) || []).length > 2 ? 'Two gaps is the most a question can have.'
+          : same ? 'You\'ve already added that one.'
+            : (state.myAdded || []).length >= 20 ? 'That\'s 20 from this device, which is the most for one game.' : '';
+      if (!mineToAdd.problem && send({ t: 'addQuestion', text, by: mineToAdd.by })) {
+        mineToAdd.text = '';
+        document.getElementById('gtext').value = '';
+      }
+      const note = document.getElementById('gproblem');
+      note.textContent = mineToAdd.problem;
+      note.hidden = !mineToAdd.problem;
     },
     wait() { confirming = false; render(); },
     kick(btn) {
@@ -889,7 +907,7 @@
 
   app.addEventListener('input', (ev) => {
     const el = ev.target;
-    if (el.dataset.gift) { gift[el.dataset.gift] = el.value; return; }
+    if (el.dataset.gift) { mineToAdd[el.dataset.gift] = el.value; return; }
     if (el.dataset.entry) {
       entry[el.dataset.entry] = el.value;
       // An old warning goes as soon as they start correcting it.
@@ -925,7 +943,7 @@
     if (ev.key !== 'Enter') return;
     if (ev.target.id === 'cur' && document.getElementById('cur2')) return document.getElementById('cur2').focus();
     if (ev.target.id === 'cur' || ev.target.id === 'cur2') return actions.nextQ();
-    if (ev.target.id === 'gtext') return actions.addAnswer();
+    if (ev.target.id === 'gtext') { ev.preventDefault(); return actions.addQuestion(); }
     if (ev.target.id === 'code') return actions.join();
     if (ev.target.id === 'name') return document.getElementById('age').focus();
     if (ev.target.dataset.entry === 'mate' || ev.target.id === 'mateAge') return actions.keepMate();
