@@ -7,8 +7,8 @@ Changes from Rev O, requested 25 December 2026, from a family game:
 - The host controls every step. A round does not end by itself when everyone finishes or the time runs out, and scoring does not close by itself: the host is told everyone is ready and moves on.
 - Scoring is compulsory. The host has a list that ticks each player once they have scored every joke, and cannot move on until all are ticked. Players who have lost connection are not waited for, and the host can skip somebody who has wandered off, for that question.
 - The last player still to score has a red screen saying everyone is waiting for them.
-- Small-E heads every scoring screen with "SCORE THE JOKES!" and says what to do and why.
-- The thumbs-down reads "Nil pwaa": no points.
+- Small-E heads every scoring screen with just "SCORE THE JOKES NOW!". The rules screen explains how and why.
+- The thumbs-down reads "Nul points": no points.
 - Nobody is told who wrote what until the end. After each question, and after each round, answers are shown with their stars but no names, and Small-E gives no clues.
 - The ending has three steps: the leaderboard, the top five jokes with who wrote them and a full list of who said what, then the awards and the question for the next game.
 - Both leaderboards run from first to last. Players keep their own colour; every other screen keeps joining order.

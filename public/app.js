@@ -448,7 +448,7 @@
           <li><strong>Then check your answers.</strong> After the last question you see all your answers on one page and can fill in any you passed.</li>
           <li><strong>You have ${timerText()} for the whole round.</strong> Tap "I've finished" when you're happy.</li>
           <li><strong>The big reveal.</strong> ${esc(hostOnly())} turns the answers over one at a time. Nobody knows who wrote what until the very end.</li>
-          <li><strong>Score the jokes!</strong> Give every answer one to five stars for how funny it is: tap, or slide your finger along. Not funny? Nil pwaa: no points. Everyone has to score, because the stars decide who wins and the game can't carry on without yours. You can't score your own.</li>
+          <li><strong>Score the jokes!</strong> Give every answer one to five stars for how funny it is: tap, or slide your finger along. Not funny? Nul points: no points. Everyone has to score, because the stars decide who wins and the game can't carry on without yours. You can't score your own.</li>
           <li><strong>Every star is a point.</strong> If two of you wrote the same answer, you both get its stars.</li>
           ${s.questions >= 5 ? '<li><strong>Two gaps?</strong> Fill them both or it counts as a pass.</li>' : ''}
           ${s.robot ? '<li><strong>Small-E plays too.</strong> One answer on every question is his. Score it like any other, and try not to lose to a robot. He learns from your scores.</li>' : ''}
@@ -545,14 +545,8 @@
     if (cur) cur.focus();
   }
 
-  // What to do and why, at the top of every scoring screen.
-  function scoreCall(left, toDo) {
-    const words = state.lastOne ? 'Everyone is waiting for YOU! Score every joke so the game can carry on.'
-      : !toDo ? 'Nothing for you to score on this one.'
-        : left ? `Give every joke 1 to 5 stars, or nil pwaa if it's not funny. Your stars decide who wins, and we can't carry on without them. ${left} to go!`
-          : `All done, thank you! You can change your mind until ${isHost() ? 'you move' : esc(hostOnly()) + ' moves'} on.`;
-    return `<div class="quip shout">${face(left ? 'cheer' : 'wave')}<p role="status"><b>Small-E</b><strong>${left ? 'SCORE THE JOKES!' : 'SCORES IN!'}</strong>${words}</p></div>`;
-  }
+  // At the top of every scoring screen. Short on purpose: the rules explain the rest.
+  const scoreCall = (left) => `<div class="quip shout">${face(left ? 'cheer' : 'wave')}<p role="status"><b>Small-E</b><strong>${left ? 'Score the jokes now!' : 'Scores in!'}</strong></p></div>`;
 
   // The host's list: everybody is ticked once they have scored every joke.
   function scoringList() {
@@ -595,18 +589,17 @@
       body = quip(!state.revealed ? 'ready' : left ? 'turning' : state.canVote ? 'allOut' : 'noVote') + body;
     } else if (state.stage === 'vote') {
       const mine = state.myRatings;
-      const toDo = cards.filter((c) => !c.mine).length;
       const left = cards.filter((c, i) => !c.mine && mine[i] === undefined).length;
       body = `
-        ${scoreCall(left, toDo)}
+        ${scoreCall(left)}
         <div class="cards">${cards.map((c, i) => `
           <div class="acard rate${c.mine ? ' mine' : mine[i] === undefined ? ' todo' : ' rated'}">
             <div class="atext">${esc(c.text)}</div>
             ${c.mine ? '<span class="tag">Yours</span>' : `<div class="starrow" role="group" aria-label="Stars for this joke">${[1, 2, 3, 4, 5].map((n) => `
               <button class="star${mine[i] >= n ? ' on' : ''}" data-act="rate" data-i="${i}" data-n="${n}" aria-label="${n} star${n === 1 ? '' : 's'}" aria-pressed="${mine[i] === n}">★</button>`).join('')}</div>
-            <button class="down${mine[i] === 0 ? ' on' : ''}" data-act="rate" data-i="${i}" data-n="0" aria-label="Nil pwaa: no points" aria-pressed="${mine[i] === 0}">👎 Nil pwaa</button>`}
+            <button class="down${mine[i] === 0 ? ' on' : ''}" data-act="rate" data-i="${i}" data-n="0" aria-label="Nul points: no points" aria-pressed="${mine[i] === 0}">👎 Nul points</button>`}
           </div>`).join('')}</div>
-        ${host ? scoringList() : `<p class="votehint">${state.voted} of ${state.voters} have finished scoring</p>`}`;
+        ${host ? scoringList() : `<p class="votehint">${state.lastOne ? 'Everyone is waiting for you!' : `${state.voted} of ${state.voters} have finished scoring`}</p>`}`;
       button = 'Show the results';
       locked = !state.allScored;
       waiting = left ? '' : state.allScored ? `All the scores are in. Waiting for ${hostName}…` : 'Your scores are in. Waiting for the others…';
@@ -616,7 +609,7 @@
       body = quip(state.outcome) + (sorted.length ? `<div class="cards ranked">${sorted.map((c) => `
           <div class="acard named${c.points === top && top > 0 ? ' win' : ''}">
             <div class="atext">${esc(c.text)}</div>
-            <div class="stars">${c.points ? '★ ' + c.points : 'Nil pwaa'}</div>
+            <div class="stars">${c.points ? '★ ' + c.points : 'Nul points'}</div>
           </div>`).join('')}</div>`
         : '<div class="card center"><p class="muted">Nobody answered this one.</p></div>');
       button = !last ? 'Next question' : state.round >= state.settings.rounds ? 'Show the final leaderboard' : 'Show the scores';
@@ -685,7 +678,7 @@
         <details class="card" id="whosaid"${whoSaidOpen ? ' open' : ''}>
           <summary>Who said what: every answer</summary>
           ${state.whoSaid.map((q) => `<h3>${esc(q.question)}</h3><ul>${q.cards.map((c) => `
-            <li><strong>${esc(c.text)}</strong> <span class="muted">${c.by.map(esc).join(' and ')} · ${c.points ? '★ ' + c.points : 'nil pwaa'}</span></li>`).join('')}</ul>`).join('')}
+            <li><strong>${esc(c.text)}</strong> <span class="muted">${c.by.map(esc).join(' and ')} · ${c.points ? '★ ' + c.points : 'nul points'}</span></li>`).join('')}</ul>`).join('')}
         </details>
         ${isHost() ? '<button class="pink gap" data-act="next">Show the awards</button>' : wait(`Waiting for ${hostName}…`)}`;
     }
@@ -758,6 +751,7 @@
   // Every answer fits in three lines: an unusually wide one is set a little smaller.
   function threeLines() {
     app.querySelectorAll('.atext,.quote').forEach((el) => {
+      el.style.fontSize = '';
       for (let size = parseFloat(getComputedStyle(el).fontSize); size > 13; size -= 1) {
         if (el.offsetHeight <= parseFloat(getComputedStyle(el).lineHeight) * 3.4) break;
         el.style.fontSize = size - 1 + 'px';

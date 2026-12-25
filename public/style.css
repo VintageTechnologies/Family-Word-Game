@@ -498,7 +498,7 @@ button.down.on {background:#ffd0d0;border-color:var(--red)}
 
 /* scoring: what to do, who is left, and the last one in */
 .quip.shout {max-width:none}
-.quip.shout strong {display:block;font:900 1.5em/1.1 var(--book);color:#b3123a;margin-bottom:4px}
+.quip.shout strong {display:block;font:900 1.5em/1.1 var(--book);color:#b3123a;text-transform:uppercase}
 .acard.todo {outline:3px dashed #ffb515;outline-offset:2px}
 .scoring {margin-top:16px}
 .roster li.waiting {outline:3px dashed var(--ink);outline-offset:-3px}
