@@ -87,110 +87,19 @@
 
   // ---------- Small-E, the cheeky host ----------
 
-  const LINES = {
-    ready: [
-      'Faces straight, everyone. No giving the game away.',
-      'I\'ve read these. Some of you need a lie down.',
-      'Brace yourselves. One of these is a shocker.',
-      'Whoever wrote the first one, I\'m telling Father Christmas.',
-      'Deep breath. Tea down. Here we go.',
-      'Remember: laugh at your own and we\'ll all know.',
-      'One of these is mine. You\'ll know it. It\'s the funny one.'
-    ],
-    turning: [
-      'Oh dear.', 'Who raised you?', 'I\'m saying nothing.', 'Bold.', 'That\'s going in the family history.',
-      'Somebody thought about that for a full minute.', 'No comment. Next!', 'That one blew a fuse.',
-      'Suspicious. Very suspicious.', 'Robots don\'t blush, but still.',
-      'I\'ve checked my database. That is deeply concerning.', 'Even artificial intelligence couldn\'t have predicted that.',
-      'I\'m beginning to understand why you lot are related.',
-      'I bet that was {name}.', 'That has {name} written all over it.', '{name}, look me in the lens and say that wasn\'t you.',
-      'If that was {name}, I\'m not even surprised.'
-    ],
-    allOut: [
-      'That\'s the lot. Score with your heart, not your grudges.',
-      'All out. No bribes, no winking, no pointing.',
-      'Stars at the ready. Be generous. Or don\'t.',
-      'Time to score. Sucking up to Nan is allowed.'
-    ],
-    noVote: [
-      'Nobody to score this one, so everyone wins. Or nobody. I forget.',
-      'No scoring on this one. Just enjoy the chaos.'
-    ],
-    sweep: [
-      'Five stars from everybody for {who}. Everyone else, have a think about what you did.',
-      'Full marks for {who}! The rest of you were just decoration.',
-      'Top marks all round for {who}. That\'s not a win, that\'s a robbery.'
-    ],
-    win: [
-      '{who} takes it. Annoyingly good.',
-      'Point to {who}. Don\'t let it go to your head.',
-      '{who} wins that one. I\'d have given it five, if robots had thumbs.',
-      'Well played, {who}. The others are furious.',
-      '{who}! Who knew you were funny?'
-    ],
-    tie: [
-      'A tie! You can settle it in the car park.',
-      'Too close to call. Everyone\'s a comedian today.',
-      'Dead level. This family can\'t agree on anything.'
-    ],
-    twins: [
-      '{who} wrote the same thing. One brain between you.',
-      'Same answer from {who}. Have you two been practising?'
-    ],
-    silent: [
-      'No stars at all? Tough crowd.',
-      'Zero stars. Shall I delete the evidence?',
-      'Not one star. I\'ve seen livelier sprouts.'
-    ],
-    nobody: [
-      'Nobody answered. I\'ll pretend I didn\'t see that.',
-      'Blank stares all round. Moving on!'
-    ],
-    robotWin: [
-      'That one was MINE. As expected. I am the funniest member of this family.',
-      'I win! Finally, some taste in this house.',
-      'Mine! Comedy is easy when you\'re me.',
-      'Told you. Funniest in the family. It\'s not even close.'
-    ],
-    robotLose: [
-      'Mine came last?! You wouldn\'t know funny if it rebooted you.',
-      'Last. Again. I\'m still the funniest one here, you\'re just scoring it wrong.',
-      'My answer was too clever for you. That\'s what I\'m telling myself.',
-      'Nobody liked mine? It was the best one. I checked. Twice.'
-    ],
-    robotChampion: [
-      'I WIN. Funniest in the family, as I have been saying all along. The washing up is yours.',
-      'Victory! I told you I was the funny one. I\'ll be insufferable until at least Easter.'
-    ],
-    robotLast: [
-      '{who} wins and I came last. I\'m still the funniest. The scoring is clearly broken.',
-      'Well done {who}. I let you win. I am far too funny to need points.'
-    ],
-    champion: [
-      'The rest of you are on washing up.',
-      'Funniest in the family. It\'s official, I\'ve written it down.',
-      'Somebody fetch a crown. A paper one will do.',
-      'Everyone else: better luck next Christmas.'
-    ],
-    draw: [
-      'A draw! Arm wrestle for it.',
-      'Joint winners. You\'ll have to share the last Quality Street.'
-    ]
-  };
-
   const names = (ids) => {
     const n = ids.map(nameOf);
     return n.length < 2 ? n.join('') : n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1];
   };
 
-  // Every device shows the same line: the choice depends only on where the game is.
-  function quip(kind, who) {
-    const lines = LINES[kind];
-    const n = (state.round || 0) * 7 + (state.q || 0) * 3 + (state.revealed || 0);
-    // A human to tease, the same one on every device.
-    const people = state.players.filter((p) => !p.robot).flatMap((p) => [p.name, ...p.mates]);
-    const line = lines[n % lines.length].replace('{who}', who || '').replace('{name}', people[n % people.length]);
-    return `<div class="quip"><img src="robot.png" alt="Small-E says"><p>${esc(line)}</p></div>`;
+
+  function face(mood) {
+    return '<span aria-hidden="true" class="face ' + mood + '"></span>';
+  }
+
+  function quip(kind, who, step) {
+    const { line, mood } = SmallEShow.say(kind, state, who, step);
+    return '<div class="quip">' + face(mood) + '<p><b>Small-E</b>' + esc(line) + '</p></div>';
   }
 
   function quipOnNames(cards) {
@@ -200,12 +109,12 @@
     if (!total) return twins ? quip('twins', names(twins.authors)) : quip(state.canVote ? 'silent' : 'noVote');
     const top = Math.max(...cards.map((c) => c.points));
     const winners = cards.filter((c) => c.points === top);
-    if (winners.length > 1) return quip('tie');
     const w = winners[0];
     const who = names(w.authors);
     const robot = cards.find((c) => c.authors.includes('small-e'));
-    if (robot === w && w.authors.length === 1) return quip('robotWin');
-    if (robot && cards.length > 2 && cards.every((c) => c === robot || c.points > robot.points)) return quip('robotLose');
+    if (winners.length === 1 && robot === w && w.authors.length === 1) return quip('robotWin');
+    if (robot && robot.authors.length === 1 && cards.length > 2 && cards.every((c) => c === robot || c.points > robot.points)) return quip('robotLose');
+    if (winners.length > 1) return quip('tie');
     if (w.raters > 1 && w.points === w.raters * 5) return quip('sweep', who);
     if (twins) return quip('twins', names(twins.authors));
     return quip('win', who);
@@ -222,7 +131,7 @@
 
   function chips() {
     return state.players.map((p) => {
-      const cls = [p.id === state.you ? 'you' : '', p.connected ? '' : 'off', p.done ? 'done' : ''].join(' ');
+      const cls = [p.id === state.you ? 'you' : '', p.connected ? '' : 'off', p.done && state.phase === 'playing' ? 'done' : ''].join(' ');
       return `<li class="${cls}" style="background:${colourOf(p.id)}">${esc(p.label)}${p.id === state.hostId ? ' ★' : ''}${p.robot ? ' 🤖' : ''}${p.id === state.you ? ' (you)' : ''}</li>`;
     }).join('');
   }
@@ -231,9 +140,9 @@
     const code = roomFromUrl();
     return `
 
-      <h1><img src="console.webp" alt="Family Word Game" width="1086" height="1448"></h1>
+      <h1><img src="marquee.webp" alt="Small-E’s Family Word Game" width="1536" height="1024"></h1>
       <section class="entry">
-        <p class="host">Hosted by Small-E</p>
+        <p class="host">${esc(SmallEShow.welcome)}</p>
         <input aria-label="Your name" type="text" id="name" maxlength="20" autocomplete="off" value="${esc(read(NAME) || '')}" placeholder="Your name">
         <input aria-label="Room code" type="text" id="code" maxlength="4" autocomplete="off" autocapitalize="characters" value="${esc(code)}" placeholder="Room code">
         ${error ? `<p role="alert" class="error">${esc(error)}</p>` : ''}
@@ -272,9 +181,9 @@
       <div class="card center"><p class="muted">Waiting for ${esc(hostOnly())} to start the game…</p></div>`;
     return `
       <h1 class="title">Waiting room</h1>
-      <p class="tagline">Share this code so everyone can join</p>
+      ${quip('lobby')}
       <div class="card">
-        <div class="roomcode">${esc(state.code)}</div>
+        <div class="roomcode"><small>Share your room code</small>${esc(state.code)}</div>
         <button class="ghost gap" data-act="share">Share the link</button>
       </div>
       <div class="card">
@@ -300,7 +209,7 @@
     return `
       <div class="reveal">
         <h1 class="title">Round ${state.round} of ${state.settings.rounds}</h1>
-        <p class="tagline">Get ready to be funny…</p>
+        ${quip('countdown')}
         <div class="count" id="count">3</div>
       </div>`;
   }
@@ -308,7 +217,7 @@
   function topbar(sub, right) {
     return `
       <div class="topbar">
-        <div class="letter" aria-hidden="true">😂</div>
+        ${face(state.stage === 'names' ? 'wave' : 'think')}
         <div class="info">${sub}</div>
         ${right || ''}
       </div>`;
@@ -324,7 +233,7 @@
     const host = isHost();
     return `
       <h1 class="title">How to play</h1>
-      <p class="tagline">Read this together before you start</p>
+      ${quip('rules')}
       <div class="card">
         <ol class="rules">
           <li><strong>Be the funniest.</strong> There are no right answers. The aim is to make everyone else laugh.</li>
@@ -334,7 +243,7 @@
           <li><strong>The big reveal.</strong> ${esc(hostOnly())} turns the answers over one at a time. Nobody knows who wrote what.</li>
           <li><strong>Score every answer.</strong> On your own device, give each answer from one to five stars for how funny it is. You can't score your own. Then the names are revealed.</li>
           <li><strong>Every star is a point.</strong> Your score is all the stars everyone gave your answers. If two of you wrote the same answer, you both get its stars.</li>
-          <li><strong>Two gaps?</strong> One question a round has two gaps. Fill them both.</li>
+          ${s.questions >= 5 ? '<li><strong>Two gaps?</strong> Fill them both or it counts as a pass.</li>' : ''}
           ${s.robot ? '<li><strong>Small-E plays too.</strong> One answer on every question is his. Score it like any other, and try not to lose to a robot.</li>' : ''}
           <li><strong>Awards at the end.</strong> Funniest answer of the game, and a few you might not want.</li>
         </ol>
@@ -359,7 +268,7 @@
       return `
         ${head}
         <div class="card question">
-          <p class="muted">Question ${i + 1} of ${n}</p>
+          <p class="cue">Question ${i + 1} of ${n}</p><progress value="${i+1}" max="${n}" aria-label="Question progress"></progress>
           <label for="cur">${esc(state.questions[i])}</label>
           ${twoGaps(state.questions[i]) ? `
           <input type="text" id="cur" maxlength="40" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="next" value="${esc(halves(play.draft[i])[0])}" placeholder="First gap">
@@ -371,6 +280,7 @@
           </div>
           ${i > 0 ? '<button class="ghost gap" data-act="back">Back</button>' : ''}
         </div>
+        ${quip(twoGaps(state.questions[i]) ? "two" : "writing", null, i)}
         ${endBtn}`;
     }
 
@@ -432,7 +342,7 @@
     if (state.stage === 'reveal') {
       const left = cards.length - state.revealed;
       body = `<div class="cards">${cards.map((c, i) => (c.text === null
-        ? '<div class="acard back">?</div>'
+        ? '<div class="acard back" aria-label="Hidden answer"><span>?</span></div>'
         : `<div class="acard${i === state.revealed - 1 ? ' pop' : ''}">${esc(c.text)}</div>`)).join('')}</div>`;
       button = left
         ? (state.revealed ? 'Turn over the next answer' : 'Turn over the first answer')
@@ -499,6 +409,7 @@
   function scores() {
     return `
       <h1 class="title">Scores</h1>
+      ${quip('scores')}
       <p class="tagline">After round ${state.round} of ${state.settings.rounds}</p>
       ${state.best ? `
       <div class="card best">
@@ -525,7 +436,7 @@
         if (winners.length > 1) return ['draw'];
         if (bot && bot.score === top) return ['robotChampion'];
         if (bot && state.players.every((p) => p.robot || p.score > bot.score)) return ['robotLast', winners[0]];
-        return ['champion'];
+        return ['champion', winners[0]];
       })()) : ''}
       <div class="card"><h2>Final scores</h2>${board()}</div>
       ${(state.awards || []).length ? `
@@ -575,7 +486,10 @@
       again.value = typed.value;
       if (typed.focus) again.focus();
     }
-    if (changed) window.scrollTo(0, 0);
+    if (changed || (state.phase === 'review' && app.dataset.turn !== state.q + ':' + state.stage)) {
+      window.scrollTo(0, 0);
+    }
+    app.dataset.turn = state.q + ':' + state.stage;
     tick();
   }
 
@@ -732,5 +646,3 @@
   render();
   connect();
 })();
-
-

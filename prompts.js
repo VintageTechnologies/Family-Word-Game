@@ -275,3 +275,59 @@ const ROBOT_ANSWERS = [
 ];
 
 module.exports = { PROMPTS, NAMED, PAIRS, DOUBLES, ROBOT_ANSWERS };
+
+// The order of the two halves matters. Match prompt wording, never player answers.
+const DUETS = [
+  [/Christmas ruined/, ['A new trampoline', 'a low ceiling'], ['A gravy fountain', 'a white sofa']],
+  [/swap /, ['my little brother', 'the receipt'], ['a year of peace', 'a louder kazoo']],
+  [/happy family/, ['doors', 'recorders'], ['roast potatoes', 'people counting them']],
+  [/world domination/, ['Buy a hi-vis vest', 'Carry a clipboard'], ['Join the PTA', 'Control the biscuits']],
+  [/Roses are red/, ['the cheese', 'a slightly smaller cheese'], ['the loo', 'a brush. Guess what to do']],
+  [/giving up/, ['running', 'taking the car to the fridge'], ['telling fibs', 'writing estate agent adverts']],
+  [/crest shows/, ['a knight in fluffy slippers', 'a fitted sheet'], ['two aunties', 'the last Yorkshire pudding']],
+  [/for grown-ups/, ['A garden centre', 'soft play'], ['A loft', 'a naughty step']],
+  [/replaced by/, ['the Prime Minister', 'a bag for life'], ['the school bell', 'a man shouting “oi”']],
+  [/holiday:/, ['a caravan in a puddle', 'indoor rain'], ['a lay-by near Leeds', 'some lovely traffic']],
+  [/\+ ________ = ________/, ['a glue gun', 'permanent jazz hands'], ['one espresso', 'a noise complaint']],
+  [/invention:/, ['a trouser press', 'a toastie maker'], ['a baby monitor', 'a karaoke machine']],
+  [/perfect day:/, ['a lie-in', 'a well-earned nap'], ['an all-you-can-eat buffet', 'a new belt']],
+  [/tried to pay/, ['a facelift', 'Clubcard points'], ['the gas bill', 'a really convincing wink']],
+  [/film of/, ['the family dog', 'Dad on all fours'], ['the romantic lead', 'a jacket potato']]
+];
+
+const COMEBACKS = [
+  [/say|shout|motto|catchphrase|excuse|yell/i,
+    'It was like that when I married into it.', 'Have you tried turning Nan off and on again?',
+    'That’s not smoke. It’s flavour.', 'It’s only illegal on the way back.',
+    'Who put the good scissors in the jelly?', 'No, the OTHER emergency trousers.',
+    'Yes, I know it says “serves six”.', 'I’ve got a cousin who can do it cheaper.',
+    'Technically, it’s still a gazebo.', 'Quick, look normal. The vicar’s reversing.'],
+  [/late|reason|because|blames|stopped working/i,
+    'A very slow high-speed chase', 'An argument with a door marked pull',
+    'A queue for a queue', 'A sheep in a hi-vis vest directing traffic',
+    'A twelve-minute voice note that just said “OK”', 'An unexpectedly competitive funeral buffet'],
+  [/talent|power|record|banned|doing|arrest|famous|habit|crime|job/i,
+    'Reversing a caravan through a wedding', 'Getting a refund on a haircut',
+    'Folding a fitted sheet without swearing', 'Clapping at the end of a driving test',
+    'Selling the same raffle ticket twice', 'Peeling a grape with a pressure washer'],
+  [/cook|flavour|pizza|smell|tastes|eating|food|dinner/i,
+    'Gravy with a skin you can bounce a coin off', 'A single pea on a bed of other peas',
+    'A lasagne with the corners already eaten', 'A Viennetta with the candles still in',
+    'A sausage roll in its own little sleeping bag', 'Yesterday’s trifle, now in slices'],
+  [/title|pet dragon|name for|called|autobiography/i,
+    'Lord Crumb of Underthesofa', 'Fifty Shades of Beige Carpet', 'Strictly Come Grouting',
+    'Sir Loin of Beef', 'The Last of the Summer Teeth', 'Live, Laugh, Landfill']
+];
+
+const ORIGINALS = ROBOT_ANSWERS.slice();
+ROBOT_ANSWERS.push(...COMEBACKS.flatMap(([, ...lines]) => lines),
+  ...DUETS.flatMap(([, ...pairs]) => pairs.flat()));
+
+function materialFor(question, used) {
+  const pair = (question.match(/_{4,}/g) || []).length === 2;
+  const row = (pair ? DUETS : COMEBACKS).find(([pattern]) => pattern.test(question));
+  return (row || []).slice(1).filter(option =>
+    (pair ? option : [option]).every(part => !used.includes(part)));
+}
+module.exports.materialFor = materialFor;
+module.exports.ORIGINALS = ORIGINALS;

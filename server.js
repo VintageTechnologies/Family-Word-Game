@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
-const { PROMPTS, NAMED, PAIRS, DOUBLES, ROBOT_ANSWERS } = require('./prompts');
+const { PROMPTS, NAMED, PAIRS, DOUBLES, ORIGINALS, materialFor } = require('./prompts');
 const { buildCards, tally, bestAnswer, awards, MAX_STARS } = require('./scoring');
 
 const PORT = process.env.PORT || 3000;
@@ -130,6 +130,7 @@ function newPlayer(name) {
 function resetGame(room) {
   room.phase = 'lobby';
   room.round = 0;
+  room.showSeed = crypto.randomInt(1000000);
   room.usedPrompts = [];
   room.nameQueue = [];
   room.robotScore = 0;
@@ -164,6 +165,7 @@ function viewFor(room, player) {
     t: 'state',
     now: Date.now(),
     code: room.code,
+    showSeed: room.showSeed,
     phase: room.phase,
     you: player.id,
     hostId: room.hostId,
@@ -233,14 +235,21 @@ function broadcast(room) {
 // Small-E's answer: usually one of his own, but now and then he brings back
 // an answer the family liked earlier in the game.
 function robotAnswer(room, question) {
+  const options = materialFor(question, room.robotUsed);
+  const tailored = () => {
+    const answer = pick(options);
+    const parts = Array.isArray(answer) ? answer : [answer];
+    room.robotUsed.push(...parts);
+    return parts.join(' + ');
+  };
   const own = () => {
-    let fresh = ROBOT_ANSWERS.filter((a) => !room.robotUsed.includes(a));
-    if (!fresh.length) { room.robotUsed = []; fresh = ROBOT_ANSWERS; }
+    let fresh = ORIGINALS.filter((a) => !room.robotUsed.includes(a));
+    if (!fresh.length) { room.robotUsed = []; fresh = ORIGINALS; }
     const a = pick(fresh);
     room.robotUsed.push(a);
     return a;
   };
-  if ((question.match(/_{4,}/g) || []).length > 1) return own() + ' + ' + own();
+  if ((question.match(/_{4,}/g) || []).length > 1) return options.length ? tailored() : own() + ' + ' + own();
   const hits = room.history.flatMap((h) => h.cards)
     .filter((c) => c.points > 0 && !c.authors.includes(ROBOT.id) && !room.robotUsed.includes(c.text));
   if (hits.length && crypto.randomInt(3) === 0) {
@@ -248,7 +257,7 @@ function robotAnswer(room, question) {
     room.robotUsed.push(best.text);
     return best.text;
   }
-  return own();
+  return options.length ? tailored() : own();
 }
 
 function startRound(room) {
@@ -539,5 +548,3 @@ setInterval(() => {
 }, 30000).unref();
 
 server.listen(PORT, () => console.log(`Family Word Game listening on ${PORT}`));
-
-
