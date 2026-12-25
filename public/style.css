@@ -717,3 +717,47 @@ button.acard.pick .tag {margin:0}
 
 button.acard.pick .tag.place {background:#ffd44d;color:#04102e;font-weight:800;font-size:1.05rem;padding:4px 12px}
 button.acard.pick:disabled:not(.chosen) .atext {opacity:.8}
+
+/* ---------- the game show ---------- */
+.strap {margin:0 0 8px;text-align:center;font-weight:800;color:#ffe08a;text-shadow:0 2px 6px #020b2c,0 0 2px #020b2c;font-size:clamp(15px,4.3cqw,24px)}
+.badge {margin:0 0 4px;font:900 1.15rem/1.2 var(--book);color:#ffd44d;letter-spacing:.01em}
+.question .badge {font-size:1.45rem}
+.todo {text-transform:none;letter-spacing:0;color:#e7edff}
+button.sound {min-width:52px;padding:4px 10px}
+
+/* curtains that open on each answer */
+.theatre {position:relative;overflow:hidden}
+.drapes i {position:absolute;top:0;bottom:0;width:51%;z-index:2;
+  background:repeating-linear-gradient(90deg,#0b2c8c 0 9px,#1c4fd0 14px 18px,#0a2370 27px 30px);box-shadow:0 0 18px #000a;border-bottom:7px solid #ffcf56}
+.drapes i:first-child {left:0;animation:openleft .75s .12s cubic-bezier(.6,0,.25,1) both}
+.drapes i:last-child {right:0;animation:openright .75s .12s cubic-bezier(.6,0,.25,1) both}
+@keyframes openleft {from {transform:none} to {transform:translateX(-102%) skewX(4deg)}}
+@keyframes openright {from {transform:none} to {transform:translateX(102%) skewX(-4deg)}}
+
+/* the golden spotlight on the winner */
+.beam {position:absolute;inset:-10% 0 0;z-index:0;pointer-events:none;
+  background:linear-gradient(#ffdf7a80,#ffc93c2b 22%,#ffc93c1c 70%,transparent);clip-path:polygon(44% 0,56% 0,96% 100%,4% 100%);
+  animation:beam .7s ease-out both;filter:blur(6px)}
+.crown>:not(.beam):not(.confetti) {position:relative;z-index:1}
+@keyframes beam {from {opacity:0;transform:scaleX(.2)} to {opacity:1;transform:none}}
+
+/* one judge, and everybody else watching */
+.acard.watch {padding:16px 14px;text-align:center;display:grid;gap:8px;place-items:center;font-size:1.2rem}
+
+/* who said that */
+.acard.guess {padding:16px 12px;display:grid;gap:12px;text-align:center;font-size:1.25rem;font-weight:700}
+.acard.guess .tag {justify-self:center}
+.suspects {display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.suspects button {width:auto;min-height:48px;padding:6px 16px;font-size:1.05rem;margin:0}
+.suspects button[aria-pressed=true] {background:var(--gold);color:var(--dark)}
+.crown.masks {align-content:start;gap:12px}
+.unmask {list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.unmask li {padding:12px;border-radius:16px;background:#061742e6;border:2px solid #ffcf56}
+.crown .unmask .atext {display:block;font-size:1.2rem;font-weight:700}
+.unmask b {display:block;margin-top:2px;color:#ffd44d;font:900 1.5rem/1.15 var(--book)}
+.right {margin:0;font-weight:800;font-size:1.2rem}
+
+/* the golden microphone */
+.mic {display:block;width:min(24vw,110px);margin:0 auto 2px;filter:drop-shadow(0 0 16px #ffcf56aa);animation:tipin .6s cubic-bezier(.2,1.6,.4,1)}
+@media(max-height:600px){.mic {width:62px} .strap {display:none}}
+@media(prefers-reduced-motion:reduce){.drapes {display:none} .beam,.mic {animation:none}}

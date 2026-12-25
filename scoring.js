@@ -52,15 +52,15 @@ const PLACES = [3, 2, 1];
 
 // votes: { voterId: [cardIndex, ...] }, funniest first: three points, two and one. Everyone who
 // wrote a card gets all of its points; nobody can pick their own. voters: everyone who could have.
-function tally(cards, votes, voters) {
+function tally(cards, votes, voters, places = PLACES) {
   cards.forEach((c, i) => {
     c.points = 0;
     c.tops = 0; // how many put it first
     for (const [id, picks] of Object.entries(votes)) {
       if (c.authors.includes(id)) continue;
-      const place = [...new Set([].concat(picks))].slice(0, PLACES.length).indexOf(i);
+      const place = [...new Set([].concat(picks))].slice(0, places.length).indexOf(i);
       if (place < 0) continue;
-      c.points += PLACES[place];
+      c.points += places[place];
       if (place === 0) c.tops += 1;
     }
     c.raters = voters.filter((id) => !c.authors.includes(id)).length;

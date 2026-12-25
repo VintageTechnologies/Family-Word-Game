@@ -1,6 +1,16 @@
-# Funny Vs Family — Specification Rev Z
+# Funny Vs Family — Specification Rev AA
 
 Status: approved, 25 December 2026. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
+
+Changes from Rev Z, requested 25 December 2026: a comedy game show hosted by Small-E. The players are the comedians. Tagline: "You know these people. Use it against them." Where this differs from anything below, this takes precedence.
+
+- Seven challenges, in this order for a game of ten: Finish Me Off, Roast Me, Bad Advice, Double Trouble, Explain Yourself; then The Missing Link, Roast Me, Who Said That?, Bad Advice, Double Trouble. A longer game goes round again, and the last question of any game is Double Trouble, for double points. Questions written by players come first, as From the audience.
+- Everybody still goes straight through the round at their own speed. The show is the reviewing.
+- Roast Me and Explain Yourself are judged by whoever they name, who does not answer that one. The judge picks one winner, for five points. With two devices, or if the judge's device has gone or the host skips them, everybody picks a top three instead. A question about two people is judged by the first one named.
+- Who Said That? has no funniest answer. Everybody guesses who wrote each one, for two points a right guess, and then everybody is unmasked. It needs three suspects, counting Small-E; with fewer, another challenge takes its place.
+- Curtains open on each answer, a golden spotlight falls on the winner, and the champion gets a golden microphone. Sounds are made on the device (sound.js). They play on the host's device only, unless somebody switches theirs on, and there is a switch at the top of every screen.
+- Left out on purpose, by the golden rule: a spinning wheel and animated podiums. They take time or space without getting a laugh.
+- The Kids switch is now called Cheeky. Triple trouble is no longer asked.
 
 Changes from Rev Y, requested 25 December 2026, after playing it.
 

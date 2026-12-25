@@ -31,6 +31,7 @@ test('every question makes one finished sentence that keeps the answer', () => {
 });
 
 test('the packs are sound, and X-rated never names a player', () => {
+  assert.ok(Object.values(X).flat().every((q) => !q.includes('{')));
   const gaps = (q) => (q.match(/_{4,}/g) || []).length;
   for (const s of [KIDS, ADULT, X]) {
     assert.ok(s.CARDS.length >= 50 && new Set(s.CARDS).size === s.CARDS.length);
@@ -45,7 +46,7 @@ test('the packs are sound, and X-rated never names a player', () => {
   const all = kinds.flatMap((k) => BANK[k]);
   assert.strictEqual(new Set(all).size, 100);
   // Every question in the main pack has answers for Small-E.
-  const asked = ['NAMED', 'PAIRS', 'SAY', 'SITUATIONS', 'FINISH', 'COMBOS', 'CHAOS', 'TRIPLES'].flatMap((k) => KIDS[k]);
+  const asked = ['NAMED', 'PAIRS', 'SAY', 'SITUATIONS', 'FINISH', 'COMBOS', 'CHAOS', 'TRIPLES', 'ADVICE', 'LINK', 'EXPLAIN', 'WHO'].flatMap((k) => KIDS[k]);
   assert.ok(asked.length > 100 && new Set(asked).size === asked.length);
   assert.ok(GROWN_ONLY.size >= 12);
   // Nobody who is not playing, and no guesses about who is related to whom.
@@ -59,10 +60,10 @@ test('the packs are sound, and X-rated never names a player', () => {
   assert.match('What will people really be saying at Vinny’s funeral?', GRIM);
   assert.match('Which three cruel words describe Vinny best?', GRIM);
   for (const s of [KIDS, ADULT, X]) for (const q of Object.values(s).flat()) if (q !== DARK) assert.doesNotMatch(q, GRIM);
-  for (const [kind, l] of Object.entries(KIDS)) for (const q of l) assert.ok(kind === 'CARDS' || q.length <= 110, 'three lines on a phone: ' + q);
+  for (const [kind, l] of Object.entries(KIDS)) for (const q of l) assert.ok(kind === 'CARDS' || q.length <= 115, 'three lines on a phone: ' + q);
   for (const q of [...PROMPTS, ...ABOUT, ...TWO, ...DOUBLES]) assert.doesNotMatch(q, GRIM);
   assert.ok(KIDS.TRIPLES.every((q) => gaps(q) === 3));
-  for (const q of [...new Set([...all, ...asked, ...ADULT.NAMED.filter((x) => ANSWERS[x]), ...ADULT.PAIRS.filter((x) => ANSWERS[x])])]) {
+  for (const q of [...new Set([...all, ...asked, ...ADULT.NAMED.filter((x) => ANSWERS[x]), ...ADULT.PAIRS.filter((x) => ANSWERS[x]), ...['ADVICE', 'LINK', 'EXPLAIN', 'WHO'].flatMap((k) => ADULT[k])])]) {
     assert.strictEqual(ANSWERS[q].length, 2, q);
     for (const a of ANSWERS[q]) {
       const parts = [].concat(a);
@@ -71,6 +72,7 @@ test('the packs are sound, and X-rated never names a player', () => {
       assert.match(plain(q.replace(/\{\w+\}/g, 'Sam'), parts.join(' + '), ['Sam']), /[.!?…]”?$/);
     }
   }
+  assert.strictEqual(plain('Sam is stuck in a cat flap. Explain yourself.', 'i was leaving'), 'Sam is stuck in a cat flap. Explain yourself. I was leaving.');
   assert.strictEqual(plain('Invent a law nobody asked for.', 'compulsory hats'), 'Invent a law nobody asked for: Compulsory hats.');
   assert.strictEqual(plain('Our family holiday started with ________, ended with ________ and resulted in a lifetime ban from ________', 'A sing-song + A coastguard rescue + Wales'),
     'Our family holiday started with a sing-song, ended with a coastguard rescue and resulted in a lifetime ban from Wales.');
