@@ -1,6 +1,28 @@
-# Funny Vs Family — Specification Rev V
+# Funny Vs Family — Specification Rev X
 
 Status: approved, 25 December 2026. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
+
+Changes from Rev W, requested 25 December 2026. The golden rule: every feature has to make people laugh, make answering easier or keep the game moving. If it does none of those it comes out.
+
+- Ten questions a game: two rounds of five. Everybody goes straight through the five at their own speed, 30 seconds each at most, without waiting; then the host reads the answers out, a question at a time. The last one still going gets the red screen, and the host can start without the stragglers.
+- People write their own answers. "I'm stuck" offers three ideas, only to whoever asks: answers written for that question, then odds and ends. An idea can be changed before it goes in.
+- One vote each, for the funniest, not for your own. There are no star ratings. A vote can be changed until the last one is in; the last vote ends the voting. The host can carry on without somebody who has wandered off.
+- The funniest answer fills every screen, then two seconds later who wrote it, then a remark from Small-E. This replaces keeping authors secret until the end. Who wrote the other answers still comes out at the end.
+- Every vote is a point, and the last question of the game counts double. The scores are not sent to anybody's device until the leaderboard at the end.
+- In every ten questions: four roast somebody by name, four are random (two ridiculous situations, one sentence to finish, one bit of chaos), one has two gaps and one sets two players against each other. They come in any order. The roasts are in brutal.js, the rest in fresh.js, with nearly all of Question Bank Rev A (bank.js), whose questions about "our family" are asked of whoever is in the room. X-rated names nobody, so other kinds take the place of those. The finale has three gaps.
+- The only names in the Kids, Adults and X-rated questions are those of people playing. They mention no invented relatives and assume nothing about who is related to whom, or anybody's age, sex or love life. Everybody is named about as often as everybody else. Questions about looks, age, phones, tattoos and the like never name a child. Relatives appear only with the Family switch on.
+- A question is never repeated in a game. Each device remembers the last 600 it has played, as fingerprints, and a game starts with ones that nobody there has seen. "Boring? Tell me quietly" makes a question come up less often, and nobody is told. One that most people pass on, or that keeps being scrapped, is rested. Now and then Small-E brings back one of the best jokes of the night in a completely different question.
+- Scrapping a question takes it out for everybody, whoever had answered it, and puts a new one on the end.
+- Small-E introduces himself on the rules screen: "I've learnt all your names. That was your first mistake."
+
+Changes from Rev V, requested 25 December 2026:
+
+- The person who creates a room is its admin, as well as its first host. After every block of three games the admin is asked, on the awards screen and in the waiting room, who hosts the next three, and it comes back to the admin after that. The host cannot remove the admin. If the host's device loses connection the admin can take over at any time. If the host leaves, the admin takes over; if the admin leaves, the next player becomes admin.
+- When somebody leaves a game, a robot plays on in their place, named after them (StevenBot), from the question being asked. It adds to their score, plays cards or Small-E's written answers, does not score anybody, and its jokes are credited to it and not to the person. It goes at the end of the game, or when they come back.
+- Small-E announces anybody who leaves, and nags the last one still to answer or score with a new line every five seconds. The lines are the owner's, with four more for leaving.
+- Small-E guides people through setting up, one bubble at a time beside the thing it is about: five steps for the host (share, who's in, how rude, settings, start) and two for players. Each device sees it once, can skip it, and can bring it back with Help. The joining and creating screens and the first question each have one bubble too.
+- The opening screen offers to clear the name saved on the device. The name is only ever saved on that device and is not part of the link.
+- The reading out starts with the first answer already showing, on every device at once, instead of a face-down card. The top of the screen tells the host to read it out loud and tells everybody else who is reading.
 
 Changes from Rev U, requested 25 December 2026:
 

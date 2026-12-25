@@ -5,26 +5,25 @@ const path = require('path');
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const { PROMPTS, NAMED, PAIRS, DOUBLES, ORIGINALS, materialFor, shapeOf, FAMILY, ROLES, RELATIVES, GROWN_UP, roleFromName } = require('./prompts');
-const { PACKS, OVER_18, KIDS, ADULT, X, ANSWERS } = require('./styles');
+const { PACKS, OVER_18, MIX, KIDS, ADULT, X, ANSWERS, GROWN_ONLY } = require('./styles');
 const learn = require('./learn');
 const rated = require('./rated');
 const added = require('./added');
 const { release } = require('./release');
-const { buildCards, tally, topAnswers, awards, MAX_STARS } = require('./scoring');
+const { buildCards, tally, topAnswers, awards } = require('./scoring');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
 const MAX_PLAYERS = 16;
 const FINALE = ['board', 'jokes', 'awards']; // the steps of the ending
 const ROBOT = { id: 'small-e', name: 'Small-E' }; // the host, when he plays as a competitor
+const BLOCK = 3; // games before the admin is asked who hosts next
 const MAX_MATES = 5; // extra people sharing one player's device
 const ANSWER_LENGTH = 120; // three gaps, each as long as a card
 const GAP_LENGTH = 38;    // each gap of an answer with more than one
 const MAX_ADDED = 20;   // questions one device can add for the next game
 const GROWN = 16;       // under this, a player is a child
-const HAND = 6;         // answer cards each device holds
-const MORE_TIME = 30;   // seconds the host can add at a time
-const REVEAL_MS = 3500;
+const REVEAL_MS = Number(process.env.REVEAL_MS) || 3500; // the countdown to a round
 const GRACE_MS = 700;   // for the last few letters to arrive after the time is up
 const DROPPED_MS = 5000; // how long a question waits for a device that has just lost connection
 const ROOM_IDLE_MS = 3 * 60 * 60 * 1000;
@@ -37,7 +36,7 @@ const ALLOWED = {
   questions: [3, 5, 8, 10],
   timer: [15, 20, 30, 0] // the most seconds for each question; 0 = no limit
 };
-const DEFAULTS = { rounds: 3, questions: 5, timer: 30, packs: ['kids'], robot: true };
+const DEFAULTS = { rounds: 2, questions: 5, timer: 30, packs: ['kids'], robot: true };
 
 // Changes with every release, so that open pages know to load the new version.
 const BUILD = fs.readdirSync(path.join(__dirname, 'public')).filter((f) => /\.(js|css|html)$/.test(f))
@@ -112,6 +111,7 @@ const server = http.createServer((req, res) => {
 
 // ---------- helpers ----------
 
+const GAP = /_{4,}/;
 const pick = (list) => list[crypto.randomInt(list.length)];
 
 function shuffle(list) {
@@ -134,6 +134,11 @@ function makeCode() {
 // Everyone on a player's device: the player first, then anyone they added.
 const peopleOf = (p) => [p.name, ...p.mates];
 const labelOf = (p) => peopleOf(p).join(' & ');
+// When somebody leaves part-way through, a robot plays on in their place and adds to their
+// score. Its jokes are kept under its own id, so that nobody is given credit for the other's.
+const botId = (p) => p.id + '-bot';
+const botName = (p) => p.name + 'Bot';
+const isRobot = (id) => id === ROBOT.id || id.endsWith('-bot');
 
 function cleanName(raw, room) {
   let name = String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 20) || 'Player';
@@ -196,6 +201,7 @@ function rolesOf(room) {
 // Who is playing on a new device: the player's age, and their team with ages.
 function describe(player, m, room) {
   player.age = cleanAge(m.age);
+  player.seen = cleanSeen(m.seen);
   for (const mate of Array.isArray(m.mates) ? m.mates.slice(0, MAX_MATES) : []) {
     if (!mate || !String(mate.name || '').trim()) continue;
     const name = cleanName(mate.name, room);
@@ -223,6 +229,7 @@ function resetGame(room) {
   room.round = 0;
   room.showSeed = crypto.randomInt(1000000);
   room.usedPrompts = [];
+  room.bag = [];       // styles of question still to come
   room.nameQueue = [];
   room.questionChoice = {}; // 'writing', 'added' or 'no' for each player
   room.robotScore = 0;
@@ -232,18 +239,16 @@ function resetGame(room) {
   room.templates = [];
   room.questions = [];
   room.answers = {};
-  room.done = new Set();
+  room.at = {};        // which question each player has got to
+  room.binned = [];    // questions somebody scrapped, which are never reviewed
   room.endsAt = null;
-  room.ask = 0;        // the question everyone is answering
   room.q = 0;          // which question is on stage during review
-  room.stage = null;   // reveal -> vote, or nobody if there were no answers
+  room.stage = null;   // reveal -> vote -> winner, or nobody if there were no answers
   room.cardSets = [];  // one list of anonymous answer cards per question
   room.revealed = 0;
-  room.ratings = {};   // { playerId: { cardIndex: stars } } for the question on stage
-  room.roundPoints = {};
+  room.votes = {};     // { playerId: cardIndex } for the question on stage
   room.history = [];   // every question played, for round highlights and end-of-game awards
-  room.played = [];    // answer cards already used
-  for (const p of room.players) { p.score = 0; p.hand = []; p.scrapped = false; }
+  for (const p of room.players) { p.score = 0; p.scrapped = false; p.stuck = null; }
 }
 
 const cardsNow = (room) => room.cardSets[room.q] || [];
@@ -251,38 +256,47 @@ const cardsNow = (room) => room.cardSets[room.q] || [];
 const robotCard = (room) => cardsNow(room).find((c) =>
   c.authors.length === 1 && c.authors[0] === ROBOT.id && !room.borrowed.includes(c.text));
 
-// Played with a hand of answer cards, unless only the family questions are switched on.
+// The roast, unless only the original family questions are switched on.
 const cardGame = (room) => room.settings.packs.some((k) => k !== 'family');
 
 // When the host moves on from a question, note how Small-E's answer went down.
 function learnFrom(room) {
   const card = robotCard(room);
   if (!card || !room.templates[room.q]) return;
+  // He learns from his share of the votes: none is a middling score, all of them is top marks.
   learn.record({
     answer: room.robotAnswers[room.q],
     shape: cardGame(room) ? 'card' : shapeOf(room.templates[room.q]),
-    stars: card.stars || 0,
+    stars: 2.5 * card.raters + 2.5 * card.points,
     raters: card.raters,
-    // A thumbs-down is a score of 0: the answer did not fit the question.
-    downs: Object.values(room.ratings).filter((given) => given[cardsNow(room).indexOf(card)] === 0).length,
+    downs: 0,
     devices: card.raters
   });
 }
-// The cards a player scores: every one they did not write.
-const toScore = (room, p) => cardsNow(room).map((c, i) => (c.authors.includes(p.id) ? -1 : i)).filter((i) => i >= 0);
-const mayVote = (room, p) => toScore(room, p).length > 0;
-const finished = (room, p) => toScore(room, p).every((i) => (room.ratings[p.id] || {})[i] !== undefined);
-// Scoring is compulsory. These are the people holding it up: on the line, with answers left
-// to score, and not skipped by the host.
+// Anybody can vote as long as there is an answer that is not theirs.
+const mayVote = (room, p) => cardsNow(room).some((c) => !c.authors.includes(p.id));
+const finished = (room, p) => room.votes[p.id] !== undefined;
+// The people everybody is waiting for: on the line, with a vote to cast, and not skipped by the host.
 const waitingOn = (room) => room.players.filter((p) =>
   p.ws && mayVote(room, p) && !finished(room, p) && !(room.skipped || []).includes(p.id));
-const everyoneIn = (room) => room.players.some((p) => p.ws) && room.players.every((p) => !p.ws || room.done.has(p.id));
+// The questions that count, by position: everything that has not been scrapped.
+const live = (room) => room.questions.map((_, i) => i).filter((i) => !(room.binned || []).includes(i));
+// Everybody goes through the round at their own speed. Done is having none left.
+const done = (room, p) => room.phase === 'playing' && !live(room).some((i) => i >= ((room.at || {})[p.id] || 0));
+const everyoneIn = (room) => room.players.some((p) => p.ws) && room.players.every((p) => !p.ws || done(room, p));
 const canVote = (room) => room.players.length >= MIN_SCORERS && room.players.some((p) => p.ws && mayVote(room, p));
 
 // What one player is allowed to see. Answers stay private while playing, and
 // nobody is told who wrote a card until the scoring on it has closed.
 // Between rounds and at the end of a game, players can write questions for what comes next.
 const adding = (room) => room.phase === 'scores' || room.phase === 'results';
+
+// Everybody who could have written an answer, by id: people, the robots standing in for them, and Small-E.
+function namesOf(room) {
+  const names = Object.fromEntries(room.players.flatMap((p) => [[p.id, labelOf(p)], ...(p.wasBot ? [[botId(p), botName(p)]] : [])]));
+  if (room.settings.robot) names[ROBOT.id] = ROBOT.name;
+  return names;
+}
 
 function viewFor(room, player) {
   const voting = room.phase === 'review' && room.stage === 'vote';
@@ -295,25 +309,32 @@ function viewFor(room, player) {
     phase: room.phase,
     you: player.id,
     hostId: room.hostId,
+    game: (room.games || 0) % BLOCK + 1, // which game of the block
+    handover: !!room.handover,
+    gone: room.gone || null, // the last person to leave, for Small-E to announce
     settings: room.settings,
     round: room.round,
     players: room.players.map((p) => ({
       id: p.id,
       name: p.name,
       mates: p.mates,
-      label: labelOf(p),
-      score: p.score,
+      label: p.left ? botName(p) : labelOf(p),
+      score: room.phase === 'results' ? p.score : null, // a secret until the end
       connected: !!p.ws,
       left: !!p.left,
-      done: voting ? finished(room, p) : room.done.has(p.id)
+      answered: room.phase === 'playing' ? live(room).filter((i) => i < (room.at[p.id] || 0)).length : undefined,
+      admin: p.id === room.adminId,
+      done: p.left || (voting ? finished(room, p) : done(room, p))
     }))
   };
   // Small-E sits last in the list, with his own colour and score.
   if (room.settings.robot) {
-    v.players.push({ id: ROBOT.id, name: ROBOT.name, mates: [], label: ROBOT.name, score: room.robotScore, connected: true, done: true, robot: true });
+    v.players.push({ id: ROBOT.id, name: ROBOT.name, mates: [], label: ROBOT.name, score: room.phase === 'results' ? room.robotScore : null, connected: true, done: true, robot: true });
   }
   if (['playing', 'review', 'scores'].includes(room.phase)) {
     v.questions = room.questions;
+    v.live = live(room);
+    v.doubleQ = room.doubleQ;
     v.questionBy = room.questionBy;
   }
   if (room.phase === 'lobby') {
@@ -330,19 +351,19 @@ function viewFor(room, player) {
     v.questionChoice = Object.fromEntries(room.players.map((p) => [p.id, room.questionChoice[p.id] || 'asked']));
   }
   if (room.phase === 'playing') {
-    v.ask = room.ask;
-    // The last one still to answer gets the red screen.
+    v.at = room.at[player.id] || 0;
+    // The last one still answering gets the red screen.
     const here = room.players.filter((p) => p.ws);
-    v.lastOne = here.length > 1 && !room.done.has(player.id) && here.every((p) => p === player || room.done.has(p.id));
-    v.double = room.ask === room.doubleQ;
-    v.swaps = room.swaps || 0; // goes up when a question is scrapped, so late answers to it are ignored
+    v.lastOne = here.length > 1 && !done(room, player) && here.every((p) => p === player || done(room, p));
+    if (player.stuck && player.stuck.round === room.round) v.stuck = { q: player.stuck.q, ideas: player.stuck.ideas };
     v.canScrap = !player.scrapped;
     v.scrappedBy = room.scrappedBy || null;
     v.endsAt = room.endsAt;
     v.myAnswers = room.answers[player.id] || [];
-    if (cardGame(room)) v.hand = player.hand || [];
   }
   if (room.phase === 'review') {
+    // For the device to remember, so that it is not asked them another night.
+    v.marks = live(room).filter((i) => !room.questionBy[i]).map((i) => mark(room.templates[i]));
     v.q = room.q;
     v.double = room.q === room.doubleQ;
     v.stage = room.stage;
@@ -355,30 +376,30 @@ function viewFor(room, player) {
       return card;
     });
     if (voting) {
-      v.myRatings = room.ratings[player.id] || {};
+      v.myVote = room.votes[player.id];
       const scorers = room.players.filter((p) => p.ws && mayVote(room, p));
       const waiting = waitingOn(room);
       v.voters = scorers.length;
       v.voted = scorers.length - waiting.length;
-      v.allScored = !waiting.length;
       v.lastOne = scorers.length > 1 && waiting.length === 1 && waiting[0] === player;
-      if (player.id === room.hostId) {
-        v.scoring = Object.fromEntries(room.players.map((p) => [p.id, {
-          left: toScore(room, p).filter((c) => (room.ratings[p.id] || {})[c] === undefined).length,
-          skipped: (room.skipped || []).includes(p.id)
-        }]));
-      }
+      v.waiting = waiting.map((p) => p.id);
+    }
+    if (room.stage === 'winner') {
+      // The joke first; the device keeps everybody in suspense for a moment before saying who.
+      const top = Math.max(...cardsNow(room).map((c) => c.points));
+      const names = namesOf(room);
+      v.wonAt = room.wonAt;
+      v.winners = cardsNow(room).filter((c) => c.points === top)
+        .map((c) => ({ text: c.text, by: c.authors.map((id) => names[id] || '?'), robot: c.authors.every(isRobot) }));
     }
   }
   if (room.phase === 'scores' || room.phase === 'results') {
-    v.roundPoints = room.roundPoints;
-    const names = Object.fromEntries(room.players.map((p) => [p.id, labelOf(p)]));
-    if (room.settings.robot) names[ROBOT.id] = ROBOT.name;
+    const names = namesOf(room);
     if (room.phase === 'results') {
       // The host walks everyone through the ending: the leaderboard, the jokes, the awards.
       v.finale = room.finale || 'board';
       if (v.finale === 'jokes') {
-        // The best jokes, best first. How many stars anything got is never shown.
+        // The best jokes, best first.
         v.jokes = topAnswers(room.history, names, 5).map(({ text, question, names: by }) => ({ text, question, names: by }));
         v.whoSaid = room.history.map((h) => ({
           question: h.question,
@@ -409,14 +430,22 @@ function robotAnswer(room, question) {
     return parts.join(' + ');
   };
   if (cardGame(room)) {
+    // Now and then he brings back one of the best jokes of the night, in a completely different
+    // question. It never teaches him anything, because it is not his.
+    const best = room.history.flatMap((h) => h.cards).filter((c) => c.raters && c.points * 2 >= c.raters
+      && !c.authors.some(isRobot) && !c.text.includes(' + ') && !room.robotUsed.includes(c.text));
+    if (best.length && shape !== 'pair' && crypto.randomInt(7) === 0) {
+      const again = pick(best).text;
+      room.borrowed.push(again);
+      return use(again);
+    }
     // An answer written for this very question, if he has one he has not used.
     const written = (ANSWERS[question] || []).filter((a) => !room.robotUsed.includes([].concat(a).join(' + ')));
     if (written.length) return use([[].concat(learn.choose(written, 'card', random)).join(' + ')]);
-    // He plays from the same pack as everybody else, but never a card somebody is holding.
+    // Otherwise something from his own stock.
     const card = () => {
       const all = packFor(room);
-      const held = room.players.flatMap((p) => p.hand || []);
-      let fresh = all.filter((c) => !room.robotUsed.includes(c) && !held.includes(c) && !(room.played || []).includes(c));
+      let fresh = all.filter((c) => !room.robotUsed.includes(c));
       if (!fresh.length) fresh = all;
       const c = learn.choose(fresh, 'card', random);
       room.robotUsed.push(c);
@@ -440,7 +469,7 @@ function robotAnswer(room, question) {
   }
   // Now and then he brings back a family favourite, but only where a thing fits the question.
   const hits = room.history.flatMap((h) => h.cards)
-    .filter((c) => c.points > 0 && !c.authors.includes(ROBOT.id) && !room.robotUsed.includes(c.text));
+    .filter((c) => c.points > 0 && !c.authors.some(isRobot) && !room.robotUsed.includes(c.text));
   if (shape === 'thing' && hits.length && crypto.randomInt(3) === 0) {
     const best = hits.reduce((a, b) => (b.points > a.points ? b : a));
     room.borrowed.push(best.text);
@@ -449,62 +478,52 @@ function robotAnswer(room, question) {
   return own();
 }
 
-// The answer cards in play: every pack that is switched on. A single over-18s pack is topped
-// up with some of the milder cards, so that it lasts a whole game.
-const third = (cards) => cards.filter((_, i) => i % 3 === 0);
+// Small-E's stock of answers: from every pack that is switched on.
 const CARDS = { kids: KIDS.CARDS, adult: ADULT.CARDS, x: X.CARDS };
-function packFor(room) {
-  const on = room.settings.packs.filter((k) => CARDS[k]);
-  const all = on.flatMap((k) => CARDS[k]);
-  return on.length === 1 && on[0] !== 'kids' ? all.concat(third(KIDS.CARDS)) : all;
-}
+const packFor = (room) => room.settings.packs.flatMap((k) => CARDS[k] || []);
 
-// Before each question a device gives up the cards it has just played and its oldest one,
-// and is dealt back up to a full hand.
-function deal(room, q) {
-  if (!cardGame(room)) return;
-  const all = packFor(room);
-  room.played = room.played || [];
-  for (const p of room.players.filter((o) => !o.left)) {
-    let hand = (p.hand || []).filter((c) => all.includes(c));
-    if (q !== null) {
-      const said = ((room.answers[p.id] || [])[q] || '').split(' + ').map((s) => s.trim().toLowerCase());
-      const kept = hand.filter((c) => !said.includes(c.toLowerCase()));
-      room.played.push(...hand.filter((c) => !kept.includes(c)), ...kept.slice(0, 1));
-      hand = kept.slice(1);
-    }
-    const taken = new Set([...room.players.flatMap((o) => (o === p ? hand : o.hand || [])), ...room.robotUsed]);
-    let pack = all.filter((c) => !taken.has(c) && !room.played.includes(c));
-    if (pack.length < HAND - hand.length) {
-      // Right through the pack: shuffle the played cards back in.
-      room.played = [];
-      pack = all.filter((c) => !hand.includes(c));
-    }
-    p.hand = hand.concat(shuffle(pack).slice(0, HAND - hand.length));
+// The styles for the next so many questions, out of a bag that holds them in the right proportions.
+// Never two of a style together if it can be helped.
+function styles(room, count) {
+  const out = [];
+  while (out.length < count) {
+    if (!(room.bag || []).length) room.bag = shuffle(Object.entries(MIX).flatMap(([kind, n]) => Array(n).fill(kind)));
+    const i = room.bag.findIndex((kind) => kind !== room.lastStyle);
+    [room.lastStyle] = room.bag.splice(Math.max(0, i), 1);
+    out.push(room.lastStyle);
   }
+  return out;
 }
 
-// A round of the card game has one question of each kind, in this order, then round again.
-const ROUND = ['PROMPTS', 'NAMED', 'PAIRS', 'SECRETS', 'DOUBLES'];
+// A question's fingerprint. Devices remember the ones they have played, so that the next game
+// night starts with ones that nobody there has seen.
+const mark = (q) => crypto.createHash('sha1').update(q).digest('hex').slice(0, 6);
+const MAX_SEEN = 600;
+const cleanSeen = (list) => (Array.isArray(list) ? list.filter((x) => /^[0-9a-f]{6}$/.test(x)).slice(-MAX_SEEN) : []);
 
 // Questions from the packs that are switched on, with the names filled in and shared round fairly.
-// kinds: in the card game, the kind of question wanted in each place.
+// kinds: the kind of question wanted in each place, except for the original family questions.
 function writeQuestions(room, count, kinds) {
+  const seen = new Set(room.players.filter((p) => !p.left).flatMap((p) => p.seen || []));
   const unused = (list, n) => {
-    // Questions that keep falling flat are rested, unless there is nothing else left.
-    let fresh = list.filter((c) => !room.usedPrompts.includes(c) && !rated.retired(c));
+    // Not ones that keep falling flat, or that somebody here has had on another night, unless
+    // there is nothing else left.
+    let fresh = list.filter((c) => !room.usedPrompts.includes(c) && !rated.retired(c) && !seen.has(mark(c)));
+    if (fresh.length < n) fresh = list.filter((c) => !room.usedPrompts.includes(c) && !rated.retired(c));
     if (fresh.length < n) fresh = list.filter((c) => !room.usedPrompts.includes(c));
     if (fresh.length < n) {
       room.usedPrompts = room.usedPrompts.filter((c) => !list.includes(c));
       fresh = list;
     }
-    const chosen = shuffle(fresh).slice(0, n);
+    // Ones that players have said are boring come up less often.
+    const luck = new Map(fresh.map((c) => [c, (crypto.randomInt(1, 1000000) / 1000000) ** (1 / rated.weight(c))]));
+    const chosen = shuffle(fresh).sort((x, y) => luck.get(y) - luck.get(x)).slice(0, n);
     room.usedPrompts.push(...chosen);
     return chosen;
   };
   const packs = room.settings.packs;
   const filthy = packs.includes('x'); // then nobody is named, because the players are usually related
-  const from = { family: { PROMPTS, NAMED, PAIRS, DOUBLES }, kids: KIDS, adult: ADULT, x: X };
+  const from = { family: { SITUATIONS: PROMPTS.filter((q) => !GAP.test(q)), FINISH: PROMPTS.filter((q) => GAP.test(q)), NAMED, PAIRS, COMBOS: DOUBLES }, kids: KIDS, adult: ADULT, x: X };
   const people = room.players.filter((p) => !p.left).flatMap(peopleOf);
   const children = childrenOf(room);
   // Everybody gets a turn before anybody is named again, carrying on from round to round.
@@ -522,26 +541,35 @@ function writeQuestions(room, count, kinds) {
     for (const r of relations(q)) text = text.split(`{${r}}`).join(pick(family[r]));
     if (!/\{/.test(q) && !filthy) {
       for (const [word, role] of Object.entries(RELATIVES)) {
-        if (family[role]) text = text.replace(new RegExp(`\\b${word}\\b`, 'g'), pick(family[role]).replace(/\$/g, '$$$$$$$$'));
+        if (family[role]) text = text.replace(new RegExp(`\\b${word}\\b`, 'g'), pick(family[role]).replace(/\$/g, '$$$$'));
       }
     }
     if (!q.includes('{name}')) return text;
-    const name = nextName(null, GROWN_UP.test(q));
+    const grown = GROWN_UP.test(q) || GROWN_ONLY.has(q);
+    const name = nextName(null, grown);
     text = text.split('{name}').join(name);
-    return q.includes('{other}') ? text.split('{other}').join(nextName(name, GROWN_UP.test(q))) : text;
+    return q.includes('{other}') ? text.split('{other}').join(nextName(name, grown)) : text;
   };
+  // With nobody grown up enough to name, the grown-up ones are left out altogether.
+  const adults = people.filter((n) => !children.includes(n)).length;
+  const fair = (q) => !(GROWN_UP.test(q) || GROWN_ONLY.has(q)) || adults >= (q.includes('{other}') ? 2 : 1);
   const written = (list) => list.map((q) => ({ q, by: null, text: fill(q) }));
 
   if (cardGame(room)) {
-    // One question of the kind asked for, from a pack that has it, each pack getting an equal share.
+    // One question of the style asked for, from any pack that has some left, each pack getting an
+    // equal share. A pack without that style, or one that has run out, uses another style rather
+    // than repeat itself.
+    const lists = (kind) => packs.map((p) => from[p][kind]).filter(Boolean)
+      .map((l) => l.filter((q) => (filthy ? !q.includes('{') : fair(q) && (people.length > 1 || !q.includes('{other}'))))).filter((l) => l.length);
+    const left = (l) => l.some((q) => !room.usedPrompts.includes(q));
     const one = (wanted) => {
-      const lists = (k) => packs.map((p) => from[p][k]).filter(Boolean)
-        .map((l) => (filthy ? l.filter((q) => !q.includes('{')) : l)).filter((l) => l.length);
-      const kind = wanted === 'PAIRS' && people.length < 2 ? 'NAMED' : wanted;
-      const have = lists(kind).length ? lists(kind) : kind === 'TRIPLES' ? lists('DOUBLES') : lists('PROMPTS');
-      return unused(pick(have), 1)[0];
+      const others = shuffle(Object.keys(MIX));
+      const order = wanted === 'TRIPLES' ? ['TRIPLES', 'COMBOS', ...others] : [wanted, ...others];
+      const kind = order.find((k) => lists(k).some(left)) || order.find((k) => lists(k).length);
+      const have = lists(kind);
+      return unused(pick(have.some(left) ? have.filter(left) : have), 1)[0];
     };
-    return written((kinds || Array.from({ length: count }, (_, i) => ROUND[i % ROUND.length])).map(one));
+    return written((kinds || styles(room, count)).map(one));
   }
 
   // The family questions on their own: half are about the players.
@@ -556,20 +584,36 @@ function writeQuestions(room, count, kinds) {
     ...unused(DOUBLES, doubles), ...unused(PROMPTS, count - aboutUs - doubles)]);
 }
 
-// A player bins the question everyone is on. Everybody gets a new one and a fresh clock.
-function scrap(room, player) {
-  const q = room.ask;
+// Ideas for a question: answers written for it that Small-E is not using, then odds and ends
+// from his stock. One part for each gap.
+function ideas(room, q) {
+  const gaps = Math.max(1, (room.templates[q].match(/_{4,}/g) || []).length);
+  const his = (room.robotAnswers[q] || '').toLowerCase();
+  const written = shuffle(ANSWERS[room.templates[q]] || []).map((a) => [].concat(a).join(' + ')).filter((a) => a.toLowerCase() !== his);
+  const pack = packFor(room);
+  const stock = shuffle(pack.length ? pack : KIDS.CARDS);
+  while (written.length < 3) written.push(stock.splice(0, gaps).join(' + '));
+  return written.slice(0, 3);
+}
+
+// A player bins the question they are on. It goes for everybody, whoever has answered it, and
+// a new one of the same kind goes on the end of the round for everybody.
+function scrap(room, player, q) {
   if (!room.questionBy[q]) rated.scrapped(room.templates[q]);
-  const [fresh] = writeQuestions(room, 1, [(room.kinds || [])[q] || 'PROMPTS']); // the same kind again
-  room.templates[q] = fresh.q;
-  room.questions[q] = fresh.text;
-  room.questionBy[q] = null;
-  if (room.settings.robot) room.robotAnswers[q] = robotAnswer(room, fresh.q);
-  for (const list of Object.values(room.answers)) list[q] = '';
+  const kind = (room.kinds || [])[q] || 'SITUATIONS';
+  const [fresh] = writeQuestions(room, 1, [kind]);
+  room.binned.push(q);
+  room.templates.push(fresh.q);
+  room.questions.push(fresh.text);
+  room.questionBy.push(null);
+  room.kinds.push(kind);
+  if (room.settings.robot) room.robotAnswers.push(robotAnswer(room, fresh.q));
+  if (room.doubleQ === q) room.doubleQ = room.questions.length - 1;
   player.scrapped = true;
-  room.swaps = (room.swaps || 0) + 1;
   room.scrappedBy = player.id;
-  askQuestion(room, q);
+  if (room.endsAt) room.endsAt += room.settings.timer * 1000;
+  timeRound(room);
+  broadcast(room);
 }
 
 function startRound(room) {
@@ -586,29 +630,28 @@ function startRound(room) {
 
   // The wording without names is kept beside each question: it is what Small-E learns from.
   const count = room.settings.questions - theirs.length;
-  const kinds = Array.from({ length: count }, (_, i) => ROUND[i % ROUND.length]);
-  // The very last question of the game is triple trouble, for double points.
+  const kinds = styles(room, count);
+  // The very last question of the game counts double, and has three gaps if there are any.
   room.doubleQ = null;
-  if (cardGame(room) && room.round >= room.settings.rounds && count > 0) {
-    kinds[count - 1] = 'TRIPLES';
+  if (room.round >= room.settings.rounds) {
     room.doubleQ = room.settings.questions - 1;
+    if (cardGame(room) && count > 0) kinds[count - 1] = 'TRIPLES';
   }
   const own = theirs.map((x) => ({ q: x.text, by: x.by, text: x.text }));
-  // The card game keeps its order; the family questions are shuffled.
+  // The styles are already shuffled, and the finale stays last.
   const list = cardGame(room) ? [...own, ...writeQuestions(room, count, kinds)] : shuffle([...own, ...writeQuestions(room, count)]);
-  room.kinds = [...own.map(() => 'PROMPTS'), ...kinds];
+  room.kinds = [...own.map(() => 'SITUATIONS'), ...kinds];
   room.templates = list.map((x) => x.q);
   room.questionBy = list.map((x) => x.by);
   room.questions = list.map((x) => x.text);
   room.robotAnswers = room.settings.robot ? room.templates.map((q) => robotAnswer(room, q)) : [];
 
-  deal(room, null);
+  for (const p of room.players) p.botFrom = 0;
   room.answers = {};
-  room.done = new Set();
+  room.at = {};
+  room.binned = [];
+  room.bored = [];
   room.cardSets = [];
-  room.roundPoints = {};
-  for (const p of room.players) room.roundPoints[p.id] = 0;
-  if (room.settings.robot) room.roundPoints[ROBOT.id] = 0;
   room.scrappedBy = null;
   room.endsAt = null;
   room.phase = 'reveal';
@@ -617,52 +660,47 @@ function startRound(room) {
   room.timer = setTimeout(() => beginPlaying(room), REVEAL_MS);
 }
 
+// Everybody gets the whole round at once and goes through it at their own speed. Each device
+// gives itself so long for each question; this is only the longest the whole round can take.
 function beginPlaying(room) {
   room.phase = 'playing';
-  askQuestion(room, 0);
-}
-
-// Everyone gets the same question at the same moment, with its own time limit.
-function askQuestion(room, q) {
-  if (room.ask !== q) room.scrappedBy = null;
-  room.ask = q;
-  room.done = new Set();
-  room.endsAt = room.settings.timer ? Date.now() + room.settings.timer * 1000 : null;
-  timeQuestion(room);
+  room.at = room.at || {};
+  room.binned = room.binned || [];
+  const n = live(room).length;
+  room.endsAt = room.settings.timer ? Date.now() + n * (room.settings.timer + 1) * 1000 : null;
+  timeRound(room);
   broadcast(room);
 }
 
-function timeQuestion(room) {
+function timeRound(room) {
   clearTimeout(room.timer);
-  if (room.endsAt) room.timer = setTimeout(() => moveOn(room), room.endsAt - Date.now() + GRACE_MS);
-}
-
-// On to the next question, or to the reading out after the last one.
-function moveOn(room) {
-  if (room.phase !== 'playing') return;
-  deal(room, room.ask);
-  if (room.ask < room.questions.length - 1) askQuestion(room, room.ask + 1);
-  else endRound(room);
+  if (room.endsAt) room.timer = setTimeout(() => endRound(room), room.endsAt - Date.now() + GRACE_MS);
 }
 
 function endRound(room) {
+  if (room.phase !== 'playing') return;
   clearTimeout(room.timer);
   // Shuffle each question's cards so their order gives nothing away.
   room.cardSets = room.questions.map((_, q) =>
     shuffle(buildCards(
-      room.players.map((p) => ({ id: p.id, text: (room.answers[p.id] || [])[q] || '' }))
+      room.players.map((p) => {
+        const text = (room.answers[p.id] || [])[q] || '';
+        const bot = p.left && q >= (p.botFrom || 0) && !text;
+        if (bot) p.wasBot = true;
+        return bot ? { id: botId(p), text: robotAnswer(room, room.templates[q]) } : { id: p.id, text };
+      })
         .concat(room.settings.robot ? [{ id: ROBOT.id, text: room.robotAnswers[q] }] : [])
     ))
   );
   room.phase = 'review';
-  room.q = 0;
+  room.q = live(room)[0];
   stageQuestion(room);
   broadcast(room);
 }
 
 function stageQuestion(room) {
-  room.revealed = 0;
-  room.ratings = {};
+  room.revealed = 1; // the first answer is up straight away, on every device
+  room.votes = {};
   room.skipped = [];
   room.stage = cardsNow(room).length ? 'reveal' : 'nobody';
   if (room.stage === 'nobody') remember(room);
@@ -676,54 +714,45 @@ function remember(room) {
     round: room.round,
     question: room.questions[room.q],
     cards: cards.map((c) => ({ text: c.text, authors: c.authors, points: c.points, raters: c.raters })),
-    given: Object.fromEntries(Object.entries(room.ratings).map(([id, g]) => [id, Object.values(g)])),
-    passed: room.players.filter((p) => !wrote.has(p.id)).map((p) => p.id)
+    passed: room.players.filter((p) => !p.left && !wrote.has(p.id)).map((p) => p.id)
   });
 }
 
-// Close the scoring and add it up.
-function closeScoring(room) {
-  const points = tally(cardsNow(room), room.ratings);
-  // More devices score Small-E's card than anyone else's, because nobody scores their own.
-  // So he gets his average star rating times the number of scores a family card actually
-  // received on this question, which allows for anyone who dropped out or did not finish.
-  const cards = cardsNow(room);
-  const family = cards.filter((c) => !c.authors.includes(ROBOT.id) && c.raters > 0);
-  for (const c of cards) {
-    if (c.authors.length === 1 && c.authors[0] === ROBOT.id && c.raters > 0) {
-      c.stars = c.points; // the unscaled total, which is what he learns from
-      const typical = family.length
-        ? family.reduce((n, f) => n + f.raters, 0) / family.length
-        : Math.max(1, c.raters - 1);
-      c.points = Math.round(c.points / c.raters * Math.min(typical, c.raters));
-      points[ROBOT.id] = c.points;
-    }
-  }
+// Close the voting, add it up, and crown the winner on every screen.
+function closeVoting(room) {
+  const voters = room.players.filter((p) => finished(room, p) || (p.ws && mayVote(room, p))).map((p) => p.id);
+  const points = tally(cardsNow(room), room.votes, voters);
   const worth = room.q === room.doubleQ ? 2 : 1;
   for (const p of room.players) {
-    const n = (points[p.id] || 0) * worth;
+    const n = ((points[p.id] || 0) + (points[botId(p)] || 0)) * worth;
     p.score += n;
-    room.roundPoints[p.id] = (room.roundPoints[p.id] || 0) + n;
   }
   room.robotScore += (points[ROBOT.id] || 0) * worth;
-  room.roundPoints[ROBOT.id] = (room.roundPoints[ROBOT.id] || 0) + (points[ROBOT.id] || 0) * worth;
   remember(room);
+  if (!cardsNow(room).some((c) => c.points)) return afterQuestion(room); // nobody could or would vote
+  room.stage = 'winner';
+  room.wonAt = Date.now();
 }
 
 // Straight on to the next question. Nobody sees how an answer scored.
 function afterQuestion(room) {
   learnFrom(room);
-  // How the family's answers to one of the game's own questions went down.
-  const family = cardsNow(room).filter((c) => !c.authors.includes(ROBOT.id) && c.raters > 0);
-  if (family.length && room.templates[room.q] && !room.questionBy[room.q]) {
-    rated.record(room.templates[room.q], family.reduce((n, c) => n + c.points, 0), family.reduce((n, c) => n + c.raters, 0));
+  // How many people had something to say to one of the game's own questions.
+  const wrote = new Set(cardsNow(room).flatMap((c) => c.authors).filter((id) => !isRobot(id))).size;
+  if (room.templates[room.q] && !room.questionBy[room.q]) {
+    rated.record(room.templates[room.q], wrote, room.players.filter((p) => p.ws).length);
   }
-  if (room.q < room.questions.length - 1) {
-    room.q += 1;
+  const following = live(room).find((i) => i > room.q);
+  if (following !== undefined) {
+    room.q = following;
     stageQuestion(room);
     return;
   }
   room.phase = room.round >= room.settings.rounds ? 'results' : 'scores';
+  if (room.phase === 'results') {
+    room.games = (room.games || 0) + 1;
+    room.handover = room.games % BLOCK === 0; // the admin says who hosts the next block
+  }
   room.finale = 'board';
   room.questionChoice = {}; // everybody is asked again
 }
@@ -734,12 +763,10 @@ function next(room) {
     if (room.stage === 'reveal') {
       if (room.revealed < cardsNow(room).length) room.revealed += 1;
       else if (canVote(room)) room.stage = 'vote';
-      else { closeScoring(room); afterQuestion(room); }
+      else closeVoting(room);
     } else if (room.stage === 'vote') {
-      if (waitingOn(room).length) return; // scoring is compulsory
-      closeScoring(room);
-      afterQuestion(room);
-    } else afterQuestion(room); // nobody answered this one
+      return; // it ends by itself when everybody has voted
+    } else afterQuestion(room);
     broadcast(room);
   } else if (room.phase === 'scores') {
     startRound(room);
@@ -793,14 +820,30 @@ function quit(room, player) {
     player.ws = null;
     return;
   }
-  if (room.hostId === player.id) room.hostId = (staying.find((p) => p.ws) || staying[0]).id;
+  // The admin takes over from a host who leaves; if it is the admin, the next player in line does.
+  const heir = staying.find((p) => p.id === room.adminId && p.ws) || staying.find((p) => p.ws) || staying[0];
+  if (room.hostId === player.id) room.hostId = heir.id;
+  if (room.adminId === player.id) room.adminId = heir.id;
+  room.gone = { n: ((room.gone || {}).n || 0) + 1, name: player.name, at: Date.now(), bot: !['lobby', 'results'].includes(room.phase) };
   if (room.phase === 'lobby') return removePlayer(room, player);
   player.left = true;
-  player.hand = [];
+  // The robot answers from here on, starting with the question they were on.
+  const at = room.at[player.id] || 0;
+  player.botFrom = room.phase === 'playing' ? at : room.phase === 'review' ? Infinity : 0;
+  if (room.phase === 'playing' && room.answers[player.id]) room.answers[player.id][at] = '';
   if (player.ws) player.ws.ctx = null;
   player.ws = null;
-  if (room.phase === 'playing' && everyoneIn(room)) return moveOn(room);
   broadcast(room);
+  settle(room);
+}
+
+// Somebody has gone. If they were the last one everybody was waiting for, carry on.
+function settle(room) {
+  if (room.phase === 'playing' && everyoneIn(room)) return endRound(room);
+  if (room.phase === 'review' && room.stage === 'vote' && room.players.some((p) => p.ws) && !waitingOn(room).length) {
+    closeVoting(room);
+    broadcast(room);
+  }
 }
 
 function removePlayer(room, player, msg) {
@@ -817,7 +860,7 @@ function onMessage(ws, m) {
   if (m.t === 'create') {
     const code = makeCode();
     const player = newPlayer(cleanName(m.name));
-    const room = { code, players: [player], hostId: player.id, settings: { ...DEFAULTS }, timer: null, added: [] };
+    const room = { code, players: [player], hostId: player.id, settings: { ...DEFAULTS }, timer: null, added: [], adminId: player.id, games: 0 };
     describe(player, m, room);
     resetGame(room);
     rooms.set(code, room);
@@ -844,7 +887,6 @@ function onMessage(ws, m) {
     }
     describe(player, m, room);
     keepClean(room);
-    if (room.phase === 'playing') deal(room, null); // cards for somebody arriving part-way through
     return attach(ws, room, player);
   }
 
@@ -854,25 +896,30 @@ function onMessage(ws, m) {
 
   switch (m.t) {
     case 'answers':
-      if (room.phase !== 'playing' || !Array.isArray(m.answers) || (m.swaps || 0) !== (room.swaps || 0)) return;
+      if (room.phase !== 'playing' || !Array.isArray(m.answers)) return;
       room.answers[player.id] = room.questions.map((_, i) => String(m.answers[i] || '').slice(0, ANSWER_LENGTH));
       room.touched = Date.now();
       return;
-    case 'done':
-      // One that arrives late, for a question that has gone, is ignored.
-      if (room.phase !== 'playing' || m.q !== room.ask || (m.swaps || 0) !== (room.swaps || 0)) return;
-      if (m.done === false) room.done.delete(player.id);
-      else room.done.add(player.id);
-      return everyoneIn(room) ? moveOn(room) : broadcast(room);
+    case 'at':
+      // On to the next question. When everybody has none left, the reviewing starts by itself.
+      if (room.phase !== 'playing' || !Number.isInteger(m.at)) return;
+      room.at[player.id] = Math.max(room.at[player.id] || 0, Math.min(m.at, room.questions.length));
+      return everyoneIn(room) ? endRound(room) : broadcast(room);
+    case 'bored': {
+      // A quiet word that a question is boring: it comes up less often, and nobody is told.
+      const key = m.q + ':' + player.id;
+      if (!['playing', 'review'].includes(room.phase) || !live(room).includes(m.q) || room.questionBy[m.q] || (room.bored || []).includes(key)) return;
+      room.bored = [...(room.bored || []), key];
+      return rated.bored(room.templates[m.q]);
+    }
     case 'scrap':
-      // Each device can bin one question a game.
-      if (room.phase !== 'playing' || player.scrapped || m.q !== room.ask || (m.swaps || 0) !== (room.swaps || 0)) return;
-      return scrap(room, player);
-    case 'moreTime':
-      if (!isHost || room.phase !== 'playing' || !room.endsAt) return;
-      room.endsAt = Math.max(room.endsAt, Date.now()) + MORE_TIME * 1000;
-      timeQuestion(room);
-      return broadcast(room);
+      // Each device can bin one question a game: the one it is on.
+      if (room.phase !== 'playing' || player.scrapped || !live(room).includes(m.q) || m.q < (room.at[player.id] || 0)) return;
+      return scrap(room, player, m.q);
+    case 'finish':
+      // The host stops waiting for the stragglers.
+      if (!isHost) return;
+      return endRound(room);
     case 'settings':
       if (!isHost || room.phase !== 'lobby') return;
       applySettings(room, m.settings);
@@ -920,11 +967,22 @@ function onMessage(ws, m) {
     case 'kick': {
       // The host can clear out anyone who joined twice or is not playing.
       const out = room.players.find((p) => p.id === m.id);
-      if (!isHost || room.phase !== 'lobby' || !out || out === player) return;
+      if (!isHost || room.phase !== 'lobby' || !out || out === player || out.id === room.adminId) return;
       return removePlayer(room, out, 'The host removed you from the game. You can join again with the code.');
     }
     case 'leave':
       return quit(room, player);
+    case 'setHost': {
+      // The admin says who hosts, after every block of games. If the host has vanished the admin
+      // can take over at any time, so nobody is left stuck.
+      const to = room.players.find((p) => p.id === m.id && p.ws && !p.left);
+      const host = room.players.find((p) => p.id === room.hostId);
+      const rescue = to === player && !(host && host.ws);
+      const between = room.handover && ['results', 'lobby'].includes(room.phase);
+      if (player.id !== room.adminId || !to || !(between || rescue)) return;
+      room.hostId = to.id;
+      return broadcast(room);
+    }
     case 'removeMate':
       if (room.phase !== 'lobby') return;
       player.mates = player.mates.filter((n) => n !== m.name);
@@ -935,25 +993,29 @@ function onMessage(ws, m) {
       if (!isHost || room.phase !== 'lobby') return;
       // Everyone reads the rules first; the host then starts round one with "next".
       room.phase = 'rules';
+      room.handover = false;
       return broadcast(room);
-    case 'moveOn':
-      if (!isHost || m.q !== room.ask) return;
-      return moveOn(room);
-    case 'rate': {
+    case 'vote': {
+      // One vote each, for the funniest. It can be changed until the last one is in.
       if (room.phase !== 'review' || room.stage !== 'vote') return;
       const card = cardsNow(room)[m.card];
-      const stars = Number(m.stars);
-      if (!card || card.authors.includes(player.id)) return; // no scoring your own answer
-      if (!Number.isInteger(stars) || stars < 0 || stars > MAX_STARS) return;
-      (room.ratings[player.id] = room.ratings[player.id] || {})[m.card] = stars;
+      if (!Number.isInteger(m.card) || !card || card.authors.includes(player.id)) return; // not your own
+      room.votes[player.id] = m.card;
+      if (!waitingOn(room).length) closeVoting(room);
       return broadcast(room);
     }
     case 'skip':
-      // Somebody has wandered off: the host can carry on without their scores for this question.
+      // Somebody has wandered off: the host can carry on without their vote for this question.
       if (!isHost || room.phase !== 'review' || room.stage !== 'vote') return;
       if (!waitingOn(room).some((p) => p.id === m.id)) return;
       room.skipped = [...(room.skipped || []), m.id];
+      if (!waitingOn(room).length) closeVoting(room);
       return broadcast(room);
+    case 'stuck':
+      // Three ideas for somebody whose mind has gone blank.
+      if (room.phase !== 'playing' || !live(room).includes(m.q)) return;
+      if (!player.stuck || player.stuck.round !== room.round || player.stuck.q !== m.q) player.stuck = { round: room.round, q: m.q, ideas: ideas(room, m.q) };
+      return send(ws, viewFor(room, player));
     case 'next':
       if (!isHost) return;
       return next(room);
@@ -978,8 +1040,7 @@ wss.on('connection', (ws) => {
       player.ws = null;
       broadcast(room);
       // If they were the last one to answer, nobody is kept waiting for long.
-      const q = room.ask;
-      if (room.phase === 'playing') setTimeout(() => { if (room.ask === q && everyoneIn(room)) moveOn(room); }, DROPPED_MS).unref();
+      setTimeout(() => settle(room), DROPPED_MS).unref();
     }
   });
 });
@@ -1010,7 +1071,6 @@ function saveGames() {
   const list = [...rooms.values()].map((r) => ({
     ...r,
     timer: null,
-    done: [...r.done],
     // Ages are never written down: only who the youngest is and who is a child.
     youngest: youngestOf(r),
     children: childrenOf(r),
@@ -1029,17 +1089,19 @@ function loadGames() {
   const away = Date.now() - at;
   for (const room of list) {
     if (room.touched < Date.now() - ROOM_IDLE_MS) continue;
-    room.done = new Set(room.done);
     if (!ALLOWED.timer.includes(room.settings.timer)) room.settings.timer = DEFAULTS.timer;
     if (!room.settings.packs) room.settings.packs = [{ sweet: 'family', adult: 'adult' }[room.settings.style] || 'kids'];
+    if (room.stage === 'reveal') room.revealed = Math.max(1, room.revealed); // there used to be a face-down card first
+    room.votes = room.votes || {}; // there used to be star ratings
     if (room.stage === 'names') room.stage = 'nobody'; // saved by a version that showed each answer's stars
+    if (!room.adminId) room.adminId = room.hostId; // saved before there was an admin
     rooms.set(room.code, room);
     // Nobody loses thinking time to a restart.
     if (room.phase === 'reveal') room.timer = setTimeout(() => beginPlaying(room), REVEAL_MS);
-    if (room.phase === 'playing' && room.ask === undefined) beginPlaying(room); // saved by a version with one timer for the round
+    if (room.phase === 'playing' && !room.at) beginPlaying(room); // saved by a version where everybody waited for each other
     else if (room.phase === 'playing' && room.endsAt) {
       room.endsAt += away;
-      timeQuestion(room);
+      timeRound(room);
     }
   }
 }

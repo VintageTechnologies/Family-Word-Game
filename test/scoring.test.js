@@ -15,29 +15,24 @@ test('the same answer is one card shared by its authors', () => {
   assert.strictEqual(cards[0].text, 'Boots');
 });
 
-test('every star is a point for everyone who wrote the card, and nobody scores their own', () => {
+test('every vote is a point for everyone who wrote the card, and nobody votes for their own', () => {
   const cards = buildCards(entries(['Beer', 'beer', 'BBQ']));
-  const points = tally(cards, { p0: { 0: 5, 1: 3 }, p1: { 1: 4 }, p2: { 0: 2, 1: 5 } });
-  assert.deepStrictEqual(cards.map((c) => [c.points, c.raters]), [[2, 1], [7, 2]]);
-  assert.deepStrictEqual(points, { p0: 2, p1: 2, p2: 7 });
+  const points = tally(cards, { p0: 1, p1: 0, p2: 0 }, ['p0', 'p1', 'p2']);
+  assert.deepStrictEqual(cards.map((c) => [c.points, c.raters]), [[1, 1], [1, 2]]);
+  assert.deepStrictEqual(points, { p0: 1, p1: 1, p2: 1 });
 });
 
-test('awards name the funniest answer and the judges', () => {
+test('awards name the funniest answer and a clean sweep', () => {
   const names = { a: 'Mam', b: 'Dad', c: 'Nan' };
   const history = [{
     question: 'Q', passed: ['b'],
-    cards: [{ text: 'Bagpipes', authors: ['a'], points: 10, raters: 2 }, { text: 'Socks', authors: ['c'], points: 3, raters: 2 }],
-    given: { a: [1], b: [5, 2], c: [5] }
+    cards: [{ text: 'Bagpipes', authors: ['a'], points: 2, raters: 2 }, { text: 'Socks', authors: ['c'], points: 0, raters: 2 }]
   }, {
     question: 'Q2', passed: [],
-    cards: [{ text: 'X', authors: ['a', 'b'], points: 4, raters: 1 }, { text: 'Y', authors: ['c'], points: 4, raters: 2 }],
-    given: { a: [1, 2], b: [5], c: [5, 4] }
+    cards: [{ text: 'X', authors: ['a', 'b'], points: 1, raters: 1 }, { text: 'Y', authors: ['c'], points: 1, raters: 2 }]
   }];
   const got = Object.fromEntries(awards(history, names).map((x) => [x.title, x.names]));
-  assert.deepStrictEqual(got, {
-    'Funniest answer of the game': 'Mam', 'Full marks': 'Mam', 'Great minds': 'Mam and Dad',
-    'Hardest to please': 'Mam', 'Soft touch': 'Nan', 'Pass master': 'Dad'
-  });
+  assert.deepStrictEqual(got, { 'Funniest answer of the game': 'Mam', 'Clean sweep': 'Mam', 'Great minds': 'Mam and Dad', 'Pass master': 'Dad' });
 });
 
 test('every question about a player has a name slot, and no other question does', () => {
@@ -103,12 +98,15 @@ test('a gap left empty makes no card, and questions that keep falling flat are r
   assert.strictEqual(buildCards([{ id: 'a', text: 'Socks + + gravy' }, { id: 'b', text: 'Socks + beans + gravy' }]).length, 1);
   const rated = require('../rated');
   rated.load({});
-  for (let i = 0; i < 4; i++) rated.record('Dud ________', 4, 4);
-  assert.ok(rated.retired('Dud ________'), 'a star each from sixteen scores');
-  for (let i = 0; i < 4; i++) rated.record('Fine ________', 12, 4);
-  for (let i = 0; i < 2; i++) { rated.record('Binned ________', 15, 3); rated.scrapped('Binned ________'); }
+  for (let i = 0; i < 4; i++) rated.record('Dud ________', 1, 4);
+  assert.ok(rated.retired('Dud ________'), 'most people passed');
+  for (let i = 0; i < 4; i++) rated.record('Fine ________', 3, 4);
+  for (let i = 0; i < 2; i++) { rated.record('Binned ________', 3, 3); rated.scrapped('Binned ________'); }
   assert.ok(!rated.retired('Fine ________') && !rated.retired('Binned ________') && !rated.retired('New ________'));
   rated.scrapped('Binned ________');
   assert.ok(rated.retired('Binned ________'), 'scrapped three times out of five');
+  rated.bored('Fine ________');
+  assert.ok(rated.weight('Fine ________') < 1 && rated.weight('Fine ________') > 0.5 && !rated.retired('Fine ________'), 'one complaint makes it rarer, not gone');
+  assert.strictEqual(rated.weight('New ________'), 1);
   rated.load({});
 });

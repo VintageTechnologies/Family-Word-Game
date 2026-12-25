@@ -9,15 +9,15 @@ The agreed specification is in [SPEC.md](SPEC.md).
 - Create a game and join by four-letter code or shared link, no sign-up
 - Up to 16 players, each on their own device
 - Host settings: rounds, questions a round, timer, and a switch each for Kids, Adults, X-rated and Family questions (the rude ones lock while a child is playing)
-- A hand of six answer cards to play, or type your own; each player can scrap one question a game
-- The main pack is the owner's hundred questions (bank.js), one of each kind a round, with Small-E's own answers; the last question of the game has three gaps for double points; questions that keep falling flat are rested
+- Everybody writes their own answers, with three ideas for anybody who is stuck; each player can scrap one question a game
+- Six styles of question in set proportions and any order (brutal.js, fresh.js, bank.js); the last question of the game has three gaps for double points; devices remember what they have played, and dull questions come up less
 - Rules explained on every device before the game starts
 - Funny questions, about half of them about the people playing ("Something Mam would say in the kitchen")
-- Everyone on the same question together, 30 seconds at most, moving on as soon as everybody has answered or passed
+- Five questions straight through at your own speed, 30 seconds each at most, then everybody reviews them together
 - The host taps Next to bring up each answer as a whole sentence to read out, with no names
-- Everyone scores every answer but their own out of five stars on their own device; every star is a point
+- One vote each for the funniest; the winner fills every screen, then who wrote it
 - The host controls every step and sees who has scored; scoring is compulsory
-- Authors stay secret until the end: leaderboard, top five jokes, who said what, then family awards
+- The scores stay secret until the end: leaderboard, top five jokes, who said what, then awards
 - Add the people sharing your device; you answer as a team and all of you can be named in the questions
 - Small-E can play too, with his own answers and score; rounds of five or more questions include a two-gap challenge
 - One tap in the waiting room says who each person is to the youngest player, and the questions use it

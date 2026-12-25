@@ -133,6 +133,8 @@ const SmallEShow = (() => {
       'Let’s see what you’re made of. I’m mostly plastic.',
       'Remember, it’s only a game. Unless I lose.'
     ],
+    // How he introduces himself, on the rules screen.
+    intro: ['I’ve learnt all your names. That was your first mistake.'],
     // His catchphrase starts every game.
     signature: ['May the funniest human come second.'],
     lobby: [
@@ -332,6 +334,22 @@ const SmallEShow = (() => {
   for (const [key, lines] of Object.entries(savage)) extras[key] = [...(extras[key] || []), ...lines];
   for (const [key, lines] of Object.entries(extras)) LINES[key] = [...(LINES[key] || []), ...lines];
 
+  // To the last one everybody is waiting for, written by the owner.
+  const HURRY = ['We’re all getting older here.', 'Take your time. I’ve got another battery.', 'Shall we come back tomorrow?',
+    'Even Grandma’s finished.', 'Are you writing a novel?', 'I’ve grown a beard waiting for you.', 'Christmas again already?',
+    'Would you like me to do it for you?'];
+  const hurry = (turn) => HURRY[Math.abs(turn) % HURRY.length];
+  // When somebody runs away. The first two are the owner's.
+  const GONE = ['{who} has left the game. Apparently, the pressure was unbearable.', 'Another human defeated. Excellent. Goodbye, {who}.',
+    '{who} has run away. I didn’t even get to the good insults.', '{who} has gone. More biscuits for the rest of you.',
+    '{who} has left the building. Badly.', 'That’s {who} out. Who’s next?'];
+  // When the winner's name comes up. Written by the owner. The robot has his own for when it is him.
+  const CROWNED = ['I genuinely didn’t think you had that in you.', 'Someone’s getting written out of the will.', 'I’m saving that one for the family group chat.',
+    'You need professional help.', 'Absolutely disgusting. Ten out of ten.', 'And you all thought I was the problem.'];
+  const MINE = ['That’s right. Beaten by a toaster with a bow tie.', 'I’d like to thank my charger.', 'Awkward. For you.', 'Humans: nil.'];
+  const crowned = (turn, robot) => { const pool = robot ? MINE : CROWNED; return pool[turn % pool.length]; };
+  const gone = (n, who) => GONE[(n - 1) % GONE.length].split('{who}').join(who);
+
   // Only shared, public events select a joke. Reconnecting produces the same line.
   function say(kind, state, who = '', step = state.q || 0) {
     const seed = state.showSeed || 0;
@@ -358,6 +376,6 @@ const SmallEShow = (() => {
     const line = left[Math.floor(Math.random() * left.length)];
     return { line, seen: again ? [line] : [...used, line] };
   }
-  return { say, nextWelcome };
+  return { say, nextWelcome, hurry, gone, crowned };
 })();
 if (typeof module !== 'undefined') module.exports = SmallEShow;
