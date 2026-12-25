@@ -1,4 +1,4 @@
-# Family Word Game
+# Funny Vs Family
 
 Read [SPEC.md](SPEC.md) for the agreed rules and [README.md](README.md) for setup. Check the current code before treating a planned feature as playable. Keep the game in this repository.
 
