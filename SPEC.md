@@ -5,7 +5,8 @@ Status: approved, 25 December 2026. The first playable version (the baseline in 
 Changes from Rev X, requested 25 December 2026. Where they differ from the Rev W list below, these take precedence.
 
 - Top three instead of one vote. Everybody picks the funniest, then second, then third, from the answers that are not their own: three points, two and one. With fewer than three to choose from they pick as many as there are. Tapping a pick again takes it back; the last pick from the last person ends the voting. The answer with the most points is the winner on every screen.
-- A new host every round after the first: the next player along who is still connected. The host reads the answers out and moves the game on; everybody picks. Small-E announces them. The admin's rights are unchanged.
+- The host stays the host. At every interval, between rounds and between games, the admin can pass the hosting to any connected player, or take it back. This replaces being asked after every three games. Small-E announces a new host at the start of the round.
+- Whoever has a name first keeps it. Anybody else, on another device, is asked for a nickname before they can join, and so is a team-mate; nobody is numbered any more. Small-E's name is his. A name put down twice on one device counts once.
 - Clean sweep now means everybody who could put the answer first.
 
 Changes from Rev W, requested 25 December 2026. The golden rule: every feature has to make people laugh, make answering easier or keep the game moving. If it does none of those it comes out.

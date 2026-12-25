@@ -106,7 +106,9 @@
       } else if (m.t === 'error') {
         answered();
         if (m.gone) leave(false);
-        error = m.msg;
+        if (m.taken && state) extra.problem = m.msg; // adding somebody in the waiting room
+        else error = m.msg;
+        if (m.taken && !state) pickNickname(m.taken);
         render();
       }
     };
@@ -123,6 +125,16 @@
     ws = null;
     if (old) old.close();
     connect();
+  }
+
+  // Somebody else has the name. Theirs to change if it is their own; a team-mate goes back in the box.
+  function pickNickname(name) {
+    const same = (n) => n.trim().replace(/\s+/g, ' ').toLowerCase() === name.toLowerCase();
+    if (same(entry.name)) { entry.taken = true; return; }
+    const i = entry.mates.findIndex((x) => same(x.name));
+    if (i < 0) return;
+    const [mate] = entry.mates.splice(i, 1);
+    Object.assign(entry, { mate: mate.name, mateChild: mate.child, mateAge: mate.age });
   }
 
   // Joining or creating: keep trying until the server answers, on a new connection if need be.
@@ -243,7 +255,7 @@
     mateAge: '',
     code: roomFromUrl()
   };
-  const extra = { child: false, age: '' }; // somebody being added in the waiting room
+  const extra = { child: false, age: '', problem: '' }; // somebody being added in the waiting room
   const forms = { you: [entry, 'child', 'age'], mate: [entry, 'mateChild', 'mateAge'], extra: [extra, 'child', 'age'] };
   const remember = () => write(NAME, { name: entry.name, child: entry.child, age: entry.age, mates: entry.mates });
   const ageOf = (m) => (m.child ? m.age : '');
@@ -330,6 +342,10 @@
         : `${sharing}Create the game, then invite everyone.`)}
       <section class="card enter">
         <h2>${joining ? 'Join a game' : 'Create a game'}</h2>
+        ${entry.taken ? `${error ? `<p role="alert" class="error">${esc(error)}</p>` : ''}
+        <label for="name">Your nickname</label>
+        <input type="text" id="name" data-entry="name" maxlength="20" autocomplete="off" autocorrect="off"
+          spellcheck="false" autocapitalize="words" enterkeyhint="done" value="${esc(entry.name)}" placeholder="Your nickname">` : ''}
         ${joining ? `<label for="code">Room code</label>
         <input type="text" id="code" data-entry="code" maxlength="200" autocomplete="off" autocorrect="off"
           spellcheck="false" autocapitalize="characters" enterkeyhint="done" value="${esc(entry.code)}" placeholder="ABCD"${locked}>` : ''}
@@ -343,7 +359,7 @@
           ${grownPick('mate', 'Team-mate')}
           <button class="ghost" data-act="keepMate">Add to my team</button>
         </div>` : ''}
-        ${error ? `<p role="alert" class="error">${esc(error)}</p>` : ''}
+        ${error && !entry.taken ? `<p role="alert" class="error">${esc(error)}</p>` : ''}
         <button class="yellow gap" data-act="${joining ? 'join' : 'create'}"${locked}>${status || (joining ? 'Join the game' : 'Create the game')}</button>
         <button class="ghost" data-act="toHome"${locked}>Back</button>
       </section>`;
@@ -549,7 +565,7 @@
       <div class="card center"><p class="muted">Waiting for ${esc(hostOnly())} to start the game…</p></div>`;
     return `
       <h1 class="title">Waiting room</h1>
-      <p class="tagline">Game ${state.game} of 3. ${isHost() ? 'You\'re hosting.' : `${esc(hostOnly())} is hosting.`}</p>
+      <p class="tagline">Game ${state.game}. ${isHost() ? 'You\'re hosting.' : `${esc(hostOnly())} is hosting.`}</p>
       ${tip('share') || (tipsOn() ? '' : quip('lobby'))}
       ${rudeNote()}
       <div class="card">
@@ -563,7 +579,7 @@
         ${state.addedCount ? `<p class="muted hint gap">${state.addedCount} question${state.addedCount === 1 ? '' : 's'} written by players will be asked first.</p>` : ''}
         ${few}
       </div>
-      ${hostCard()}
+      ${state.game > 1 ? hostCard() : ''}
       ${familyCard()}
       ${tip('team')}
       <div class="card">
@@ -572,6 +588,7 @@
         <ul class="mates"><li>${esc(me().name)} (you)</li>${me().mates.map((n) => `
           <li>${esc(n)} <button class="ghost" data-act="removeMate" data-name="${esc(n)}" aria-label="Remove ${esc(n)}">✕</button></li>`).join('')}</ul>
         ${me().mates.length < 5 ? `<div class="teamadd gap">
+          ${extra.problem ? `<p role="alert" class="error">${esc(extra.problem)}</p>` : ''}
           <input type="text" id="mate" maxlength="20" autocomplete="off" autocapitalize="words" aria-label="Name of someone on your team" placeholder="Their name">
           ${grownPick('extra', 'Team-mate')}
           <button class="green" data-act="addMate">Add to my team</button>
@@ -585,7 +602,7 @@
     return `
       <div class="reveal">
         <h1 class="title">Round ${state.round} of ${state.settings.rounds}</h1>
-        ${state.round === 1 ? quip('signature') : `<div class="quip">${face('cheer')}<p><b>Small-E</b>${esc(SmallEShow.incharge(state.round + (state.game || 0), hostOnly()))}</p></div>`}
+        ${!state.newHost ? quip(state.round === 1 ? 'signature' : 'countdown') : `<div class="quip">${face('cheer')}<p><b>Small-E</b>${esc(SmallEShow.incharge(state.round + (state.game || 0), hostOnly()))}</p></div>`}
         <div class="count" id="count">3</div>
       </div>`;
   }
@@ -609,7 +626,7 @@
       <div class="card">
         <ol class="rules">
           <li><strong>Answer.</strong> ${s.questions} questions, straight through. Type whatever makes you laugh. Don't wait for anybody.${s.timer ? ` You get ${s.timer} seconds each.` : ''}</li>
-          <li><strong>Listen.</strong> ${esc(hostOnly())} reads the answers out${s.rounds > 1 ? ', then somebody else hosts the next round' : ''}. Nobody knows who wrote what.</li>
+          <li><strong>Listen.</strong> ${esc(hostOnly())} reads the answers out. Nobody knows who wrote what.</li>
           <li><strong>Pick your top three.</strong> Funniest first: 3 points, then 2, then 1. Not your own.</li>
           <li><strong>Point and laugh.</strong> The winner goes up on every screen, then who wrote it.</li>
           <li><strong>Find out who won.</strong> The last question counts double. The leaderboard stays secret until the end.</li>
@@ -760,15 +777,16 @@
   const nagTurn = () => Math.floor(Date.now() / 5000);
   const nagging = () => `<div class="quip">${face('sulk')}<p><b>Everyone is waiting for you</b><span class="nag">${esc(SmallEShow.hurry(nagTurn()))}</span></p></div>`;
 
-  // After every block of three games the admin says who hosts next.
+  // At every interval the admin can pass the hosting on.
   function hostCard() {
-    if (!me().admin || !state.handover) return '';
+    const here = people().filter((p) => p.connected && !p.left);
+    if (!me().admin || here.length < 2) return '';
     return `
       <div class="card">
-        <h2>That's three games. Who's hosting the next three?</h2>
-        <div class="hosts">${people().filter((p) => p.connected && !p.left).map((p) => `
+        <h2>Who's hosting next?</h2>
+        <div class="hosts">${here.map((p) => `
           <button class="ghost" data-act="setHost" data-id="${p.id}" aria-pressed="${p.id === state.hostId}">${esc(p.label)}${p.id === state.you ? ' (me)' : ''}</button>`).join('')}</div>
-        <p class="muted hint">You're the admin, so this comes back to you after another three.</p>
+        <p class="muted hint">Only you can see this. Leave it as it is, or pass it on. You can change it again at the next interval.</p>
       </div>`;
   }
 
@@ -880,6 +898,7 @@
       <h1 class="title">${state.round === state.settings.rounds - 1 ? 'Last round next' : `Round ${state.round} done`}</h1>
       ${quip('scores')}
       <p class="tagline">Who's winning? You'll find out at the end.</p>
+      ${hostCard()}
       ${questionCard()}
       ${isHost()
         ? questionStatus() + '<button class="green" data-act="again">Next round</button>'
@@ -1044,6 +1063,7 @@
 
   // A team-mate typed but not added still counts.
   function whoReady() {
+    if (!entry.name.trim()) { fail('What shall I call you?'); return false; }
     if (entry.child && !entry.age) { fail('How old are you? Choose your age.'); return false; }
     if (!actions.keepMate()) return false;
     remember();
@@ -1052,6 +1072,7 @@
   function goTo(step) {
     if (step && !entry.name.trim()) { fail('What shall I call you?'); document.getElementById('name').focus(); return; }
     entry.step = step;
+    if (!step) entry.taken = false;
     error = '';
     render();
     window.scrollTo(0, 0);
@@ -1067,6 +1088,13 @@
     keepMate() {
       const name = entry.mate.trim();
       if (!name || entry.mates.length >= 5) return true;
+      const same = (n) => n.trim().replace(/\s+/g, ' ').toLowerCase() === name.replace(/\s+/g, ' ').toLowerCase();
+      // Already on the team, often because the phone filled the box in by itself.
+      if ([entry.name, ...entry.mates.map((m) => m.name)].some(same)) {
+        Object.assign(entry, { mate: '', mateChild: false, mateAge: '' });
+        render();
+        return true;
+      }
       if (entry.mateChild && !entry.mateAge) { fail(`How old is ${name}? Choose an age.`); return false; }
       entry.mates.push({ name, child: entry.mateChild, age: entry.mateChild ? entry.mateAge : '' });
       Object.assign(entry, { mate: '', mateChild: false, mateAge: '' });
@@ -1126,9 +1154,13 @@
       const name = box.value.trim();
       if (!name) return box.focus();
       if (extra.child && !extra.age) return app.querySelector('[data-age=extra]').focus();
+      const has = state.players.some((p) => [p.name, ...p.mates].some((n) => n.toLowerCase() === name.replace(/\s+/g, ' ').toLowerCase()));
+      extra.problem = has ? `Somebody's already called ${name}. Pick a nickname.` : '';
+      if (has) return render();
       if (send({ t: 'addMate', name, age: ageOf(extra) })) {
         box.value = '';
         Object.assign(extra, { child: false, age: '' });
+        render();
       }
     },
     removeMate(btn) { send({ t: 'removeMate', name: btn.dataset.name }); },

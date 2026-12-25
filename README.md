@@ -16,7 +16,8 @@ The agreed specification is in [SPEC.md](SPEC.md).
 - Five questions straight through at your own speed, 30 seconds each at most, then everybody reviews them together
 - The host taps Next to bring up each answer as a whole sentence to read out, with no names
 - Everybody picks their top three (3, 2 and 1 points); the winner fills every screen, then who wrote it
-- A new host every round
+- The admin can pass the hosting on between rounds and between games
+- One of each name: the second person picks a nickname
 - The host controls every step and sees who has scored; scoring is compulsory
 - The scores stay secret until the end: leaderboard, top five jokes, who said what, then awards
 - Add the people sharing your device; you answer as a team and all of you can be named in the questions

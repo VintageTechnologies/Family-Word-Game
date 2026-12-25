@@ -13,6 +13,11 @@ const gaps = (q) => (q.match(/_{4,}/g) || []).length;
 const PORT = 3977;
 process.env.REVEAL_MS = '150'; // no need for the countdown here
 
+// The next message a device is refused with.
+const refused = (d) => new Promise((resolve) => {
+  const on = (raw) => { const m = JSON.parse(raw); if (m.t === 'error') { d.ws.off('message', on); resolve(m); } };
+  d.ws.on('message', on);
+});
 function device(port = PORT) {
   const ws = new WebSocket(`ws://localhost:${port}/ws`);
   const d = { ws, state: null, joined: null, waiters: [] };
@@ -76,7 +81,13 @@ test('a full game from create to results', async () => {
 
     nan.send({ t: 'join', code: code.toLowerCase(), name: 'Nan' });
     await host.until((s) => s.players.length === 2);
-    dad.send({ t: 'join', code, name: 'Nan' });
+    // The first Nan keeps the name; the second picks another.
+    let no = refused(dad);
+    dad.send({ t: 'join', code, name: ' nan ' });
+    no = await no;
+    assert.ok(no.taken === 'nan' && !no.gone && /nickname/.test(no.msg));
+    assert.strictEqual(host.state.players.length, 2);
+    dad.send({ t: 'join', code, name: 'Nan 2' });
     await host.until((s) => s.players.length === 3);
     assert.deepStrictEqual(host.state.players.map((p) => p.name), ['Mum', 'Nan', 'Nan 2']);
     const [mumId, nanId, dadId] = host.state.players.map((p) => p.id);
@@ -285,7 +296,10 @@ test('people sharing a device all appear in the questions', async () => {
     dad.send({ t: 'removeMate', name: 'Sam' });
     await nan.until((s) => s.players[0].label === 'Dad & Lydia');
     nan.send({ t: 'removeMate', name: 'Lydia' }); // only your own team
+    const no = refused(nan);
     nan.send({ t: 'addMate', name: 'lydia' });
+    assert.strictEqual((await no).taken, 'lydia');
+    nan.send({ t: 'addMate', name: 'lydia 2' });
     const lobby = await dad.until((s) => s.players[1].mates.length === 1);
     assert.deepStrictEqual(lobby.players.map((p) => p.label), ['Dad & Lydia', 'Nan & lydia 2']);
     nan.send({ t: 'removeMate', name: 'lydia 2' });
@@ -320,7 +334,10 @@ test('Small-E plays as a competitor, and half a two-gap answer is a pass', async
     await Promise.all([mam.open, dad.open]);
     mam.send({ t: 'create', name: 'Mam' });
     const { code } = await mam.until((s) => s.phase === 'lobby');
+    const no = refused(dad);
     dad.send({ t: 'join', code, name: 'small-e' }); // nobody else can be Small-E
+    assert.match((await no).msg, /only one Small-E/);
+    dad.send({ t: 'join', code, name: 'small-e 2' });
     const lobby = await mam.until((s) => s.players.length === 3);
     assert.deepStrictEqual(lobby.players.map((p) => p.label), ['Mam', 'small-e 2', 'Small-E']);
     assert.ok(lobby.players[2].robot && lobby.settings.robot, 'Small-E plays by default, last in the list');
@@ -415,7 +432,7 @@ test('the host sees everyone arrive, and can remove a duplicate', async () => {
     const { code } = await host.until((s) => s.phase === 'lobby' && s.players.length === 1);
     first.send({ t: 'join', code: ' ' + code.toLowerCase().split('').join(' '), name: 'Sis' }); // spaces and capitals do not matter
     await host.until((s) => s.players.length === 2);
-    second.send({ t: 'join', code, name: 'Sis' });
+    second.send({ t: 'join', code, name: 'Sis 2' });
     const both = await host.until((s) => s.players.length === 3);
     second.send({ t: 'kick', id: both.players[1].id }); // only the host can remove people
     host.send({ t: 'kick', id: both.players[0].id }); // and not themselves
@@ -445,10 +462,13 @@ test('ages stay private, teams arrive with the player, and everyone gets the sam
     const dad = device(port);
     const nan = device(port);
     await Promise.all([dad.open, nan.open]);
-    dad.send({ t: 'create', name: 'Dad', age: '44', mates: [{ name: 'Lydia', age: 7 }, { name: ' ' }] });
+    dad.send({ t: 'create', name: 'Dad', age: '44', mates: [{ name: 'Lydia', age: 7 }, { name: ' ' }, { name: ' DAD ' }, { name: 'lydia' }] }); // twice on one device counts once
     dad.send({ t: 'settings', settings: { robot: false, timer: 15, questions: 3 } });
     const { code } = await dad.until((s) => s.phase === 'lobby' && s.players.length === 1);
-    nan.send({ t: 'join', code, name: 'Nan', age: 'old enough', mates: [{ name: 'lydia', age: 80 }] });
+    const no = refused(nan);
+    nan.send({ t: 'join', code, name: 'Nan', mates: [{ name: 'lydia', age: 80 }] });
+    assert.strictEqual((await no).taken, 'lydia');
+    nan.send({ t: 'join', code, name: 'Nan', age: 'old enough', mates: [{ name: 'lydia 2', age: 80 }] });
     const lobby = await nan.until((s) => s.players.length === 2);
     assert.deepStrictEqual(lobby.players.map((p) => p.label), ['Dad & Lydia', 'Nan & lydia 2']);
     assert.ok(!JSON.stringify(lobby).includes('"age"') && !JSON.stringify(lobby).includes('mateAges'), 'no ages are sent to devices');
@@ -942,11 +962,14 @@ test('anyone can leave: the game goes on, the host is replaced, and they can com
     const on = await jo.until((s) => s.phase === 'review');
     assert.strictEqual(on.hostId, on.you);
     assert.ok(on.players[0].left && on.players.length === 4, 'his score stays for the ending');
-    // Somebody else using his name, with no token or the wrong one, is a new player.
+    // Somebody else using his name, with no token or the wrong one, needs a nickname and is a new player.
     for (const [token, name] of [[undefined, 'Kev 2'], ['x'.repeat(32), 'Kev 3'], [jo.joined.token, 'Kev 4']]) {
       const fake = device(port);
       await fake.open;
+      const no = refused(fake);
       fake.send({ t: 'join', code, name: 'Kev', token });
+      assert.strictEqual((await no).taken, 'Kev');
+      fake.send({ t: 'join', code, name, token });
       const got = await fake.until((s) => s.phase === 'review');
       const me = got.players.find((p) => p.id === got.you);
       assert.ok(me.name === name && me.score === null && got.you !== on.players[0].id && got.players[0].left);
@@ -1014,12 +1037,13 @@ test('a robot plays on for whoever leaves, and the admin picks a host after ever
       }
       return seen;
     };
-    kev.send({ t: 'setHost', id: joId }); // not until three games are done
     const first = await play(kev, [kev, jo], async () => {
       sam.send({ t: 'leave' });
       const s = await kev.until((x) => x.players[2].left);
       assert.ok(s.players[2].label === 'SamBot' && s.players[2].done && s.gone.name === 'Sam' && s.gone.bot);
-      assert.strictEqual(s.hostId, kevId);
+      kev.send({ t: 'setHost', id: joId }); // not in the middle of a round
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      assert.strictEqual(kev.state.hostId, kevId);
     });
     assert.deepStrictEqual([...first], [2, 2, 2], 'Small-E and SamBot answer when nobody else does');
     assert.ok(first.said.every((q) => q.cards.flatMap((c) => c.by).includes('SamBot')) && !JSON.stringify(first.said).includes('"Sam"'));
@@ -1028,14 +1052,12 @@ test('a robot plays on for whoever leaves, and the admin picks a host after ever
     assert.strictEqual(samBot.score + smallE.score, 40);
     assert.ok(samBot.score > 0 || smallE.score > 0);
     assert.ok(!kev.state.awards.some((x) => /Sam\b/.test(x.names)));
-    assert.ok(!kev.state.handover);
     for (let g = 2; g <= 3; g++) {
       kev.send({ t: 'next' });
       const lobby = await kev.until((s) => s.phase === 'lobby');
       assert.ok(lobby.game === g && lobby.players.length === 3, 'the robot goes when the game is over');
       await play(kev, [kev, jo]);
     }
-    assert.ok(kev.state.handover);
     jo.send({ t: 'setHost', id: joId }); // only the admin
     await new Promise((resolve) => setTimeout(resolve, 100));
     assert.strictEqual(kev.state.hostId, kevId);
@@ -1043,11 +1065,11 @@ test('a robot plays on for whoever leaves, and the admin picks a host after ever
     await jo.until((s) => s.hostId === joId);
     assert.ok(jo.state.players[0].admin && !jo.state.players[1].admin, 'Kev is still the admin');
     jo.send({ t: 'next' });
-    await jo.until((s) => s.phase === 'lobby' && s.game === 1);
+    await jo.until((s) => s.phase === 'lobby' && s.game === 4);
     jo.send({ t: 'kick', id: kevId }); // nobody can remove the admin
     jo.send({ t: 'start' });
     await kev.until((s) => s.phase === 'rules');
-    kev.send({ t: 'setHost', id: kevId }); // Jo is still there, so it waits for the next block
+    kev.send({ t: 'setHost', id: kevId }); // Jo is still there, so it waits for the interval
     await new Promise((resolve) => setTimeout(resolve, 100));
     assert.strictEqual(kev.state.hostId, joId);
     jo.ws.close(); // her phone dies: the admin can step in
@@ -1083,21 +1105,27 @@ test('six styles in the right proportions, in any order, never repeated, shared 
       vinny.send({ t: 'next' });
       const all = [];
       const marks = [];
-      let was = null;
       for (let r = 1; r <= 5; r++) {
         const s = await vinny.until((x) => x.phase === 'playing' && x.round === r);
         all.push(...s.questions);
         vinny.send({ t: 'bored', q: 0 });
-        // There is a new host every round.
         const boss = () => (vinny.state.hostId === vinny.state.you ? vinny : james);
-        if (r > 1) assert.notStrictEqual(s.hostId, was, 'the host changes with the round');
-        was = s.hostId;
+        // It stays with Vinny until he passes it to James after round two, and takes it back after four.
+        assert.strictEqual(boss(), r === 3 || r === 4 ? james : vinny);
+        assert.strictEqual(s.newHost, r === 3 || r === 5);
         finishRound(boss()); // nobody answered, so the host goes straight through
         marks.push(...(await vinny.until((x) => x.phase === 'review')).marks);
         while (!['scores', 'results'].includes(vinny.state.phase)) {
           const at = vinny.state.phase + vinny.state.q;
           boss().send({ t: 'next' });
           await vinny.until((x) => x.phase + x.q !== at);
+        }
+        if (r === 2 || r === 4) {
+          const to = vinny.state.players.find((p) => (p.name === 'James') === (r === 2)).id;
+          james.send({ t: 'setHost', id: to }); // James is not the admin, so nothing happens
+          vinny.send({ t: 'setHost', id: to });
+          await vinny.until((x) => x.hostId === to);
+          await james.until((x) => x.hostId === to);
         }
         if (r < 5) boss().send({ t: 'next' });
       }
