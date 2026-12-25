@@ -940,12 +940,26 @@ test('anyone can leave: the game goes on, the host is replaced, and they can com
     const on = await jo.until((s) => s.ask === 1);
     assert.strictEqual(on.hostId, on.you);
     assert.ok(on.players[0].left && on.players.length === 4, 'his score stays for the ending');
-    // He changes his mind, and gets his place and a hand of cards back.
+    // Somebody else using his name, with no token or the wrong one, is a new player.
+    for (const [token, name] of [[undefined, 'Kev 2'], ['x'.repeat(32), 'Kev 3'], [jo.joined.token, 'Kev 4']]) {
+      const fake = device(port);
+      await fake.open;
+      fake.send({ t: 'join', code, name: 'Kev', token });
+      const got = await fake.until((s) => s.phase === 'playing');
+      const me = got.players.find((p) => p.id === got.you);
+      assert.ok(me.name === name && me.score === 0 && got.you !== on.players[0].id && got.players[0].left);
+      assert.notStrictEqual(fake.joined.token, kev.joined.token);
+      assert.ok(!JSON.stringify(got).includes(kev.joined.token), 'nobody is sent his token');
+      fake.send({ t: 'leave' });
+      await jo.until((s) => s.players.find((p) => p.id === got.you)?.left);
+      fake.ws.close();
+    }
+    // He changes his mind on his own device, and gets his place and a hand of cards back.
     const kev2 = device(port);
     await kev2.open;
-    kev2.send({ t: 'join', code, name: 'kev' });
+    kev2.send({ t: 'join', code, name: 'kev', token: kev.joined.token });
     const back = await kev2.until((s) => s.phase === 'playing');
-    assert.ok(back.you === on.players[0].id && back.players.length === 4 && !back.players[0].left && back.hand.length === 6);
+    assert.ok(back.you === on.players[0].id && back.players.length === 7 && !back.players[0].left && back.hand.length === 6);
     assert.notStrictEqual(back.hostId, back.you);
     // When everybody has gone the game is over.
     for (const d of [kev2, jo, sam]) d.send({ t: 'leave' });

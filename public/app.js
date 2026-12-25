@@ -2,6 +2,7 @@
   const app = document.getElementById('app');
   const banner = document.getElementById('banner');
   const SESSION = 'fwg-session';
+  const LEFT = 'fvf-left'; // the last game this device left, so that only it can go back to that score
   const NAME = 'fwg-name';
 
   let ws = null;
@@ -1026,7 +1027,8 @@
         document.getElementById('code').focus();
         return;
       }
-      ask({ t: 'join', code: entry.code, ...whoAmI() });
+      const left = read(LEFT);
+      ask({ t: 'join', code: entry.code, ...whoAmI(), ...(left && left.code === entry.code ? { token: left.token } : {}) });
     },
     share(btn) {
       const url = location.origin + '/?room=' + state.code;
@@ -1040,6 +1042,7 @@
       const next = isHost() && people().find((p) => p.id !== state.you && !p.left && p.connected);
       if (!confirm('Leave this game and go back to the main menu?' + (next ? ` ${next.name} will be the host.` : ''))) return;
       send({ t: 'leave' });
+      write(LEFT, session);
       leave(false);
       render();
       setTimeout(() => { location.href = location.pathname; }, 250); // long enough for the message to go

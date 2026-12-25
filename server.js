@@ -833,8 +833,10 @@ function onMessage(ws, m) {
       return attach(ws, room, player);
     }
     if (room.players.filter((p) => !p.left).length >= MAX_PLAYERS) return send(ws, { t: 'error', msg: 'That game is full (16 players).' });
-    // Somebody who left and thinks better of it gets their score back.
-    let player = room.players.find((p) => p.left && p.name.toLowerCase() === cleanName(m.name).toLowerCase());
+    // Somebody who left and thinks better of it gets their score back, but only on the device
+    // they left on, which holds their token. A name on its own proves nothing.
+    let player = typeof m.token === 'string' && room.players.find((p) => p.left && p.token === m.token
+      && p.name.toLowerCase() === cleanName(m.name).toLowerCase());
     if (player) Object.assign(player, { left: false, mates: [], mateAges: {} });
     else {
       player = newPlayer(cleanName(m.name, room));
