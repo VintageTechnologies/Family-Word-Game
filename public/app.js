@@ -167,6 +167,7 @@
     confirming = false;
     seen = null;
     news = '';
+    entry.step = 'who';
     write(SESSION, null);
     if (reload) location.href = location.pathname;
   }
@@ -222,24 +223,60 @@
     }).join('');
   }
 
-  function home() {
-    const typedName = document.getElementById('name');
-    const typedCode = document.getElementById('code');
-    // Redrawing must never wipe what somebody has typed.
-    const name = typedName ? typedName.value : read(NAME) || '';
-    const code = typedCode ? typedCode.value : roomFromUrl();
-    return `
+  // Joining takes two steps: who is playing on this device, then the game code.
+  // What is typed lives here, so redrawing the screen never loses it.
+  const saved = read(NAME);
+  const entry = {
+    step: 'who',
+    name: (saved && saved.name) || (typeof saved === 'string' ? saved : ''),
+    age: (saved && saved.age) || '',
+    mates: (saved && Array.isArray(saved.mates)) ? saved.mates : [],
+    mate: '',
+    mateAge: '',
+    code: roomFromUrl()
+  };
+  const remember = () => write(NAME, { name: entry.name, age: entry.age, mates: entry.mates });
+  const whoAmI = () => ({ name: entry.name.trim(), age: entry.age, mates: entry.mates });
 
-      <h1><img src="marquee.webp" alt="Funny Vs Family" width="1536" height="1024"></h1>
-      <section class="entry">
-        <p class="host">${esc(SmallEShow.welcome)}</p>
-        <input aria-label="Your name" type="text" id="name" maxlength="20" autocomplete="off" autocorrect="off" spellcheck="false" value="${esc(name)}" placeholder="Your name">
-        <input aria-label="Room code" type="text" id="code" maxlength="200" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters" value="${esc(code)}" placeholder="Room code">
-        ${error ? `<p role="alert" class="error">${esc(error)}</p>` : ''}
-        <div class="doors">
-          <button data-act="join"${pending ? ' disabled' : ''}><span>${pending && pending.t === 'join' ? 'Joining…' : 'Join a game'}</span></button>
-          <button data-act="create"${pending ? ' disabled' : ''}><span>${pending && pending.t === 'create' ? 'Creating…' : 'Create a game'}</span></button>
-        </div>
+  function home() {
+    const marquee = '<h1 class="marquee"><img src="marquee.webp" alt="Funny Vs Family" width="1536" height="1024"></h1>';
+    const problem = error ? `<p role="alert" class="error">${esc(error)}</p>` : '';
+    if (entry.step === 'code') {
+      const team = [entry.name.trim(), ...entry.mates.map((m) => m.name)];
+      return `
+        ${marquee}
+        <section class="card enter">
+          <p class="step">Step 2 of 2</p>
+          <h2><label for="code">Enter the game code</label></h2>
+          <p class="muted">Playing as <strong>${esc(team.join(' & '))}</strong>. Ask the host for the four letters on their screen.</p>
+          <input type="text" id="code" data-entry="code" maxlength="200" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters" value="${esc(entry.code)}" placeholder="ABCD">
+          ${problem}
+          <button class="green" data-act="join"${pending ? ' disabled' : ''}>${pending ? 'Joining…' : 'Join the game'}</button>
+          <button class="ghost gap" data-act="toWho"${pending ? ' disabled' : ''}>Back</button>
+        </section>`;
+    }
+    return `
+      ${marquee}
+      <section class="card enter">
+        <p class="step">Step 1 of 2</p>
+        <h2>Who's playing?</h2>
+        <label for="name">Your name</label>
+        <input type="text" id="name" data-entry="name" maxlength="20" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words" value="${esc(entry.name)}" placeholder="The name the family calls you">
+        <label for="age">Your age</label>
+        <input type="text" id="age" data-entry="age" inputmode="numeric" maxlength="3" autocomplete="off" value="${esc(entry.age)}" placeholder="Optional">
+        <p class="muted hint">Under-10s get extra time. Nobody else sees your age.</p>
+        <h3>Anyone else on your team?</h3>
+        <p class="muted hint">Add people sharing this device. You answer together, and all of you can turn up in the questions.</p>
+        ${entry.mates.length ? `<ul class="mates">${entry.mates.map((m, i) => `
+          <li>${esc(m.name)}${m.age ? ', ' + esc(m.age) : ''} <button class="ghost" data-act="dropMate" data-i="${i}" aria-label="Remove ${esc(m.name)}">✕</button></li>`).join('')}</ul>` : ''}
+        ${entry.mates.length < 5 ? `<div class="row gap addmate">
+          <input type="text" id="mate" data-entry="mate" maxlength="20" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words" aria-label="Team-mate's name" value="${esc(entry.mate)}" placeholder="Their name">
+          <input type="text" id="mateAge" data-entry="mateAge" class="age" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="Team-mate's age" value="${esc(entry.mateAge)}" placeholder="Age">
+          <button class="ghost" data-act="keepMate">Add</button>
+        </div>` : ''}
+        ${problem}
+        <button class="green gap" data-act="toCode"${pending ? ' disabled' : ''}>Join a game</button>
+        <button class="ghost gap" data-act="create"${pending ? ' disabled' : ''}>${pending ? 'Creating…' : 'Host a new game'}</button>
       </section>`;
   }
 
@@ -314,12 +351,13 @@
         ${few}
       </div>
       <div class="card">
-        <h2>Who's sharing this device?</h2>
-        <p class="muted">Add anyone playing on your team. You share one set of answers, and all of you can turn up in the questions.</p>
+        <h2>Your team</h2>
+        <p class="muted">Forgotten someone? Add them here before the game starts.</p>
         <ul class="mates"><li>${esc(me().name)} (you)</li>${me().mates.map((n) => `
           <li>${esc(n)} <button class="ghost" data-act="removeMate" data-name="${esc(n)}" aria-label="Remove ${esc(n)}">✕</button></li>`).join('')}</ul>
         ${me().mates.length < 5 ? `<div class="row gap addmate">
           <input type="text" id="mate" maxlength="20" autocomplete="off" autocapitalize="words" aria-label="Name of someone on your team" placeholder="Their name">
+          <input type="text" id="lobbyAge" class="age" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="Their age" placeholder="Age">
           <button class="green" data-act="addMate">Add</button>
         </div>` : ''}
       </div>
@@ -380,7 +418,7 @@
   function playing() {
     const n = state.questions.length;
     const head = topbar(
-      `<strong>Round ${state.round} of ${state.settings.rounds}</strong><div class="muted">Make them laugh</div>`,
+      `<strong>Round ${state.round} of ${state.settings.rounds}</strong><div class="muted">${state.extraTime ? 'Extra time on this device' : 'Make them laugh'}</div>`,
       '<div class="timer" id="timer"></div>');
     const endBtn = isHost() ? '<button class="ghost gap" data-act="endRound">End the round for everyone</button>' : '';
 
@@ -437,7 +475,9 @@
     const done = me().done;
     list.innerHTML = chips();
     const btn = document.getElementById('done');
-    btn.textContent = done ? 'Change my answers' : 'I\'ve finished';
+    const up = !!app.dataset.timeup;
+    btn.textContent = up ? 'Time\'s up! Waiting for the others…' : done ? 'Change my answers' : 'I\'ve finished';
+    btn.disabled = up;
     btn.className = done ? 'ghost' : 'green';
     app.querySelectorAll('[data-answer]').forEach((el) => { el.disabled = done; });
   }
@@ -577,7 +617,7 @@
   const SCREENS = { lobby, rules, reveal, playing, review, scores, results };
 
   function render() {
-    app.dataset.phase = state ? state.phase : 'home';
+    app.dataset.phase = state ? state.phase : 'enter';
     if (!state) {
       viewKey = '';
       app.innerHTML = home();
@@ -588,6 +628,7 @@
     if (state.phase === 'reveal' && key !== viewKey) revealAt = Date.now();
     const changed = key !== viewKey;
     viewKey = key;
+    if (changed) delete app.dataset.timeup;
     if (state.phase === 'playing') {
       if (play.key !== key) {
         // New round, or this device has just reconnected part-way through one.
@@ -634,6 +675,14 @@
         timer.classList.toggle('low', left <= 10);
         // Time's up: make sure the last few keystrokes reach the server.
         if (left === 0 && sendTimer) { sendAnswers(); sendTimer = null; }
+        // Out of time while younger players still have theirs: lock this device's answers.
+        if (left === 0 && state.phase === 'playing' && !app.dataset.timeup) {
+          app.dataset.timeup = '1';
+          sendAnswers();
+          if (!me().done) send({ t: 'done', done: true });
+          play.step = state.questions.length;
+          drawPlaying();
+        }
       }
     }
   }
@@ -646,25 +695,48 @@
     send({ t: 'answers', answers: play.draft });
   }
 
-  function playerName() {
-    const name = (document.getElementById('name').value || '').trim();
-    write(NAME, name);
-    return name;
+  // Step 1 is complete when there is a name. A team-mate typed but not added still counts.
+  function whoReady() {
+    actions.keepMate();
+    if (!entry.name.trim()) { fail('Please enter your name first.'); return false; }
+    remember();
+    return true;
   }
 
   const actions = {
+    keepMate() {
+      const name = entry.mate.trim();
+      if (!name || entry.mates.length >= 5) return;
+      entry.mates.push({ name, age: entry.mateAge.trim() });
+      entry.mate = '';
+      entry.mateAge = '';
+      error = '';
+      render();
+    },
+    dropMate(btn) {
+      entry.mates.splice(Number(btn.dataset.i), 1);
+      render();
+    },
+    toCode() {
+      if (!whoReady()) return;
+      entry.step = 'code';
+      error = '';
+      render();
+      window.scrollTo(0, 0);
+      document.getElementById('code').focus();
+    },
+    toWho() {
+      entry.step = 'who';
+      error = '';
+      render();
+    },
     create() {
-      const name = playerName();
-      if (!name) return fail('Please enter your name first.');
-      ask({ t: 'create', name });
+      if (whoReady()) ask({ t: 'create', ...whoAmI() });
     },
     join() {
-      const name = playerName();
-      const code = cleanCode(document.getElementById('code').value || '');
-      if (!name) return fail('Please enter your name first.');
-      if (code.length !== 4) return fail('The game code is four letters. Check it with the host.');
-      document.getElementById('code').value = code;
-      ask({ t: 'join', code, name });
+      entry.code = cleanCode(entry.code);
+      if (entry.code.length !== 4) return fail('The game code is four letters. Check it with the host.');
+      ask({ t: 'join', code: entry.code, ...whoAmI() });
     },
     share(btn) {
       const url = location.origin + '/?room=' + state.code;
@@ -682,7 +754,8 @@
     addMate() {
       const box = document.getElementById('mate');
       const name = box.value.trim();
-      if (name && send({ t: 'addMate', name })) box.value = '';
+      const age = document.getElementById('lobbyAge');
+      if (name && send({ t: 'addMate', name, age: age.value })) { box.value = ''; age.value = ''; }
       box.focus();
     },
     removeMate(btn) { send({ t: 'removeMate', name: btn.dataset.name }); },
@@ -741,6 +814,13 @@
 
   app.addEventListener('input', (ev) => {
     const el = ev.target;
+    if (el.dataset.entry) {
+      entry[el.dataset.entry] = el.value;
+      // An old warning goes as soon as they start correcting it.
+      const warning = app.querySelector('.enter .error');
+      if (warning) { error = ''; warning.remove(); }
+      return;
+    }
     if (el.id === 'cur' || el.id === 'cur2') {
       const second = document.getElementById('cur2');
       const first = document.getElementById('cur').value;
@@ -769,6 +849,9 @@
     if (ev.key !== 'Enter') return;
     if (ev.target.id === 'cur' && document.getElementById('cur2')) return document.getElementById('cur2').focus();
     if (ev.target.id === 'cur' || ev.target.id === 'cur2') return actions.nextQ();
+    if (ev.target.id === 'code') return actions.join();
+    if (ev.target.id === 'name') return document.getElementById('age').focus();
+    if (ev.target.dataset.entry === 'mate' || ev.target.id === 'mateAge') return actions.keepMate();
     if (ev.target.id === 'mate') return actions.addMate();
     if (!ev.target.matches('[data-answer]')) return;
     const nextBox = document.getElementById('a' + (Number(ev.target.dataset.answer) + 1));

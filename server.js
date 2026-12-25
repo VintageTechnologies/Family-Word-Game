@@ -12,7 +12,9 @@ const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
 const MAX_PLAYERS = 16;
 const ROBOT = { id: 'small-e', name: 'Small-E' }; // the host, when he plays as a competitor
-const MAX_MATES = 5; // extra people sharing one player's device
+const MAX_MATES = 5;
+const YOUNG = 10;       // anyone under this age gets extra time
+const EXTRA_TIME = 0.5; // half as long again // extra people sharing one player's device
 const REVEAL_MS = 3500;
 const ROOM_IDLE_MS = 3 * 60 * 60 * 1000;
 
@@ -118,12 +120,33 @@ function send(ws, msg) {
 
 // ---------- room state ----------
 
+// Ages are optional, stay in memory for the game only, and are never sent to other players.
+const cleanAge = (raw) => {
+  const age = Math.floor(Number(raw));
+  return raw !== '' && raw != null && age >= 1 && age <= 120 ? age : null;
+};
+// A device gets extra time when anyone playing on it is young.
+const isYoung = (p) => [p.age, ...Object.values(p.mateAges)].some((a) => a !== null && a < YOUNG);
+
+// Who is playing on a new device: the player's age, and their team with ages.
+function describe(player, m, room) {
+  player.age = cleanAge(m.age);
+  for (const mate of Array.isArray(m.mates) ? m.mates.slice(0, MAX_MATES) : []) {
+    if (!mate || !String(mate.name || '').trim()) continue;
+    const name = cleanName(mate.name, room);
+    player.mates.push(name);
+    player.mateAges[name] = cleanAge(mate.age);
+  }
+}
+
 function newPlayer(name) {
   return {
     id: crypto.randomBytes(6).toString('hex'),
     token: crypto.randomBytes(16).toString('hex'),
     name,
     mates: [],
+    age: null,
+    mateAges: {},
     score: 0,
     ws: null
   };
@@ -145,6 +168,7 @@ function resetGame(room) {
   room.answers = {};
   room.done = new Set();
   room.endsAt = null;
+  room.lateEndsAt = null;
   room.q = 0;          // which question is on stage during review
   room.stage = null;   // reveal -> vote -> names
   room.cardSets = [];  // one list of anonymous answer cards per question
@@ -211,7 +235,10 @@ function viewFor(room, player) {
     v.questions = room.questions;
   }
   if (room.phase === 'playing') {
-    v.endsAt = room.endsAt;
+    // Younger players' devices run to the later time.
+    v.endsAt = isYoung(player) ? room.lateEndsAt : room.endsAt;
+    v.extraTime = !!room.endsAt && isYoung(player);
+    v.othersHaveLonger = room.lateEndsAt !== room.endsAt;
     v.myAnswers = room.answers[player.id] || [];
   }
   if (room.phase === 'review') {
@@ -343,8 +370,10 @@ function startRound(room) {
   room.timer = setTimeout(() => {
     room.phase = 'playing';
     const secs = room.settings.timer;
+    const extra = room.players.some(isYoung) ? secs * EXTRA_TIME : 0;
     room.endsAt = secs ? Date.now() + secs * 1000 : null;
-    if (secs) room.timer = setTimeout(() => endRound(room), secs * 1000 + 400);
+    room.lateEndsAt = secs ? room.endsAt + extra * 1000 : null;
+    if (secs) room.timer = setTimeout(() => endRound(room), (secs + extra) * 1000 + 400);
     broadcast(room);
   }, REVEAL_MS);
 }
@@ -482,6 +511,7 @@ function onMessage(ws, m) {
     const code = makeCode();
     const player = newPlayer(cleanName(m.name));
     const room = { code, players: [player], hostId: player.id, settings: { ...DEFAULTS }, timer: null };
+    describe(player, m, room);
     resetGame(room);
     rooms.set(code, room);
     return attach(ws, room, player);
@@ -498,6 +528,7 @@ function onMessage(ws, m) {
     if (room.players.length >= MAX_PLAYERS) return send(ws, { t: 'error', msg: 'That game is full (16 players).' });
     const player = newPlayer(cleanName(m.name, room));
     room.players.push(player);
+    describe(player, m, room);
     return attach(ws, room, player);
   }
 
@@ -523,7 +554,11 @@ function onMessage(ws, m) {
       return broadcast(room);
     case 'addMate':
       if (room.phase !== 'lobby' || player.mates.length >= MAX_MATES || !String(m.name || '').trim()) return;
-      player.mates.push(cleanName(m.name, room));
+      {
+        const name = cleanName(m.name, room);
+        player.mates.push(name);
+        player.mateAges[name] = cleanAge(m.age);
+      }
       return broadcast(room);
     case 'kick': {
       // The host can clear out anyone who joined twice or is not playing.
@@ -537,6 +572,7 @@ function onMessage(ws, m) {
     case 'removeMate':
       if (room.phase !== 'lobby') return;
       player.mates = player.mates.filter((n) => n !== m.name);
+      delete player.mateAges[m.name];
       return broadcast(room);
     case 'start':
       if (!isHost || room.phase !== 'lobby') return;

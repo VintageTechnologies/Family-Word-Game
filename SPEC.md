@@ -1,6 +1,8 @@
-# Funny Vs Family — Specification Rev L
+# Funny Vs Family — Specification Rev M
 
 Status: approved, 25 December 2026. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
+
+Changes from Rev L, requested 25 December 2026: joining is two steps. Step 1, "Who's playing?": your name, your age (optional), anyone else on your team with their ages, then Join a game or Host a new game. Step 2: enter the game code. An invitation link fills the code in. The host sees each team arrive in the waiting room and starts when everyone is in. The device remembers step 1 for next time. Ages are optional, are kept only in memory for the game, and are never sent to other devices. A device with anyone under 10 gets half as long again on the timer; other devices lock when their own time is up.
 
 Changes from Rev K, requested 25 December 2026, from the first family game with Small-E:
 

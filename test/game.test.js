@@ -372,3 +372,34 @@ test('the host sees everyone arrive, and can remove a duplicate', async () => {
     server.kill();
   }
 });
+
+test('ages stay private, teams arrive with the player, and under-10s get extra time', async () => {
+  const port = PORT + 4;
+  const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+    env: { ...process.env, PORT: String(port) },
+    stdio: ['ignore', 'pipe', 'inherit']
+  });
+  await new Promise((resolve) => server.stdout.once('data', resolve));
+  try {
+    const dad = device(port);
+    const nan = device(port);
+    await Promise.all([dad.open, nan.open]);
+    dad.send({ t: 'create', name: 'Dad', age: '44', mates: [{ name: 'Lydia', age: 7 }, { name: ' ' }] });
+    dad.send({ t: 'settings', settings: { robot: false, timer: 60, questions: 3 } });
+    const { code } = await dad.until((s) => s.phase === 'lobby' && s.players.length === 1);
+    nan.send({ t: 'join', code, name: 'Nan', age: 'old enough', mates: [{ name: 'lydia', age: 80 }] });
+    const lobby = await nan.until((s) => s.players.length === 2);
+    assert.deepStrictEqual(lobby.players.map((p) => p.label), ['Dad & Lydia', 'Nan & lydia 2']);
+    assert.ok(!JSON.stringify(lobby).includes('"age"') && !JSON.stringify(lobby).includes('mateAges'), 'no ages are sent to devices');
+    dad.send({ t: 'start' });
+    await dad.until((s) => s.phase === 'rules');
+    dad.send({ t: 'next' });
+    const young = await dad.until((s) => s.phase === 'playing');
+    const older = await nan.until((s) => s.phase === 'playing');
+    assert.ok(young.extraTime && !older.extraTime && older.othersHaveLonger);
+    assert.strictEqual(young.endsAt - older.endsAt, 30000, 'half as long again for the device with a seven-year-old');
+    for (const d of [dad, nan]) d.ws.close();
+  } finally {
+    server.kill();
+  }
+});
