@@ -15,15 +15,15 @@ const PUBLIC = path.join(__dirname, 'public');
 const MAX_PLAYERS = 16;
 const FINALE = ['board', 'jokes', 'awards']; // the steps of the ending
 const ROBOT = { id: 'small-e', name: 'Small-E' }; // the host, when he plays as a competitor
-const MAX_MATES = 5;
+const MAX_MATES = 5; // extra people sharing one player's device
 const ANSWER_LENGTH = 80; // three lines on a phone
 const GAP_LENGTH = 38;    // each half of a two-gap answer
 const MAX_ADDED = 20;   // questions one device can add for the next game
 const GROWN = 16;       // under this, a player is a child
-const YOUNG = 10;       // anyone under this age gets extra time
 const MORE_TIME = 30;   // seconds the host can add at a time
-const EXTRA_TIME = 0.5; // half as long again // extra people sharing one player's device
 const REVEAL_MS = 3500;
+const GRACE_MS = 700;   // for the last few letters to arrive after the time is up
+const DROPPED_MS = 5000; // how long a question waits for a device that has just lost connection
 const ROOM_IDLE_MS = 3 * 60 * 60 * 1000;
 
 // Codes get read out over the phone, so letters that sound or look alike are left out.
@@ -32,9 +32,9 @@ const MIN_SCORERS = 2; // nobody scores their own answer, so one player cannot s
 
 const ALLOWED = {
   questions: [3, 5, 8, 10],
-  timer: [20, 30, 45, 60, 90, 0] // seconds for each question, shared across the round; 0 = unlimited
+  timer: [15, 20, 30, 0] // the most seconds for each question; 0 = no limit
 };
-const DEFAULTS = { rounds: 3, questions: 5, timer: 45, robot: true };
+const DEFAULTS = { rounds: 3, questions: 5, timer: 30, robot: true };
 
 // Changes with every release, so that open pages know to load the new version.
 const BUILD = fs.readdirSync(path.join(__dirname, 'public')).filter((f) => /\.(js|css|html)$/.test(f))
@@ -155,8 +155,6 @@ const cleanAge = (raw) => {
   const age = Math.floor(Number(raw));
   return raw !== '' && raw != null && age >= 1 && age < GROWN ? age : null;
 };
-// A device gets extra time when anyone playing on it is young.
-const isYoung = (p) => !!p.young || [p.age, ...Object.values(p.mateAges)].some((a) => a !== null && a < YOUNG);
 const agesOf = (room) => room.players.flatMap((p) => [[p.name, p.age], ...p.mates.map((n) => [n, p.mateAges[n]])]);
 const childrenOf = (room) => [...new Set([...(room.children || []), ...agesOf(room).filter(([, a]) => a).map(([n]) => n)])];
 
@@ -223,7 +221,7 @@ function resetGame(room) {
   room.answers = {};
   room.done = new Set();
   room.endsAt = null;
-  room.lateEndsAt = null;
+  room.ask = 0;        // the question everyone is answering
   room.q = 0;          // which question is on stage during review
   room.stage = null;   // reveal -> vote -> names
   room.cardSets = [];  // one list of anonymous answer cards per question
@@ -261,7 +259,7 @@ const finished = (room, p) => toScore(room, p).every((i) => (room.ratings[p.id] 
 // to score, and not skipped by the host.
 const waitingOn = (room) => room.players.filter((p) =>
   p.ws && mayVote(room, p) && !finished(room, p) && !(room.skipped || []).includes(p.id));
-const everyoneIn = (room) => room.players.filter((p) => p.ws).every((p) => room.done.has(p.id));
+const everyoneIn = (room) => room.players.some((p) => p.ws) && room.players.every((p) => !p.ws || room.done.has(p.id));
 const canVote = (room) => room.players.length >= MIN_SCORERS && room.players.some((p) => p.ws && mayVote(room, p));
 
 // What one player is allowed to see. Answers stay private while playing, and
@@ -313,14 +311,9 @@ function viewFor(room, player) {
     v.questionChoice = Object.fromEntries(room.players.map((p) => [p.id, room.questionChoice[p.id] || 'asked']));
   }
   if (room.phase === 'playing') {
-    // Younger players' devices run to the later time.
-    v.endsAt = isYoung(player) ? room.lateEndsAt : room.endsAt;
-    v.extraTime = !!room.endsAt && isYoung(player);
-    v.othersHaveLonger = room.lateEndsAt !== room.endsAt;
+    v.ask = room.ask;
+    v.endsAt = room.endsAt;
     v.myAnswers = room.answers[player.id] || [];
-    // The host decides when to move on; this only says that everybody is ready.
-    v.ready = !!room.timeUp || everyoneIn(room);
-    v.timeUp = !!room.timeUp;
   }
   if (room.phase === 'review') {
     const scored = room.stage === 'names';
@@ -511,22 +504,31 @@ function startRound(room) {
 
 function beginPlaying(room) {
   room.phase = 'playing';
-  room.timeUp = false;
-  const secs = room.settings.timer * room.questions.length;
-  const extra = room.players.some(isYoung) ? secs * EXTRA_TIME : 0;
-  room.endsAt = secs ? Date.now() + secs * 1000 : null;
-  room.lateEndsAt = secs ? room.endsAt + extra * 1000 : null;
-  timeRound(room);
+  askQuestion(room, 0);
+}
+
+// Everyone gets the same question at the same moment, with its own time limit.
+function askQuestion(room, q) {
+  room.ask = q;
+  room.done = new Set();
+  room.endsAt = room.settings.timer ? Date.now() + room.settings.timer * 1000 : null;
+  timeQuestion(room);
   broadcast(room);
 }
 
-function timeRound(room) {
+function timeQuestion(room) {
   clearTimeout(room.timer);
-  if (room.endsAt) room.timer = setTimeout(() => { room.timeUp = true; broadcast(room); }, room.lateEndsAt - Date.now() + 400);
+  if (room.endsAt) room.timer = setTimeout(() => moveOn(room), room.endsAt - Date.now() + GRACE_MS);
+}
+
+// On to the next question, or to the reading out after the last one.
+function moveOn(room) {
+  if (room.phase !== 'playing') return;
+  if (room.ask < room.questions.length - 1) askQuestion(room, room.ask + 1);
+  else endRound(room);
 }
 
 function endRound(room) {
-  if (room.phase !== 'playing') return;
   clearTimeout(room.timer);
   // Shuffle each question's cards so their order gives nothing away.
   room.cardSets = room.questions.map((_, q) =>
@@ -695,16 +697,15 @@ function onMessage(ws, m) {
       room.touched = Date.now();
       return;
     case 'done':
-      if (room.phase !== 'playing') return;
+      // One that arrives late, for a question that has gone, is ignored.
+      if (room.phase !== 'playing' || m.q !== room.ask) return;
       if (m.done === false) room.done.delete(player.id);
       else room.done.add(player.id);
-      return broadcast(room);
+      return everyoneIn(room) ? moveOn(room) : broadcast(room);
     case 'moreTime':
-      // The host gives everyone longer, before or after the time runs out.
       if (!isHost || room.phase !== 'playing' || !room.endsAt) return;
-      for (const end of ['endsAt', 'lateEndsAt']) room[end] = Math.max(room[end], Date.now()) + MORE_TIME * 1000;
-      room.timeUp = false;
-      timeRound(room);
+      room.endsAt = Math.max(room.endsAt, Date.now()) + MORE_TIME * 1000;
+      timeQuestion(room);
       return broadcast(room);
     case 'settings':
       if (!isHost || room.phase !== 'lobby') return;
@@ -769,9 +770,9 @@ function onMessage(ws, m) {
       // Everyone reads the rules first; the host then starts round one with "next".
       room.phase = 'rules';
       return broadcast(room);
-    case 'endRound':
-      if (!isHost) return;
-      return endRound(room);
+    case 'moveOn':
+      if (!isHost || m.q !== room.ask) return;
+      return moveOn(room);
     case 'rate': {
       if (room.phase !== 'review' || room.stage !== 'vote') return;
       const card = cardsNow(room)[m.card];
@@ -810,6 +811,9 @@ wss.on('connection', (ws) => {
     if (player.ws === ws) {
       player.ws = null;
       broadcast(room);
+      // If they were the last one to answer, nobody is kept waiting for long.
+      const q = room.ask;
+      if (room.phase === 'playing') setTimeout(() => { if (room.ask === q && everyoneIn(room)) moveOn(room); }, DROPPED_MS).unref();
     }
   });
 });
@@ -841,10 +845,10 @@ function saveGames() {
     ...r,
     timer: null,
     done: [...r.done],
-    // Ages are never written down: only who the youngest is, who is a child, and who gets extra time.
+    // Ages are never written down: only who the youngest is and who is a child.
     youngest: youngestOf(r),
     children: childrenOf(r),
-    players: r.players.map((p) => ({ ...p, ws: null, young: isYoung(p), age: null, mateAges: {} }))
+    players: r.players.map((p) => ({ ...p, ws: null, age: null, mateAges: {} }))
   }));
   const text = JSON.stringify(list);
   if (text === gamesSaved) return;
@@ -864,10 +868,10 @@ function loadGames() {
     rooms.set(room.code, room);
     // Nobody loses thinking time to a restart.
     if (room.phase === 'reveal') room.timer = setTimeout(() => beginPlaying(room), REVEAL_MS);
-    if (room.phase === 'playing' && room.endsAt) {
+    if (room.phase === 'playing' && room.ask === undefined) beginPlaying(room); // saved by a version with one timer for the round
+    else if (room.phase === 'playing' && room.endsAt) {
       room.endsAt += away;
-      room.lateEndsAt += away;
-      timeRound(room);
+      timeQuestion(room);
     }
   }
 }

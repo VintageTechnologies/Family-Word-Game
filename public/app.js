@@ -13,7 +13,7 @@
   let revealAt = 0;
   let sendTimer = null;
   // This device's progress through the current round's questions.
-  let play = { key: '', step: 0, draft: [] };
+  let play = { round: '', q: -1, draft: [], sent: false };
   let pending = null;       // a join or create that the server has not answered yet
   let tries = 0;
   let replyTimer = null;
@@ -38,6 +38,7 @@
   }
   // A lone letter is not an answer.
   const empty = (v) => v.trim().length < 2;
+  const isAnswer = (q, text) => !empty(text) && (!twoGaps(q) || halves(text).every((t) => t.trim()));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
   ));
@@ -176,7 +177,7 @@
     confirming = false;
     seen = null;
     news = '';
-    entry.team = false;
+    entry.step = '';
     write(SESSION, null);
     if (reload) location.href = location.pathname;
   }
@@ -200,6 +201,11 @@
 
   // A question with two gaps gets two boxes; the answer is kept as "first + second".
   const twoGaps = (q) => (q.match(/_{4,}/g) || []).length > 1;
+  // The whole sentence, with the player's words picked out.
+  const whole = (q, text) => {
+    const everyone = state.players.flatMap((p) => [p.name, ...p.mates]);
+    return Sentence.sentence(q, text, everyone).map((p) => (p.answer ? `<b class="ans">${esc(p.text)}</b>` : esc(p.text))).join('');
+  };
   const halves = (text) => {
     const at = text.indexOf(' + ');
     return at < 0 ? [text, ''] : [text.slice(0, at), text.slice(at + 3)];
@@ -214,14 +220,13 @@
     }).join('');
   }
 
-  // Keep optional player details off the main stage.
   // What is typed lives here, so redrawing the screen never loses it.
   // Adults say only that; a child under 16 gives an age, so the game knows who is young.
   const childAge = (age) => (Number(age) >= 1 && Number(age) < 16 ? String(Number(age)) : '');
   const person = (m) => ({ name: m.name, child: 'child' in m ? !!m.child : !!childAge(m.age), age: childAge(m.age) });
   const saved = read(NAME);
   const entry = {
-    team: false,
+    step: '', // '', 'join' or 'create'
     name: (saved && saved.name) || (typeof saved === 'string' ? saved : ''),
     child: !!saved && person(saved).child,
     age: saved ? childAge(saved.age) : '',
@@ -239,12 +244,16 @@
 
   // Adult or Child, and the age if it is a child.
   function grownPick(form, whose) {
-    const [data, child, age] = forms[form];
+    const [data, child] = forms[form];
     const btn = (value, word) => `<button class="ghost" data-act="grown" data-form="${form}" data-child="${value ? 1 : ''}" aria-pressed="${data[child] === value}">${word}</button>`;
     return `
         <div class="grown" role="group" aria-label="${esc(whose)}: adult or child">${btn(false, 'Adult')}${btn(true, form === 'you' ? 'Child' : 'Child under 16')}</div>
-        ${data[child] ? `<label class="agepick">How old? <small>(under 16)</small> <select data-age="${form}" aria-label="${esc(whose)}: age">
-          <option value="">Choose…</option>${Array.from({ length: 13 }, (_, i) => option(i + 3, i + 3, data[age])).join('')}</select></label>` : ''}`;
+        ${data[child] && form !== 'you' ? agePick(form, whose, 'How old?') : ''}`;
+  }
+  function agePick(form, whose, words) {
+    const [data, , age] = forms[form];
+    return `<label class="agepick">${words} <select data-age="${form}" aria-label="${esc(whose)}: age">
+          <option value="">Choose…</option>${Array.from({ length: 13 }, (_, i) => option(i + 3, i + 3, data[age])).join('')}</select></label>`;
   }
 
   // The release number and when it went live, in UK time.
@@ -272,32 +281,32 @@
   function home() {
     const locked = pending ? ' disabled' : '';
     const status = pending ? (pending.t === 'join' ? 'Joining…' : 'Creating…') : '';
-    const teamSize = entry.mates.length + 1;
-    if (!entry.team) return `
+    if (!entry.step) return `
       <h1><img src="marquee.webp" alt="Funny Vs Family" width="1536" height="1024"></h1>
       <section class="entry" aria-label="Play Funny Vs Family">
         <button class="host" data-act="quip" title="Tap for another joke" aria-live="polite">${esc(greeting)}</button>
         <input type="text" id="name" data-entry="name" maxlength="20" autocomplete="off" autocorrect="off"
-          spellcheck="false" autocapitalize="words" enterkeyhint="next" aria-label="Your name"
-          value="${esc(entry.name)}" placeholder="Your name"${locked}>
-        <div class="whoami">
-          ${grownPick('you', 'You')}
-          <button class="ghost teamToggle" data-act="team"${locked}>${teamSize > 1 ? `Team of ${teamSize}` : '+ Team'}</button>
-        </div>
-        <input type="text" id="code" data-entry="code" maxlength="200" autocomplete="off" autocorrect="off"
-          spellcheck="false" autocapitalize="characters" enterkeyhint="go" aria-label="Room code to join a game"
-          value="${esc(entry.code)}" placeholder="Room code"${locked}>
+          spellcheck="false" autocapitalize="words" enterkeyhint="done" aria-label="Your name"
+          value="${esc(entry.name)}" placeholder="Your name">
+        <div class="whoami">${grownPick('you', 'You')}</div>
         ${error ? `<p role="alert" class="error">${esc(error)}</p>` : ''}
         <div class="doors">
-          <button data-act="join"${locked}><span>${pending?.t === 'join' ? status : 'Join a game'}</span></button>
-          <button data-act="create"${locked}><span>${pending?.t === 'create' ? status : 'Create a game'}</span></button>
+          <button data-act="toJoin"><span>Join a game</span></button>
+          <button data-act="toCreate"><span>Create a game</span></button>
         </div>
         ${releaseLine()}
       </section>`;
+    // The next screen: the room code, a child's age, and anyone sharing the device.
+    const joining = entry.step === 'join';
     return `
       <section class="card enter">
-        <h2>My team</h2>
-        <p class="muted hint">Add people sharing this device. You answer together, and all of you can turn up in the questions.</p>
+        <h2>${joining ? 'Join a game' : 'Create a game'}</h2>
+        ${joining ? `<label for="code">Room code</label>
+        <input type="text" id="code" data-entry="code" maxlength="200" autocomplete="off" autocorrect="off"
+          spellcheck="false" autocapitalize="characters" enterkeyhint="done" value="${esc(entry.code)}" placeholder="ABCD"${locked}>` : ''}
+        ${entry.child ? agePick('you', 'You', `How old are you, ${esc(entry.name.trim())}?`) : ''}
+        <h3>Anyone else on your team?</h3>
+        <p class="muted hint">Only people sharing this device.</p>
         ${entry.mates.length ? `<ul class="mates">${entry.mates.map((m, i) => `
           <li>${esc(m.name)}${m.child ? ', ' + esc(m.age) : ''} <button class="ghost" data-act="dropMate" data-i="${i}" aria-label="Remove ${esc(m.name)}">✕</button></li>`).join('')}</ul>` : ''}
         ${entry.mates.length < 5 ? `<div class="teamadd">
@@ -306,7 +315,8 @@
           <button class="ghost" data-act="keepMate">Add to my team</button>
         </div>` : ''}
         ${error ? `<p role="alert" class="error">${esc(error)}</p>` : ''}
-        <button class="yellow gap" data-act="team">Done</button>
+        <button class="yellow gap" data-act="${joining ? 'join' : 'create'}"${locked}>${status || (joining ? 'Join the game' : 'Create the game')}</button>
+        <button class="ghost" data-act="toHome"${locked}>Back</button>
       </section>`;
   }
 
@@ -477,9 +487,9 @@
             <select id="s-rounds" data-set="rounds">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => option(n, n, s.rounds)).join('')}</select></div>
           <div><label for="s-qs">Questions a round</label>
             <select id="s-qs" data-set="questions">${[3, 5, 8, 10].map((n) => option(n, n, s.questions)).join('')}</select></div>
-          <div class="wide"><label for="s-timer">Time to think, per question</label>
+          <div class="wide"><label for="s-timer">Longest time for each question</label>
             <select id="s-timer" data-set="timer">
-              ${[20, 30, 45, 60, 90].map((n) => option(n, n + ' seconds', s.timer)).join('')}${option(0, 'Unlimited', s.timer)}
+              ${[15, 20, 30].map((n) => option(n, n + ' seconds', s.timer)).join('')}${option(0, 'No limit', s.timer)}
             </select></div>
           <label class="check wide"><input type="checkbox" data-set="robot"${s.robot ? ' checked' : ''}> Small-E plays too, with his own answers and score</label>
         </div>
@@ -533,13 +543,6 @@
       </div>`;
   }
 
-  // The whole round's time, such as "3 minutes 45 seconds".
-  function timerText() {
-    const t = state.settings.timer * state.settings.questions;
-    const part = (n, word) => (n ? `${n} ${word}${n === 1 ? '' : 's'}` : '');
-    return [part(Math.floor(t / 60), 'minute'), part(t % 60, 'second')].filter(Boolean).join(' ');
-  }
-
   function rules() {
     const s = state.settings;
     const host = isHost();
@@ -549,10 +552,9 @@
       <div class="card">
         <ol class="rules">
           <li><strong>Be the funniest.</strong> There are no right answers. The aim is to make everyone else laugh.</li>
-          <li><strong>${s.questions} questions, one at a time.</strong> Some are about the people in this room, and you can add your own after every round. Sharing a device? Agree on one answer between you. Type your funniest answer, then tap Next. Stuck? Tap Pass and move on. A single letter doesn't count as an answer.</li>
-          <li><strong>Then check your answers.</strong> After the last question you see all your answers on one page and can fill in any you passed.</li>
-          <li><strong>${s.timer ? `You have ${timerText()} for the round.` : 'Take as long as you like.'}</strong> ${s.timer ? `That's ${s.timer} seconds a question, but spend it how you like: a quick one leaves more for a tricky one. ${esc(hostOnly())} can add more time.` : ''} Tap "I've finished" when you're happy.</li>
-          <li><strong>The big reveal.</strong> ${esc(hostOnly())} turns the answers over one at a time. Nobody knows who wrote what until the very end.</li>
+          <li><strong>${s.questions} questions, one at a time, all together.</strong> ${s.timer ? `You get up to ${s.timer} seconds for each.` : 'Take as long as you like.'} Type your funniest answer and tap Send. As soon as everyone's answered, the next question comes up. Stuck? Tap Pass.</li>
+          <li><strong>Some are about the people in this room,</strong> and you can add your own after every round. Sharing a device? Agree on one answer between you.</li>
+          <li><strong>The big reveal.</strong> ${esc(hostOnly())} taps Next and reads each answer out as a whole sentence. Nobody knows who wrote what until the very end.</li>
           <li><strong>Score the jokes!</strong> Give every answer one to five stars for how funny it is: tap, or slide your finger along. Not funny? Hit the 👎, whatever it says: that's nul pwaa, no points. Everyone has to score, because the stars decide who wins and the game can't carry on without yours. You can't score your own.</li>
           <li><strong>Every star is a point.</strong> If two of you wrote the same answer, you both get its stars.</li>
           ${s.questions >= 5 ? '<li><strong>Two gaps?</strong> Fill them both or it counts as a pass.</li>' : ''}
@@ -567,81 +569,48 @@
         : `<div class="card center"><p class="muted">Waiting for ${esc(hostOnly())} to start…</p></div>`}`;
   }
 
+  // Everyone is on the same question. It moves on when everybody has answered or the time is up.
   function playing() {
     const n = state.questions.length;
-    const head = topbar(
-      `<strong>Round ${state.round} of ${state.settings.rounds}</strong><div class="muted">${state.extraTime ? 'Extra time on this device' : 'Make them laugh'}</div>`,
-      '<div class="timer" id="timer"></div>');
-    const endBtn = isHost() ? '<div id="endbox"></div>' : '';
-
-    // One question at a time.
-    if (play.step < n) {
-      const i = play.step;
-      return `
-        ${head}
+    const i = play.q;
+    const q = state.questions[i];
+    const text = play.draft[i];
+    const card = play.sent ? `
+        <div class="card question center">
+          <p class="cue">Question ${i + 1} of ${n}</p><progress value="${i + 1}" max="${n}" aria-label="Question progress"></progress>
+          <h2>${isAnswer(q, text) ? 'You said' : 'You passed'}</h2>
+          <p class="readout mini">${isAnswer(q, text) ? whole(q, text) : esc(q)}</p>
+          <button class="ghost gap" data-act="change">Change it</button>
+        </div>` : `
         <div class="card question">
-          <p class="cue">Question ${i + 1} of ${n}${credit(i)}</p><progress value="${i+1}" max="${n}" aria-label="Question progress"></progress>
-          <label for="cur">${esc(state.questions[i])}</label>
-          ${twoGaps(state.questions[i]) ? `
-          <input type="text" id="cur" maxlength="38" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="next" value="${esc(halves(play.draft[i])[0])}" placeholder="First gap">
-          <input type="text" id="cur2" class="gap" aria-label="Second gap" maxlength="38" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="next" value="${esc(halves(play.draft[i])[1])}" placeholder="Second gap">` : `
-          <input type="text" id="cur" maxlength="80" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="next" value="${esc(play.draft[i])}" placeholder="Your funniest answer">`}
+          <p class="cue">Question ${i + 1} of ${n}${credit(i)}</p><progress value="${i + 1}" max="${n}" aria-label="Question progress"></progress>
+          <label for="cur">${esc(q)}</label>
+          ${twoGaps(q) ? `
+          <input type="text" id="cur" maxlength="38" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="next" value="${esc(halves(text)[0])}" placeholder="First gap">
+          <input type="text" id="cur2" class="gap" aria-label="Second gap" maxlength="38" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="send" value="${esc(halves(text)[1])}" placeholder="Second gap">` : `
+          <input type="text" id="cur" maxlength="80" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="send" value="${esc(text)}" placeholder="Your funniest answer">`}
           <p class="muted hint" id="space" aria-live="polite"></p>
           <div class="row gap">
             <button class="ghost" data-act="pass">Pass</button>
-            <button class="green" data-act="nextQ">Next</button>
+            <button class="green" data-act="sendIt">Send</button>
           </div>
-          ${i > 0 ? '<button class="ghost gap" data-act="back">Back</button>' : ''}
-        </div>
-        ${quip(twoGaps(state.questions[i]) ? "two" : "writing", null, i)}
-        ${endBtn}`;
-    }
-
-    // All the answers on one page, with the passed ones waiting to be filled in.
-    const passed = play.draft.filter(empty).length;
-    const items = state.questions.map((c, i) => `
-      <div class="item">
-        <label for="a${i}">${esc(c)}</label>
-        <input type="text" id="a${i}" data-answer="${i}" class="${empty(play.draft[i]) ? 'passed' : ''}" maxlength="80" autocomplete="off" autocapitalize="sentences" spellcheck="false" value="${esc(play.draft[i])}" placeholder="Passed">
-      </div>`).join('');
+        </div>`;
     return `
-      ${head}
-      <div class="card">
-        <h2>Your answers</h2>
-        <p class="muted" id="passnote">${passed
-          ? `You passed on ${passed}. Fill ${passed === 1 ? 'it' : 'them'} in if you can.`
-          : 'All answered. Change anything you like.'}</p>
-      </div>
-      <div class="card sheet">${items}</div>
-      <button class="green" id="done" data-act="done"></button>
+      ${topbar(`<strong>Round ${state.round} of ${state.settings.rounds}</strong><div class="muted">Make them laugh</div>`, '<div class="timer" id="timer"></div>')}
+      ${card}
       <div class="card gap">
-        <h2>Who has finished</h2>
+        <h2>Who's answered</h2>
         <ul class="players" id="chips"></ul>
       </div>
-      ${endBtn}`;
+      ${isHost() ? `
+      ${state.endsAt ? '<button class="ghost gap" data-act="moreTime">Give everyone 30 more seconds</button>' : ''}
+      <button class="ghost gap" data-act="moveOn">Move on without waiting</button>` : ''}`;
   }
 
-  // Server updates during a round only touch these small parts, so typing is never interrupted.
+  // Server updates during a question only touch the list, so typing is never interrupted.
   function refreshPlaying() {
-    if (state.endsAt && state.endsAt > Date.now() + offset) delete app.dataset.timeup; // the host added time
-    const box = document.getElementById('endbox');
-    if (box) {
-      box.innerHTML = state.ready
-        ? `<p class="votehint">${state.timeUp ? 'Time\'s up.' : 'Everyone\'s finished.'} Over to you.</p><button class="pink gap" data-act="endRound">Show the answers</button>`
-        : '';
-      if (state.endsAt) box.innerHTML += '<button class="ghost gap" data-act="moreTime">Give everyone 30 more seconds</button>';
-      if (!state.ready) box.innerHTML += '<button class="ghost gap" data-act="endRound">End the round early</button>';
-    }
     const list = document.getElementById('chips');
-    if (!list) return; // still going through the questions
-    const done = me().done;
-    list.innerHTML = chips();
-    const btn = document.getElementById('done');
-    const up = !!app.dataset.timeup;
-    btn.textContent = up ? `Time's up!${isHost() ? '' : ` Waiting for ${hostOnly()}…`}` : done ? 'Change my answers' : 'I\'ve finished';
-    btn.disabled = up;
-    btn.className = done ? 'ghost' : 'green';
-    app.querySelectorAll('[data-answer]').forEach((el) => { el.disabled = done || up; });
+    if (list) list.innerHTML = chips();
   }
 
   function drawPlaying() {
@@ -696,15 +665,15 @@
     let locked = false;
 
     if (state.stage === 'reveal') {
+      // One whole sentence at a time, for the host to read out.
       const left = cards.length - state.revealed;
-      body = `<div class="cards">${cards.map((c, i) => (c.text === null
-        ? '<div class="acard back" aria-label="Hidden answer"><span>?</span></div>'
-        : `<div class="acard${i === state.revealed - 1 ? ' pop' : ''}"><div class="atext">${esc(c.text)}</div></div>`)).join('')}</div>`;
-      button = left
-        ? (state.revealed ? 'Turn over the next answer' : 'Turn over the first answer')
-        : (state.canVote ? 'Start the scoring' : 'Carry on');
-      waiting = left ? `${hostName} is turning the answers over…` : `Get ready to score. Waiting for ${hostName}…`;
-      body = quip(!state.revealed ? 'ready' : left ? 'turning' : state.canVote ? 'allOut' : 'noVote') + body;
+      const now = state.revealed ? cards[state.revealed - 1] : null;
+      body = `${quip(!now ? 'ready' : 'turning')}
+        ${now ? `<div class="acard pop big"><p class="cue">Answer ${state.revealed} of ${cards.length}${host ? ' · read it out' : ''}</p><div class="atext">${whole(state.questions[state.q], now.text)}</div></div>`
+          : `<div class="acard back big"><span>?</span></div>
+          <p class="votehint">${host ? `Read out the question, then tap Next for the first of ${cards.length} answers.` : `${cards.length} answers to come`}</p>`}`;
+      button = left ? 'Next' : state.canVote ? 'Score the jokes' : 'Carry on';
+      waiting = left ? `${hostName} is reading them out…` : `Get ready to score. Waiting for ${hostName}…`;
     } else if (state.stage === 'vote') {
       const mine = state.myRatings;
       const left = cards.filter((c, i) => !c.mine && mine[i] === undefined).length;
@@ -712,7 +681,7 @@
         ${scoreCall(left)}
         <div class="cards">${cards.map((c, i) => `
           <div class="acard rate${c.mine ? ' mine' : mine[i] === undefined ? ' todo' : ' rated'}">
-            <div class="atext">${esc(c.text)}</div>
+            <div class="atext">${whole(state.questions[state.q], c.text)}</div>
             ${c.mine ? '<span class="tag">Yours</span>' : `<div class="starrow" role="group" aria-label="Stars for this joke">${[1, 2, 3, 4, 5].map((n) => `
               <button class="star${mine[i] >= n ? ' on' : ''}" data-act="rate" data-i="${i}" data-n="${n}" aria-label="${n} star${n === 1 ? '' : 's'}" aria-pressed="${mine[i] === n}">★</button>`).join('')}</div>
             <button class="down${mine[i] === 0 ? ' on' : ''}" data-act="rate" data-i="${i}" data-n="0" aria-label="${nil(i)} No points" aria-pressed="${mine[i] === 0}">👎 ${nil(i)}</button>`}
@@ -726,7 +695,7 @@
       const top = sorted.length ? sorted[0].points : 0;
       body = quip(state.outcome) + (sorted.length ? `<div class="cards ranked">${sorted.map((c) => `
           <div class="acard named${c.points === top && top > 0 ? ' win' : ''}">
-            <div class="atext">${esc(c.text)}</div>
+            <div class="atext">${whole(state.questions[state.q], c.text)}</div>
             <div class="stars">${c.points ? '★ ' + c.points : 'Nul pwaa!'}</div>
           </div>`).join('')}</div>`
         : '<div class="card center"><p class="muted">Nobody answered this one.</p></div>');
@@ -767,8 +736,7 @@
       ${state.best ? `
       <div class="card best">
         <h2>Joke of the round</h2>
-        <p class="muted">${esc(state.best.question)}</p>
-        <p class="quote">${esc(state.best.text)}</p>
+        <p class="quote">${whole(state.best.question, state.best.text)}</p>
         <p class="by">★ ${state.best.points}</p>
         <p class="muted">Who wrote it? All will be revealed at the end.</p>
       </div>` : ''}
@@ -791,13 +759,13 @@
         ${state.jokes.length ? `<ol class="jokes">${state.jokes.map((j, i) => `
           <li class="acard${i ? '' : ' win'}">
             <span class="rank">${i ? i + 1 : '🏆'}</span>
-            <div><p class="muted">${esc(j.question)}</p><div class="atext">${esc(j.text)}</div>
+            <div><div class="atext">${whole(j.question, j.text)}</div>
             <p class="by">${esc(j.names)} · ★ ${j.points}</p></div>
           </li>`).join('')}</ol>` : '<div class="card center"><p class="muted">Not a single star all game. Tough family.</p></div>'}
         <details class="card" id="whosaid"${whoSaidOpen ? ' open' : ''}>
           <summary>Who said what: every answer</summary>
           ${state.whoSaid.map((q) => `<h3>${esc(q.question)}</h3><ul>${q.cards.map((c) => `
-            <li><strong>${esc(c.text)}</strong> <span class="muted">${c.by.map(esc).join(' and ')} · ${c.points ? '★ ' + c.points : 'nul pwaa'}</span></li>`).join('')}</ul>`).join('')}
+            <li>${whole(q.question, c.text)} <span class="muted">${c.by.map(esc).join(' and ')} · ${c.points ? '★ ' + c.points : 'nul pwaa'}</span></li>`).join('')}</ul>`).join('')}
         </details>
         ${isHost() ? '<button class="pink gap" data-act="next">Show the awards</button>' : wait(`Waiting for ${hostName}…`)}`;
     }
@@ -871,7 +839,7 @@
   function threeLines() {
     app.querySelectorAll('.atext,.quote').forEach((el) => {
       el.style.fontSize = '';
-      for (let size = parseFloat(getComputedStyle(el).fontSize); size > 13; size -= 1) {
+      for (let size = parseFloat(getComputedStyle(el).fontSize); size > 15; size -= 1) {
         if (el.offsetHeight <= parseFloat(getComputedStyle(el).lineHeight) * 3.4) break;
         el.style.fontSize = size - 1 + 'px';
       }
@@ -882,30 +850,27 @@
 
   function render() {
     if (slide) { slide.late = true; return; }
-    app.dataset.phase = state ? state.phase : entry.team ? 'enter' : 'home';
+    app.dataset.phase = state ? state.phase : entry.step ? 'enter' : 'home';
     document.body.classList.toggle('hurry', !!(state && state.phase === 'review' && state.lastOne));
     if (!state) {
       viewKey = '';
       app.innerHTML = home();
       return;
     }
-    const key = state.phase + ':' + state.round;
+    const key = state.phase + ':' + state.round + (state.phase === 'playing' ? ':' + state.ask : '');
     if (state.phase === 'playing' && key === viewKey) return refreshPlaying();
     if (state.phase === 'reveal' && key !== viewKey) revealAt = Date.now();
     const changed = key !== viewKey;
     viewKey = key;
-    if (changed) delete app.dataset.timeup;
     if (state.phase === 'playing') {
-      if (play.key !== key) {
-        // New round, or this device has just reconnected part-way through one.
+      const round = state.code + state.round + state.questions.join();
+      if (play.round !== round) {
+        // A new round, or this device has just reconnected part-way through one.
         const mine = state.myAnswers || [];
-        const started = me().done || mine.some((a) => a);
-        play = {
-          key,
-          draft: state.questions.map((_, i) => mine[i] || ''),
-          step: started ? state.questions.length : 0
-        };
+        play = { round, draft: state.questions.map((_, i) => mine[i] || '') };
       }
+      play.q = state.ask;
+      play.sent = me().done;
       return drawPlaying();
     }
     // Someone joining must not wipe a name that is half typed.
@@ -946,15 +911,8 @@
         const left = Math.max(0, Math.ceil((state.endsAt - (Date.now() + offset)) / 1000));
         timer.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
         timer.classList.toggle('low', left <= 10);
-        // Time's up: make sure the last few keystrokes reach the server.
-        if (left === 0 && sendTimer) { sendAnswers(); sendTimer = null; }
-        // Out of time while younger players still have theirs: lock this device's answers.
-        if (left === 0 && state.phase === 'playing' && !app.dataset.timeup) {
-          app.dataset.timeup = '1';
-          sendAnswers();
-          play.step = state.questions.length;
-          drawPlaying();
-        }
+        // Time's up: what has been typed so far goes in, and the server moves everyone on.
+        if (left === 0 && sendTimer) sendAnswers();
       }
     }
   }
@@ -964,16 +922,23 @@
 
   function sendAnswers() {
     clearTimeout(sendTimer);
+    sendTimer = null;
     send({ t: 'answers', answers: play.draft });
   }
 
   // A team-mate typed but not added still counts.
   function whoReady() {
-    if (!entry.name.trim()) { fail('What shall I call you?'); document.getElementById('name').focus(); return false; }
     if (entry.child && !entry.age) { fail('How old are you? Choose your age.'); return false; }
     if (!actions.keepMate()) return false;
     remember();
     return true;
+  }
+  function goTo(step) {
+    if (step && !entry.name.trim()) { fail('What shall I call you?'); document.getElementById('name').focus(); return; }
+    entry.step = step;
+    error = '';
+    render();
+    window.scrollTo(0, 0);
   }
 
   const actions = {
@@ -1001,14 +966,13 @@
       greeting = SmallEShow.nextWelcome(greeting);
       btn.textContent = greeting;
     },
-    team() {
-      if (entry.team && !actions.keepMate()) return;
-      entry.team = !entry.team;
-      error = '';
-      render();
-      window.scrollTo(0, 0);
-      app.querySelector('[data-act="team"]').focus({ preventScroll: true });
+    toJoin() {
+      goTo('join');
+      const code = document.getElementById('code');
+      if (code && !code.value) code.focus();
     },
+    toCreate() { goTo('create'); },
+    toHome() { goTo(''); },
     create() {
       if (whoReady()) ask({ t: 'create', ...whoAmI() });
     },
@@ -1108,31 +1072,31 @@
     kick(btn) {
       if (confirm('Remove ' + nameOf(btn.dataset.id) + ' from the game?')) send({ t: 'kick', id: btn.dataset.id });
     },
-    nextQ() {
-      play.step += 1;
+    sendIt() {
+      if (!isAnswer(state.questions[play.q], play.draft[play.q])) {
+        document.getElementById('space').textContent = twoGaps(state.questions[play.q]) ? 'Fill both gaps, or tap Pass.' : 'Type an answer, or tap Pass.';
+        return;
+      }
       sendAnswers();
+      play.sent = true;
       drawPlaying();
+      send({ t: 'done', q: play.q });
     },
     pass() {
-      play.draft[play.step] = '';
-      play.step += 1;
+      play.draft[play.q] = '';
       sendAnswers();
+      play.sent = true;
       drawPlaying();
+      send({ t: 'done', q: play.q });
     },
-    back() {
-      play.step -= 1;
+    change() {
+      play.sent = false;
+      send({ t: 'done', q: play.q, done: false });
       drawPlaying();
-    },
-    done() {
-      const done = !me().done;
-      if (done) sendAnswers();
-      send({ t: 'done', done });
     },
     moreTime() { send({ t: 'moreTime' }); },
-    endRound() {
-      if (!state.ready && !confirm('Not everyone has finished. End the round anyway?')) return;
-      sendAnswers();
-      send({ t: 'endRound' });
+    moveOn() {
+      if (confirm('Not everyone has answered. Move on anyway?')) send({ t: 'moveOn', q: play.q });
     },
     rate(btn) {
       if (Date.now() - slid < 300) return; // the click that follows a slide
@@ -1156,6 +1120,7 @@
     if (el.dataset.gift) { mineToAdd[el.dataset.gift] = el.value; return; }
     if (el.dataset.entry) {
       entry[el.dataset.entry] = el.value;
+      if (el.dataset.entry === 'code' && cleanCode(el.value).length === 4) el.value = entry.code = cleanCode(el.value);
       // An old warning goes as soon as they start correcting it.
       const warning = app.querySelector('.entry .error, .enter .error');
       if (warning) { error = ''; warning.remove(); }
@@ -1167,11 +1132,8 @@
       const second = document.getElementById('cur2');
       const first = document.getElementById('cur').value;
       // Both gaps are needed before it counts as an answer.
-      play.draft[play.step] = !second ? first
+      play.draft[play.q] = !second ? first
         : first.trim() || second.value.trim() ? first.trim() + ' + ' + second.value.trim() : '';
-    } else if (el.matches('[data-answer]')) {
-      play.draft[Number(el.dataset.answer)] = el.value;
-      el.classList.toggle('passed', empty(el.value));
     } else {
       return;
     }
@@ -1192,16 +1154,12 @@
   app.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Enter') return;
     if (ev.target.id === 'cur' && document.getElementById('cur2')) return document.getElementById('cur2').focus();
-    if (ev.target.id === 'cur' || ev.target.id === 'cur2') return actions.nextQ();
+    if (ev.target.id === 'cur' || ev.target.id === 'cur2') return actions.sendIt();
     if (ev.target.id === 'gtext') { ev.preventDefault(); return actions.addQuestion(); }
-    if (ev.target.id === 'code') return actions.join();
-    if (ev.target.id === 'name') return document.getElementById('code').focus();
+    if (ev.target.id === 'code') return ev.target.blur();
+    if (ev.target.id === 'name') return ev.target.blur();
     if (ev.target.dataset.entry === 'mate') return actions.keepMate();
     if (ev.target.id === 'mate') return actions.addMate();
-    if (!ev.target.matches('[data-answer]')) return;
-    const nextBox = document.getElementById('a' + (Number(ev.target.dataset.answer) + 1));
-    if (nextBox) nextBox.focus();
-    else ev.target.blur();
   });
 
   render();

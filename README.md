@@ -11,8 +11,8 @@ The agreed specification is in [SPEC.md](SPEC.md).
 - Host settings: rounds, questions a round and timer
 - Rules explained on every device before the game starts
 - Funny questions, about half of them about the people playing ("Something Mam would say in the kitchen")
-- Questions one at a time with a Pass button, then all your answers on one page to fill in the ones you passed
-- The host turns the answers over one at a time, with no names
+- Everyone on the same question together, 30 seconds at most, moving on as soon as everybody has answered or passed
+- The host taps Next to bring up each answer as a whole sentence to read out, with no names
 - Everyone scores every answer but their own out of five stars on their own device; every star is a point
 - The host controls every step and sees who has scored; scoring is compulsory
 - Authors stay secret until the end: leaderboard, top five jokes, who said what, then family awards

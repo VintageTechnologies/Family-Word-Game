@@ -1,5 +1,7 @@
 // Answers become anonymous cards; the stars everyone gives them become points.
 
+const { plain } = require('./public/sentence');
+
 const ARTICLES = new Set(['the', 'a', 'an']);
 
 // Lower-case words with accents and punctuation removed, leading article dropped.
@@ -98,7 +100,7 @@ function awards(history, names) {
   const best = bestAnswer(history, names);
   if (best) {
     out.push({ icon: '🏆', title: 'Funniest answer of the game', names: best.names,
-      detail: `“${best.text}” for “${best.question}”. ${best.points} stars.` });
+      detail: `${plain(best.question, best.text, Object.values(names).flatMap((n) => n.split(' & ')))} ${best.points} stars.` });
   }
 
   const perfect = {};
