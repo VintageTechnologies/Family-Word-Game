@@ -911,3 +911,52 @@ test('a round has one question of each kind in order, and the last question of t
     server.kill();
   }
 });
+
+test('anyone can leave: the game goes on, the host is replaced, and they can come back to their score', async () => {
+  const port = PORT + 13;
+  const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+    env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'inherit'] });
+  await new Promise((resolve) => server.stdout.once('data', resolve));
+  try {
+    const [kev, jo, sam] = [device(port), device(port), device(port)];
+    await Promise.all([kev.open, jo.open, sam.open]);
+    kev.send({ t: 'create', name: 'Kev' });
+    const { code } = await kev.until((s) => s.phase === 'lobby');
+    jo.send({ t: 'join', code, name: 'Jo' });
+    await kev.until((s) => s.players.length === 3);
+    sam.send({ t: 'join', code, name: 'Sam' });
+    await kev.until((s) => s.players.length === 4);
+    kev.send({ t: 'start' });
+    kev.send({ t: 'next' });
+    await jo.until((s) => s.phase === 'playing');
+    assert.ok(!jo.state.lastOne);
+    jo.send({ t: 'done', q: 0 });
+    sam.send({ t: 'done', q: 0 });
+    await kev.until((s) => s.lastOne); // the red screen
+    await jo.until((s) => s.players[2].done);
+    assert.ok(!jo.state.lastOne);
+    // The host, the only one still answering, leaves: Jo takes over and nobody waits.
+    kev.send({ t: 'leave' });
+    const on = await jo.until((s) => s.ask === 1);
+    assert.strictEqual(on.hostId, on.you);
+    assert.ok(on.players[0].left && on.players.length === 4, 'his score stays for the ending');
+    // He changes his mind, and gets his place and a hand of cards back.
+    const kev2 = device(port);
+    await kev2.open;
+    kev2.send({ t: 'join', code, name: 'kev' });
+    const back = await kev2.until((s) => s.phase === 'playing');
+    assert.ok(back.you === on.players[0].id && back.players.length === 4 && !back.players[0].left && back.hand.length === 6);
+    assert.notStrictEqual(back.hostId, back.you);
+    // When everybody has gone the game is over.
+    for (const d of [kev2, jo, sam]) d.send({ t: 'leave' });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const late = device(port);
+    await late.open;
+    const reply = new Promise((resolve) => late.ws.on('message', (raw) => resolve(JSON.parse(raw))));
+    late.send({ t: 'join', code, name: 'Late' });
+    assert.match((await reply).msg, /no game with that code/);
+    for (const d of [kev, jo, sam, kev2, late]) d.ws.close();
+  } finally {
+    server.kill();
+  }
+});

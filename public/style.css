@@ -95,7 +95,7 @@ button:disabled { opacity: .5; }
 
 /* round */
 .topbar {
-  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 14px;
+  display: flex; align-items: center; gap: 14px;
   background: var(--card); border-radius: var(--radius); padding: 10px 16px; margin-bottom: 14px;
   box-shadow: 0 8px 0 rgba(35,25,77,.18);
 }
@@ -231,7 +231,6 @@ button:focus-visible,input:focus-visible,select:focus-visible { outline:4px soli
   padding-inline:max(14px,env(safe-area-inset-left)) max(14px,env(safe-area-inset-right));
   padding-top:calc(12px + env(safe-area-inset-top));
 }
-.topbar {top:env(safe-area-inset-top)}
 #banner {padding-top:calc(8px + env(safe-area-inset-top))}
 .votehint {background:#061742e6;padding:10px;border-radius:16px;overflow-wrap:anywhere}
 .acard.back {background:#142856e6}
@@ -637,3 +636,75 @@ details[open]>summary::before {content:"▾"}
 .scrap {min-height:46px;font-size:1rem}
 .scrap small {font-weight:700;opacity:.7}
 .binned {margin:0 0 6px;font-weight:900;color:#b3123a}
+
+
+/* ---- Blue throughout: navy panels, white writing, gold rims. Gold buttons are the main thing to
+   tap and blue ones everything else. Only boxes to type in are cream. ---- */
+:root {
+  --ink:#fff; --soft:#cfdcff; --purple:#ffdf80; --green:#9df5bf; --red:#ffc0c8; --grey:#ffca52;
+  --dark:#0b1a45; --panel:linear-gradient(160deg,#0f2a70,#071842); --tile:linear-gradient(#1c479f,#0f2c72);
+  --gold:linear-gradient(#ffe98c,#ffbc28); --cream:linear-gradient(#fffdf4,#ffe7b4);
+  --rim:0 0 0 2px #7a4210,0 5px 10px #00000055;
+}
+.card,.acard,.topbar,.quip p {background:var(--panel);color:#fff;border-color:#ffcf56}
+.card,.topbar {box-shadow:var(--rim)}
+.acard {box-shadow:0 4px 0 #04102e}
+.card h2,.roomcode,.quip b,.cue,.roomcode small {color:#ffdf80}
+.quip.shout strong,.ans {color:#ffd44d}
+.quip p {box-shadow:0 4px 0 #04102e}
+input[type=text],select,.gift textarea,.enter input[type=text],.enter select {background:var(--cream);color:var(--dark);border:3px solid #ffca52}
+input::placeholder,textarea::placeholder {color:#5a6684;opacity:1}
+button.ghost {background:var(--tile);color:#fff;text-shadow:none}
+button.green,button.pink,button.yellow {background:var(--gold);color:var(--dark);text-shadow:none}
+.question progress {appearance:none;-webkit-appearance:none;border:0;border-radius:9px;overflow:hidden;background:#31509b;accent-color:#ffc93f}
+.question progress::-webkit-progress-bar {background:#31509b}
+.question progress::-webkit-progress-value {background:#ffc93f;border-radius:9px}
+.question progress::-moz-progress-bar {background:#ffc93f}
+
+/* the answer cards: words in the middle */
+.playcard,.playcard[aria-pressed=true] {
+  display:grid;place-items:center;text-align:center;min-height:68px;padding:8px 12px;
+  background:var(--tile);color:#fff;border:2px solid #ffcf56;border-radius:18px;box-shadow:0 3px 0 #04102e;font-size:1.1rem;
+}
+.playcard[aria-pressed=true] {background:var(--gold);color:var(--dark)}
+.handhead {display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
+.handhead .timer {font-size:1.35rem;letter-spacing:0}
+.scrap small {opacity:1;color:#ffdf80}
+.binned {color:#ffc0c8}
+
+/* people keep their own bright colour, so their writing is dark */
+.players li,.players li.you,.roster li,.board li,.board li.first,#banner,.who {color:var(--dark)}
+.players li.done::after {color:#075f33}
+.players li.off {opacity:.6}
+.players li.you {box-shadow:none}
+.roster li.waiting {outline-color:#fff}
+.roster li button.ghost {color:#fff}
+.board li.first {border-color:#fff}
+.board .plus,.board li.first .plus {color:var(--dark);opacity:1}
+.board .name small {font-size:.75em;font-weight:900}
+.mates li,.enter .mates li {background:#0b2468;color:#fff;border:2px solid #ffcf56}
+
+/* scoring */
+.acard.rate.mine {background:#0b1c4c;border-color:#7f97d6}
+.acard.rate.rated {background:linear-gradient(160deg,#1d4fae,#123680);border-color:#ffcf56}
+.acard.win,.best {background:linear-gradient(160deg,#1d4fae,#123680);border:4px solid #ffcf56;box-shadow:0 0 22px #ffcf5688}
+.acard.win .by,.jokes .by {color:#ffdf80}
+.acard .tag {background:#ffdf80;color:var(--dark)}
+button.star {background:#0a2060;color:#8fa6e6;border:2px solid #5c78c8}
+button.star.on {background:var(--gold);color:#6b3a00;border-color:#fff0b5}
+button.star[aria-pressed=true] {box-shadow:0 0 0 2px #fff}
+button.down {background:#0a2060;color:#fff;border:2px solid #5c78c8}
+button.down.on {background:#b3173a;color:#fff;border-color:#ffc0c8}
+
+/* switches and choices */
+.pack {background:var(--tile);color:#fff;border-color:#5c78c8}
+.pack[aria-checked=true] {background:linear-gradient(#14614b,#0b3d3d);border-color:#7ff0b0}
+.pack[aria-checked=true] i {background:#2fc777}
+.grown button[aria-pressed=true] {background:var(--gold);color:var(--dark)}
+.awards li {border-top-color:#ffffff33}
+.awards .icon {background:#1c479f}
+.entry .error,.enter .error {color:#a31a38}
+
+/* the way out */
+.wayout {display:flex;justify-content:flex-end;margin-bottom:8px}
+.wayout button {width:auto;min-height:44px;padding:4px 18px;font-size:1rem}

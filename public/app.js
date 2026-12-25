@@ -217,7 +217,7 @@
   // ---------- screens ----------
 
   function chips() {
-    return state.players.map((p) => {
+    return state.players.filter((p) => !p.left).map((p) => {
       const cls = [p.id === state.you ? 'you' : '', p.connected ? '' : 'off', p.done && state.phase === 'playing' ? 'done' : ''].join(' ');
       return `<li class="${cls}" style="background:${colourOf(p.id)}">${esc(p.label)}${p.id === state.hostId ? ' ★' : ''}${p.robot ? ' 🤖' : ''}${p.id === state.you ? ' (you)' : ''}</li>`;
     }).join('');
@@ -554,7 +554,7 @@
         </div>` : ''}
       </div>
       ${settings}
-      <button class="ghost gap" data-act="leave">Leave</button>`;
+`;
   }
 
   function reveal() {
@@ -629,12 +629,13 @@
             <button class="ghost" data-act="pass">Pass</button>
             <button class="green" data-act="sendIt">Send</button>
           </div>
-          ${state.hand && state.hand.length ? `<p class="cue gap">Or play a card</p>
+          ${state.hand && state.hand.length ? `<p class="cue gap handhead">Or play a card <span class="timer" aria-hidden="true"></span></p>
           <div class="hand">${state.hand.map((c) => `<button class="playcard" data-act="playCard" data-text="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
           ${state.canScrap ? '<button class="ghost gap scrap" data-act="scrap">🗑️ Scrap this question <small>one a game</small></button>' : ''}
         </div>`;
     return `
       ${topbar(`<strong>Round ${state.round} of ${state.settings.rounds}</strong><div class="muted">Make them laugh</div>`, '<div class="timer" id="timer"></div>')}
+      <p class="votehint" id="waitnote" role="status" hidden>Everyone is waiting for you!</p>
       ${card}
       <div class="card gap">
         <h2>Who's answered</h2>
@@ -649,6 +650,8 @@
   function refreshPlaying() {
     const list = document.getElementById('chips');
     if (list) list.innerHTML = chips();
+    const note = document.getElementById('waitnote');
+    if (note) note.hidden = !state.lastOne;
   }
 
   // Cards already in the answer stand out.
@@ -657,8 +660,11 @@
     app.querySelectorAll('.playcard').forEach((b) => b.setAttribute('aria-pressed', said.includes(b.dataset.text)));
   }
 
+  // The way out, at the top right of every screen in a game.
+  const wayOut = '<div class="wayout"><button class="ghost" data-act="leave">Leave, I\'m scared</button></div>';
+
   function drawPlaying() {
-    app.innerHTML = playing();
+    app.innerHTML = wayOut + playing();
     refreshPlaying();
     tick();
     window.scrollTo(0, 0);
@@ -685,7 +691,7 @@
     return `
       <div class="card scoring">
         <h2>Who has scored (${state.voted} of ${state.voters})</h2>
-        <ul class="roster">${people().map((p) => {
+        <ul class="roster">${people().filter((p) => !p.left).map((p) => {
           const s = state.scoring[p.id];
           const waiting = p.connected && !s.skipped && s.left;
           return `
@@ -761,7 +767,7 @@
       return `
       <li class="${lead ? 'first' : ''}" style="background:${colourOf(p.id)}">
         <span class="place">${lead ? '👑' : place(pos)}</span>
-        <span class="name">${esc(p.label)}${p.id === state.you ? ' (you)' : ''}</span>
+        <span class="name">${esc(p.label)}${p.id === state.you ? ' (you)' : ''}${p.left ? ' <small>ran away</small>' : ''}</span>
         <span class="plus">+${(state.roundPoints || {})[p.id] || 0}</span>
         <span class="total">${p.score}</span>
       </li>`;
@@ -814,7 +820,7 @@
         </div>` : ''}
         ${questionCard()}
         ${isHost() ? questionStatus() + '<button class="green" data-act="again">Play again</button>' : wait(`${hostName} can start another game.`)}
-        <button class="ghost gap" data-act="leave">Leave</button>`;
+  `;
     }
     const top = Math.max(...state.players.map((p) => p.score));
     const winners = state.players.filter((p) => p.score === top).map((p) => p.label);
@@ -884,7 +890,7 @@
   function render() {
     if (slide) { slide.late = true; return; }
     app.dataset.phase = state ? state.phase : entry.step ? 'enter' : 'home';
-    document.body.classList.toggle('hurry', !!(state && state.phase === 'review' && state.lastOne));
+    document.body.classList.toggle('hurry', !!(state && ['playing', 'review'].includes(state.phase) && state.lastOne));
     if (!state) {
       viewKey = '';
       app.innerHTML = home();
@@ -913,7 +919,7 @@
     const box = document.getElementById('mate');
     const typed = box ? { value: box.value, focus: false } : null;
     if (state.phase !== 'lobby') { confirming = false; seen = null; news = ''; }
-    app.innerHTML = SCREENS[state.phase]();
+    app.innerHTML = wayOut + SCREENS[state.phase]();
     threeLines();
     const again = document.getElementById('mate');
     if (typed && again) {
@@ -938,12 +944,15 @@
     if (count) count.textContent = Math.max(1, 3 - Math.floor((Date.now() - revealAt) / 1000));
     const timer = document.getElementById('timer');
     if (timer) {
+      const show = (text, low) => app.querySelectorAll('.timer').forEach((el) => {
+        el.textContent = text;
+        el.classList.toggle('low', low);
+      });
       if (!state.endsAt) {
-        timer.textContent = '∞';
+        show('∞', false);
       } else {
         const left = Math.max(0, Math.ceil((state.endsAt - (Date.now() + offset)) / 1000));
-        timer.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
-        timer.classList.toggle('low', left <= 10);
+        show(Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'), left <= 10);
         // Time's up: what has been typed so far goes in, and the server moves everyone on.
         if (left === 0 && sendTimer) sendAnswers();
       }
@@ -1028,9 +1037,12 @@
       else prompt('Copy this link', url);
     },
     leave() {
-      if (!confirm('Leave this game?')) return;
+      const next = isHost() && people().find((p) => p.id !== state.you && !p.left && p.connected);
+      if (!confirm('Leave this game and go back to the main menu?' + (next ? ` ${next.name} will be the host.` : ''))) return;
       send({ t: 'leave' });
-      leave(true);
+      leave(false);
+      render();
+      setTimeout(() => { location.href = location.pathname; }, 250); // long enough for the message to go
     },
     addMate() {
       const box = document.getElementById('mate');
