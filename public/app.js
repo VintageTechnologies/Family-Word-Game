@@ -449,7 +449,7 @@
           <li><strong>Then check your answers.</strong> After the last question you see all your answers on one page and can fill in any you passed.</li>
           <li><strong>You have ${timerText()} for the whole round.</strong> Tap "I've finished" when you're happy.</li>
           <li><strong>The big reveal.</strong> ${esc(hostOnly())} turns the answers over one at a time. Nobody knows who wrote what until the very end.</li>
-          <li><strong>Score the jokes!</strong> Give every answer one to five stars for how funny it is: tap, or slide your finger along. Not funny? Nul points: no points. Everyone has to score, because the stars decide who wins and the game can't carry on without yours. You can't score your own.</li>
+          <li><strong>Score the jokes!</strong> Give every answer one to five stars for how funny it is: tap, or slide your finger along. Not funny? Hit the 👎, whatever it says: that's nul pwaa, no points. Everyone has to score, because the stars decide who wins and the game can't carry on without yours. You can't score your own.</li>
           <li><strong>Every star is a point.</strong> If two of you wrote the same answer, you both get its stars.</li>
           ${s.questions >= 5 ? '<li><strong>Two gaps?</strong> Fill them both or it counts as a pass.</li>' : ''}
           ${s.robot ? '<li><strong>Small-E plays too.</strong> One answer on every question is his. Score it like any other, and try not to lose to a robot. He learns from your scores.</li>' : ''}
@@ -546,6 +546,16 @@
     if (cur) cur.focus();
   }
 
+  // What the thumbs-down says. It always means no points. The lines move on with every joke and
+  // question, and every device shows the same one, so nothing is given away.
+  const NIL = ['Nul pwaa!', 'Tumbleweed', 'Get your coat', 'Not even a smirk', 'Straight in the bin', 'My nan’s funnier',
+    'Is that it?', 'Crickets', 'Back to school', 'Cracker joke', 'Phone a friend', 'Oh dear, oh dear',
+    'I want a refund', 'Who let you in?', 'Computer says no', 'Bless you for trying'];
+  const nil = (i) => {
+    const n = (state.round - 1) * state.settings.questions + state.q;
+    return NIL[(n * 5 + i) % NIL.length];
+  };
+
   // At the top of every scoring screen. Short on purpose: the rules explain the rest.
   const scoreCall = (left) => `<div class="quip shout">${face(left ? 'cheer' : 'wave')}<p role="status"><b>Small-E</b><strong>${left ? 'Score the jokes now!' : 'Scores in!'}</strong></p></div>`;
 
@@ -598,7 +608,7 @@
             <div class="atext">${esc(c.text)}</div>
             ${c.mine ? '<span class="tag">Yours</span>' : `<div class="starrow" role="group" aria-label="Stars for this joke">${[1, 2, 3, 4, 5].map((n) => `
               <button class="star${mine[i] >= n ? ' on' : ''}" data-act="rate" data-i="${i}" data-n="${n}" aria-label="${n} star${n === 1 ? '' : 's'}" aria-pressed="${mine[i] === n}">★</button>`).join('')}</div>
-            <button class="down${mine[i] === 0 ? ' on' : ''}" data-act="rate" data-i="${i}" data-n="0" aria-label="Nul points: no points" aria-pressed="${mine[i] === 0}">👎 Nul points</button>`}
+            <button class="down${mine[i] === 0 ? ' on' : ''}" data-act="rate" data-i="${i}" data-n="0" aria-label="${nil(i)} No points" aria-pressed="${mine[i] === 0}">👎 ${nil(i)}</button>`}
           </div>`).join('')}</div>
         ${host ? scoringList() : `<p class="votehint">${state.lastOne ? 'Everyone is waiting for you!' : `${state.voted} of ${state.voters} have finished scoring`}</p>`}`;
       button = 'Show the results';
@@ -610,7 +620,7 @@
       body = quip(state.outcome) + (sorted.length ? `<div class="cards ranked">${sorted.map((c) => `
           <div class="acard named${c.points === top && top > 0 ? ' win' : ''}">
             <div class="atext">${esc(c.text)}</div>
-            <div class="stars">${c.points ? '★ ' + c.points : 'Nul points'}</div>
+            <div class="stars">${c.points ? '★ ' + c.points : 'Nul pwaa!'}</div>
           </div>`).join('')}</div>`
         : '<div class="card center"><p class="muted">Nobody answered this one.</p></div>');
       button = !last ? 'Next question' : state.round >= state.settings.rounds ? 'Show the final leaderboard' : 'Show the scores';
@@ -680,7 +690,7 @@
         <details class="card" id="whosaid"${whoSaidOpen ? ' open' : ''}>
           <summary>Who said what: every answer</summary>
           ${state.whoSaid.map((q) => `<h3>${esc(q.question)}</h3><ul>${q.cards.map((c) => `
-            <li><strong>${esc(c.text)}</strong> <span class="muted">${c.by.map(esc).join(' and ')} · ${c.points ? '★ ' + c.points : 'nul points'}</span></li>`).join('')}</ul>`).join('')}
+            <li><strong>${esc(c.text)}</strong> <span class="muted">${c.by.map(esc).join(' and ')} · ${c.points ? '★ ' + c.points : 'nul pwaa'}</span></li>`).join('')}</ul>`).join('')}
         </details>
         ${isHost() ? '<button class="pink gap" data-act="next">Show the awards</button>' : wait(`Waiting for ${hostName}…`)}`;
     }
