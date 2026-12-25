@@ -304,6 +304,6 @@ const SmallEShow = (() => {
     const choices = LINES.welcome.filter(line => line !== last);
     return choices[Math.floor(Math.random() * choices.length)];
   }
-  return { say, nextWelcome, welcome: LINES.welcome[Math.floor(Math.random() * LINES.welcome.length)] };
+  return { say, nextWelcome, welcome: LINES.welcome.find(line => line.includes('Dignity out')) /* the owner's favourite greets everyone */ };
 })();
 if (typeof module !== 'undefined') module.exports = SmallEShow;
