@@ -642,3 +642,61 @@ test('a game in progress carries on after a release', async () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('everybody is described by who they are to the youngest player', async () => {
+  const port = PORT + 7;
+  const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+    env: { ...process.env, PORT: String(port) },
+    stdio: ['ignore', 'pipe', 'inherit']
+  });
+  await new Promise((resolve) => server.stdout.once('data', resolve));
+  try {
+    const steven = device(port);
+    const peter = device(port);
+    await Promise.all([steven.open, peter.open]);
+    steven.send({ t: 'create', name: 'Steven', age: 45, mates: [{ name: 'Lydia', age: 8 }] });
+    steven.send({ t: 'settings', settings: { rounds: 2, questions: 10, robot: false } });
+    const { code } = await steven.until((s) => s.phase === 'lobby' && s.youngest);
+    peter.send({ t: 'join', code, name: 'Peter', age: 74, mates: [{ name: 'Auntie Jean' }] });
+    const lobby = await peter.until((s) => s.players.length === 2);
+    assert.strictEqual(lobby.youngest, 'Lydia');
+    // With no children the game does not guess; the host can say.
+    const alone = device(port);
+    await alone.open;
+    alone.send({ t: 'create', name: 'Bob', age: 16, mates: [{ name: 'Sue', age: 61 }] });
+    assert.strictEqual((await alone.until((s) => s.phase === 'lobby')).youngest, null);
+    alone.send({ t: 'youngest', name: 'Bob' });
+    await alone.until((s) => s.youngest === 'Bob');
+    alone.ws.close();
+    assert.deepStrictEqual(lobby.roles, { 'Auntie Jean': 'auntie' }, 'a name can say it all');
+    // Steven is Peter's son, but here he is Lydia's dad.
+    peter.send({ t: 'role', name: 'Steven', role: 'uncle', to: 'Lydia' }); // not his to say
+    peter.send({ t: 'role', name: 'Peter', role: 'king', to: 'Lydia' });
+    steven.send({ t: 'role', name: 'Steven', role: 'dad', to: 'Lydia' });
+    peter.send({ t: 'role', name: 'Peter', role: 'grandad', to: 'Lydia' });
+    await steven.until((s) => Object.keys(s.roles).length === 3);
+    assert.deepStrictEqual(steven.state.roles, { Steven: 'dad', Peter: 'grandad', 'Auntie Jean': 'auntie' });
+    // If the youngest changes, what was said about the last one no longer counts.
+    peter.send({ t: 'youngest', name: 'Peter' });
+    steven.send({ t: 'youngest', name: 'Steven' });
+    await steven.until((s) => s.youngest === 'Steven');
+    assert.deepStrictEqual(steven.state.roles, { 'Auntie Jean': 'auntie' });
+    steven.send({ t: 'youngest', name: 'Lydia' });
+    await steven.until((s) => s.youngest === 'Lydia' && s.roles.Steven === 'dad');
+    assert.ok(!/"age"|"children"/.test(JSON.stringify(peter.state)), 'ages stay private');
+
+    steven.send({ t: 'start' });
+    await steven.until((s) => s.phase === 'rules');
+    steven.send({ t: 'next' });
+    const round = await steven.until((s) => s.phase === 'playing');
+    assert.ok(round.questions.every((q) => !/[{}]/.test(q)), round.questions.join(' | '));
+    assert.ok(round.questions.every((q) => !/\b(Dad|Grandad)\b/.test(q)), 'the real ones are named instead');
+    const { FAMILY } = require('../prompts');
+    const about = FAMILY.map((q) => q.split('{youngest}').join('Lydia').split('{dad}').join('Steven').split('{grandad}').join('Peter').split('{auntie}').join('Auntie Jean'));
+    assert.strictEqual(round.questions.filter((q) => about.includes(q)).length, 2, 'two about the family and Lydia');
+    assert.ok(!round.questions.some((q) => /sherry|driving|arrested/i.test(q) && /^(What )?Lydia/.test(q)), 'none of the grown-up ones are about a child');
+    for (const d of [steven, peter]) d.ws.close();
+  } finally {
+    server.kill();
+  }
+});

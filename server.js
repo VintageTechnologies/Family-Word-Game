@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
-const { PROMPTS, NAMED, PAIRS, DOUBLES, ORIGINALS, materialFor, shapeOf } = require('./prompts');
+const { PROMPTS, NAMED, PAIRS, DOUBLES, ORIGINALS, materialFor, shapeOf, FAMILY, ROLES, RELATIVES, GROWN_UP, roleFromName } = require('./prompts');
 const learn = require('./learn');
 const added = require('./added');
 const { buildCards, tally, bestAnswer, topAnswers, awards, MAX_STARS } = require('./scoring');
@@ -18,6 +18,7 @@ const MAX_MATES = 5;
 const ANSWER_LENGTH = 80; // three lines on a phone
 const GAP_LENGTH = 38;    // each half of a two-gap answer
 const MAX_ADDED = 20;   // questions one device can add for the next game
+const GROWN = 16;       // under this, a player is a child
 const YOUNG = 10;       // anyone under this age gets extra time
 const MORE_TIME = 30;   // seconds the host can add at a time
 const EXTRA_TIME = 0.5; // half as long again // extra people sharing one player's device
@@ -141,13 +142,39 @@ function send(ws, msg) {
 
 // ---------- room state ----------
 
-// Ages are optional, stay in memory for the game only, and are never sent to other players.
+// Adults never give an age. A child's stays in memory for the game only, and is never sent to
+// other players.
 const cleanAge = (raw) => {
   const age = Math.floor(Number(raw));
-  return raw !== '' && raw != null && age >= 1 && age <= 120 ? age : null;
+  return raw !== '' && raw != null && age >= 1 && age < GROWN ? age : null;
 };
 // A device gets extra time when anyone playing on it is young.
-const isYoung = (p) => [p.age, ...Object.values(p.mateAges)].some((a) => a !== null && a < YOUNG);
+const isYoung = (p) => !!p.young || [p.age, ...Object.values(p.mateAges)].some((a) => a !== null && a < YOUNG);
+const agesOf = (room) => room.players.flatMap((p) => [[p.name, p.age], ...p.mates.map((n) => [n, p.mateAges[n]])]);
+const childrenOf = (room) => [...new Set([...(room.children || []), ...agesOf(room).filter(([, a]) => a).map(([n]) => n)])];
+
+// Everybody is described by who they are to the youngest player, so a dad is the youngest
+// player's dad even though he is somebody's son. The host can correct who that is.
+function youngestOf(room) {
+  if (room.youngest && room.players.some((p) => peopleOf(p).includes(room.youngest))) return room.youngest;
+  const known = agesOf(room).filter(([, a]) => a);
+  return known.length ? known.reduce((a, b) => (b[1] < a[1] ? b : a))[0] : null;
+}
+// { name: role } for everyone whose place in the family is known.
+function rolesOf(room) {
+  const to = youngestOf(room);
+  const roles = {};
+  if (!to) return roles;
+  for (const p of room.players) {
+    for (const name of peopleOf(p)) {
+      if (name === to) continue;
+      const said = (p.roles || {})[name];
+      const role = said && said.to === to ? said.role : roleFromName(name);
+      if (role) roles[name] = role;
+    }
+  }
+  return roles;
+}
 
 // Who is playing on a new device: the player's age, and their team with ages.
 function describe(player, m, room) {
@@ -265,6 +292,10 @@ function viewFor(room, player) {
   if (['playing', 'review', 'scores'].includes(room.phase)) {
     v.questions = room.questions;
     v.questionBy = room.questionBy;
+  }
+  if (room.phase === 'lobby') {
+    v.youngest = youngestOf(room);
+    v.roles = rolesOf(room);
   }
   if (['lobby', 'scores', 'results'].includes(room.phase)) {
     v.addedCount = room.added.filter((a) => !a.asked).length;
@@ -414,17 +445,33 @@ function startRound(room) {
   };
   const aboutUs = Math.ceil(count / 2);
   const people = room.players.flatMap(peopleOf);
+  const children = childrenOf(room);
   // Everybody gets a turn before anybody is named again, carrying on from round to round.
-  const nextName = (not) => {
-    if (!room.nameQueue.some((n) => n !== not)) room.nameQueue.push(...shuffle(people));
-    return room.nameQueue.splice(room.nameQueue.findIndex((n) => n !== not), 1)[0];
+  const nextName = (not, grownUp) => {
+    const fits = (n) => n !== not && !(grownUp && children.includes(n));
+    if (!room.nameQueue.some(fits)) room.nameQueue.push(...shuffle(people));
+    return room.nameQueue.splice(room.nameQueue.findIndex(people.some(fits) ? fits : (n) => n !== not), 1)[0];
   };
   // Some of those set two people against each other.
   const pairs = people.length < 2 || aboutUs < 2 ? 0 : aboutUs < 4 ? 1 : 2;
+  // Who is who, as { role: [names] }.
+  const family = { youngest: [youngestOf(room)].filter(Boolean) };
+  for (const [name, role] of Object.entries(rolesOf(room))) (family[role] = family[role] || []).push(name);
+  const relations = (q) => (q.match(/\{(?!name|other)\w+\}/g) || []).map((t) => t.slice(1, -1));
+  const askable = FAMILY.filter((q) => relations(q).every((r) => family[r]));
+  const kin = Math.min(askable.length, aboutUs >= 4 ? 2 : aboutUs >= 2 ? 1 : 0, aboutUs - pairs);
   const fill = (q) => {
-    const name = nextName();
-    const text = q.split('{name}').join(name);
-    return q.includes('{other}') ? text.split('{other}').join(nextName(name)) : text;
+    let text = q;
+    for (const r of relations(q)) text = text.split(`{${r}}`).join(pick(family[r]));
+    if (PROMPTS.includes(q)) {
+      for (const [word, role] of Object.entries(RELATIVES)) {
+        if (family[role]) text = text.replace(new RegExp(`\\b${word}\\b`, 'g'), pick(family[role]).replace(/\$/g, '$$$$'));
+      }
+    }
+    if (!q.includes('{name}')) return text;
+    const name = nextName(null, GROWN_UP.test(q));
+    text = text.split('{name}').join(name);
+    return q.includes('{other}') ? text.split('{other}').join(nextName(name, GROWN_UP.test(q))) : text;
   };
   // One question a round has two gaps to fill.
   const doubles = count - aboutUs >= 2 ? 1 : 0;
@@ -432,13 +479,14 @@ function startRound(room) {
   const list = shuffle([
     ...theirs.map((a) => ({ q: a.text, by: a.by })),
     ...[...unused(PAIRS, pairs),
-    ...unused(NAMED, aboutUs - pairs),
+    ...unused(askable, kin),
+    ...unused(NAMED, aboutUs - pairs - kin),
     ...unused(DOUBLES, doubles),
     ...unused(PROMPTS, count - aboutUs - doubles)].map((q) => ({ q, by: null }))
   ]);
   room.templates = list.map((x) => x.q);
   room.questionBy = list.map((x) => x.by);
-  room.questions = room.templates.map((q) => (q.includes('{name}') ? fill(q) : q));
+  room.questions = list.map((x) => (x.by ? x.q : fill(x.q)));
   room.robotAnswers = room.settings.robot ? room.templates.map((q) => robotAnswer(room, q)) : [];
 
   room.answers = {};
@@ -674,6 +722,18 @@ function onMessage(ws, m) {
       room.questionChoice[player.id] = 'added';
       return broadcast(room);
     }
+    case 'youngest':
+      if (!isHost || room.phase !== 'lobby') return;
+      room.youngest = room.players.flatMap(peopleOf).includes(m.name) ? m.name : null;
+      return broadcast(room);
+    case 'role': {
+      // Who somebody on this device is to the youngest player.
+      const to = youngestOf(room);
+      if (room.phase !== 'lobby' || !to || m.to !== to || m.name === to || !peopleOf(player).includes(m.name)) return;
+      if (m.role !== null && m.role !== 'other' && !ROLES.includes(m.role)) return;
+      player.roles = { ...player.roles, [m.name]: { to, role: m.role } };
+      return broadcast(room);
+    }
     case 'addMate':
       if (room.phase !== 'lobby' || player.mates.length >= MAX_MATES || !String(m.name || '').trim()) return;
       {
@@ -694,6 +754,7 @@ function onMessage(ws, m) {
     case 'removeMate':
       if (room.phase !== 'lobby') return;
       player.mates = player.mates.filter((n) => n !== m.name);
+      if (player.roles) delete player.roles[m.name];
       delete player.mateAges[m.name];
       return broadcast(room);
     case 'start':
@@ -773,8 +834,10 @@ function saveGames() {
     ...r,
     timer: null,
     done: [...r.done],
-    // Ages are never written down, only whether this device gets extra time.
-    players: r.players.map((p) => ({ ...p, ws: null, age: isYoung(p) ? 1 : null, mateAges: {} }))
+    // Ages are never written down: only who the youngest is, who is a child, and who gets extra time.
+    youngest: youngestOf(r),
+    children: childrenOf(r),
+    players: r.players.map((p) => ({ ...p, ws: null, young: isYoung(p), age: null, mateAges: {} }))
   }));
   const text = JSON.stringify(list);
   if (text === gamesSaved) return;

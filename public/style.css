@@ -534,3 +534,21 @@ details[open]>summary::before {content:"▾"}
 .acard.named .stars {grid-row:1;align-self:center}
 /* the host's button only floats once it can be pressed */
 [data-phase=review] button[data-act=next]:disabled {position:static}
+
+/* who is who */
+.kin p {margin:12px 0 8px}
+.kin .said {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.kin .said button {width:auto;flex:none;min-height:44px;padding:4px 16px;font-size:1rem}
+.rolepick {display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.rolepick button {min-height:46px;padding:4px;font-size:1rem}
+.rolepick button:last-child {grid-column:1 / -1}
+.rname small {display:block;font-weight:700;font-size:.8rem;opacity:.8}
+
+/* adult or child */
+.grown {display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.grown button {min-height:48px;padding:4px 8px;font-size:1rem}
+.grown button[aria-pressed=true] {background:linear-gradient(#1b6fd0,#12337c);color:#fff}
+.agepick {display:flex;align-items:center;gap:12px;font-weight:900}
+.agepick select {width:auto;flex:1}
+.teamadd {display:grid;gap:8px}
+.teamadd .grown {margin-top:0}
