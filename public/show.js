@@ -348,6 +348,10 @@ const SmallEShow = (() => {
     'You need professional help.', 'Absolutely disgusting. Ten out of ten.', 'And you all thought I was the problem.'];
   const MINE = ['That’s right. Beaten by a toaster with a bow tie.', 'I’d like to thank my charger.', 'Awkward. For you.', 'Humans: nil.'];
   const crowned = (turn, robot) => { const pool = robot ? MINE : CROWNED; return pool[turn % pool.length]; };
+  // When the hosting is passed on. The first two are the owner's.
+  const INCHARGE = ['{who}’s in charge. Consider your inheritance.', '{who}’s hosting this round. Keep the words short.',
+    '{who}’s in charge now. Standards were low already.', 'All rise for {who}. Or don’t.'];
+  const incharge = (turn, who) => INCHARGE[Math.abs(turn) % INCHARGE.length].split('{who}').join(who);
   const gone = (n, who) => GONE[(n - 1) % GONE.length].split('{who}').join(who);
 
   // Only shared, public events select a joke. Reconnecting produces the same line.
@@ -376,6 +380,6 @@ const SmallEShow = (() => {
     const line = left[Math.floor(Math.random() * left.length)];
     return { line, seen: again ? [line] : [...used, line] };
   }
-  return { say, nextWelcome, hurry, gone, crowned };
+  return { say, nextWelcome, hurry, gone, crowned, incharge };
 })();
 if (typeof module !== 'undefined') module.exports = SmallEShow;

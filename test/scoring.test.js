@@ -15,11 +15,15 @@ test('the same answer is one card shared by its authors', () => {
   assert.strictEqual(cards[0].text, 'Boots');
 });
 
-test('every vote is a point for everyone who wrote the card, and nobody votes for their own', () => {
+test('first, second and third are worth three, two and one, and nobody picks their own', () => {
   const cards = buildCards(entries(['Beer', 'beer', 'BBQ']));
-  const points = tally(cards, { p0: 1, p1: 0, p2: 0 }, ['p0', 'p1', 'p2']);
-  assert.deepStrictEqual(cards.map((c) => [c.points, c.raters]), [[1, 1], [1, 2]]);
-  assert.deepStrictEqual(points, { p0: 1, p1: 1, p2: 1 });
+  const points = tally(cards, { p0: [1], p1: [0, 1], p2: [0] }, ['p0', 'p1', 'p2']);
+  assert.deepStrictEqual(cards.map((c) => [c.points, c.raters, c.tops]), [[3, 1, 1], [5, 2, 1]]);
+  assert.deepStrictEqual(points, { p0: 3, p1: 3, p2: 5 });
+  const four = buildCards(entries(['A1', 'B2', 'C3', 'D4', 'E5']));
+  // A fourth pick and a repeat count for nothing.
+  tally(four, { p0: [1, 2, 3, 4], p1: [2, 2, 0], p4: [1] }, ['p0', 'p1', 'p4']);
+  assert.deepStrictEqual(four.map((c) => c.points), [2, 6, 5, 1, 0]);
 });
 
 test('awards name the funniest answer and a clean sweep', () => {

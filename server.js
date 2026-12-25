@@ -10,14 +10,13 @@ const learn = require('./learn');
 const rated = require('./rated');
 const added = require('./added');
 const { release } = require('./release');
-const { buildCards, tally, topAnswers, awards } = require('./scoring');
+const { PLACES, buildCards, tally, topAnswers, awards } = require('./scoring');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
 const MAX_PLAYERS = 16;
 const FINALE = ['board', 'jokes', 'awards']; // the steps of the ending
 const ROBOT = { id: 'small-e', name: 'Small-E' }; // the host, when he plays as a competitor
-const BLOCK = 3; // games before the admin is asked who hosts next
 const MAX_MATES = 5; // extra people sharing one player's device
 const ANSWER_LENGTH = 120; // three gaps, each as long as a card
 const GAP_LENGTH = 38;    // each gap of an answer with more than one
@@ -140,16 +139,31 @@ const botId = (p) => p.id + '-bot';
 const botName = (p) => p.name + 'Bot';
 const isRobot = (id) => id === ROBOT.id || id.endsWith('-bot');
 
-function cleanName(raw, room) {
-  let name = String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 20) || 'Player';
-  if (name.toLowerCase() === ROBOT.name.toLowerCase()) name += ' 2'; // there is only one Small-E
-  if (room) {
-    const taken = new Set(room.players.flatMap(peopleOf).map((n) => n.toLowerCase()));
-    const base = name;
-    for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} ${n}`;
-  }
-  return name;
+const cleanName = (raw) => String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 20) || 'Player';
+const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
+// Whoever has a name first keeps it, and there is only one Small-E. Everybody else picks a nickname.
+const taken = (room, name, me) => sameName(name, ROBOT.name)
+  || (!!room && room.players.some((p) => p !== me && peopleOf(p).some((n) => sameName(n, name))));
+// A device's own team, without anybody it has put down twice.
+function teamOf(m) {
+  const names = [cleanName(m.name)];
+  return (Array.isArray(m.mates) ? m.mates.slice(0, MAX_MATES) : []).flatMap((mate) => {
+    if (!mate || !String(mate.name || '').trim()) return [];
+    const name = cleanName(mate.name);
+    if (names.some((n) => sameName(n, name))) return [];
+    names.push(name);
+    return [{ name, age: mate.age }];
+  });
 }
+// Tells the device which of its names has gone. True if there was one.
+function refuseNames(ws, room, m, me) {
+  const gone = [cleanName(m.name), ...teamOf(m).map((x) => x.name)].find((n) => taken(room, n, me));
+  if (!gone) return false;
+  send(ws, { t: 'error', taken: gone, msg: takenLine(gone) });
+  return true;
+}
+const takenLine = (name) => (sameName(name, ROBOT.name) ? 'There\'s only one Small-E. Pick a nickname.'
+  : `Somebody's already called ${name}. Pick a nickname.`);
 
 function send(ws, msg) {
   if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg));
@@ -202,11 +216,9 @@ function rolesOf(room) {
 function describe(player, m, room) {
   player.age = cleanAge(m.age);
   player.seen = cleanSeen(m.seen);
-  for (const mate of Array.isArray(m.mates) ? m.mates.slice(0, MAX_MATES) : []) {
-    if (!mate || !String(mate.name || '').trim()) continue;
-    const name = cleanName(mate.name, room);
-    player.mates.push(name);
-    player.mateAges[name] = cleanAge(mate.age);
+  for (const mate of teamOf(m)) {
+    player.mates.push(mate.name);
+    player.mateAges[mate.name] = cleanAge(mate.age);
   }
 }
 
@@ -267,7 +279,7 @@ function learnFrom(room) {
   learn.record({
     answer: room.robotAnswers[room.q],
     shape: cardGame(room) ? 'card' : shapeOf(room.templates[room.q]),
-    stars: 2.5 * card.raters + 2.5 * card.points,
+    stars: 2.5 * card.raters + 2.5 * card.points / PLACES[0],
     raters: card.raters,
     downs: 0,
     devices: card.raters
@@ -275,7 +287,10 @@ function learnFrom(room) {
 }
 // Anybody can vote as long as there is an answer that is not theirs.
 const mayVote = (room, p) => cardsNow(room).some((c) => !c.authors.includes(p.id));
-const finished = (room, p) => room.votes[p.id] !== undefined;
+// Everybody picks their top three, or as many as there are that are not their own.
+const need = (room, p) => Math.min(PLACES.length, cardsNow(room).filter((c) => !c.authors.includes(p.id)).length);
+const picksOf = (room, p) => [].concat(room.votes[p.id] === undefined ? [] : room.votes[p.id]);
+const finished = (room, p) => need(room, p) > 0 && picksOf(room, p).length >= need(room, p);
 // The people everybody is waiting for: on the line, with a vote to cast, and not skipped by the host.
 const waitingOn = (room) => room.players.filter((p) =>
   p.ws && mayVote(room, p) && !finished(room, p) && !(room.skipped || []).includes(p.id));
@@ -309,8 +324,8 @@ function viewFor(room, player) {
     phase: room.phase,
     you: player.id,
     hostId: room.hostId,
-    game: (room.games || 0) % BLOCK + 1, // which game of the block
-    handover: !!room.handover,
+    game: (room.games || 0) + 1, // how many games this lot have played, counting this one
+    newHost: !!room.newHost, // somebody else has taken over since the last round
     gone: room.gone || null, // the last person to leave, for Small-E to announce
     settings: room.settings,
     round: room.round,
@@ -376,7 +391,8 @@ function viewFor(room, player) {
       return card;
     });
     if (voting) {
-      v.myVote = room.votes[player.id];
+      v.myPicks = picksOf(room, player);
+      v.need = need(room, player);
       const scorers = room.players.filter((p) => p.ws && mayVote(room, p));
       const waiting = waitingOn(room);
       v.voters = scorers.length;
@@ -619,6 +635,8 @@ function scrap(room, player, q) {
 function startRound(room) {
   clearTimeout(room.timer);
   room.round += 1;
+  room.newHost = room.round > 1 && room.hostId !== room.lastHost;
+  room.lastHost = room.hostId;
   keepClean(room);
 
   // Questions the players wrote come first, taking turns between devices if there are too many.
@@ -713,7 +731,7 @@ function remember(room) {
   room.history.push({
     round: room.round,
     question: room.questions[room.q],
-    cards: cards.map((c) => ({ text: c.text, authors: c.authors, points: c.points, raters: c.raters })),
+    cards: cards.map((c) => ({ text: c.text, authors: c.authors, points: c.points, raters: c.raters, tops: c.tops })),
     passed: room.players.filter((p) => !p.left && !wrote.has(p.id)).map((p) => p.id)
   });
 }
@@ -751,7 +769,6 @@ function afterQuestion(room) {
   room.phase = room.round >= room.settings.rounds ? 'results' : 'scores';
   if (room.phase === 'results') {
     room.games = (room.games || 0) + 1;
-    room.handover = room.games % BLOCK === 0; // the admin says who hosts the next block
   }
   room.finale = 'board';
   room.questionChoice = {}; // everybody is asked again
@@ -858,6 +875,7 @@ function removePlayer(room, player, msg) {
 
 function onMessage(ws, m) {
   if (m.t === 'create') {
+    if (refuseNames(ws, null, m)) return;
     const code = makeCode();
     const player = newPlayer(cleanName(m.name));
     const room = { code, players: [player], hostId: player.id, settings: { ...DEFAULTS }, timer: null, added: [], adminId: player.id, games: 0 };
@@ -879,10 +897,11 @@ function onMessage(ws, m) {
     // Somebody who left and thinks better of it gets their score back, but only on the device
     // they left on, which holds their token. A name on its own proves nothing.
     let player = typeof m.token === 'string' && room.players.find((p) => p.left && p.token === m.token
-      && p.name.toLowerCase() === cleanName(m.name).toLowerCase());
+      && sameName(p.name, cleanName(m.name)));
+    if (refuseNames(ws, room, m, player || null)) return;
     if (player) Object.assign(player, { left: false, mates: [], mateAges: {} });
     else {
-      player = newPlayer(cleanName(m.name, room));
+      player = newPlayer(cleanName(m.name));
       room.players.push(player);
     }
     describe(player, m, room);
@@ -958,7 +977,8 @@ function onMessage(ws, m) {
     case 'addMate':
       if (room.phase !== 'lobby' || player.mates.length >= MAX_MATES || !String(m.name || '').trim()) return;
       {
-        const name = cleanName(m.name, room);
+        const name = cleanName(m.name);
+        if (taken(room, name)) return send(ws, { t: 'error', taken: name, msg: takenLine(name) });
         player.mates.push(name);
         player.mateAges[name] = cleanAge(m.age);
         keepClean(room);
@@ -973,12 +993,12 @@ function onMessage(ws, m) {
     case 'leave':
       return quit(room, player);
     case 'setHost': {
-      // The admin says who hosts, after every block of games. If the host has vanished the admin
-      // can take over at any time, so nobody is left stuck.
+      // The host stays the host until the admin passes it on, at any interval: between rounds and
+      // between games. If the host has vanished the admin can take over at any time.
       const to = room.players.find((p) => p.id === m.id && p.ws && !p.left);
       const host = room.players.find((p) => p.id === room.hostId);
       const rescue = to === player && !(host && host.ws);
-      const between = room.handover && ['results', 'lobby'].includes(room.phase);
+      const between = ['scores', 'results', 'lobby'].includes(room.phase);
       if (player.id !== room.adminId || !to || !(between || rescue)) return;
       room.hostId = to.id;
       return broadcast(room);
@@ -993,14 +1013,16 @@ function onMessage(ws, m) {
       if (!isHost || room.phase !== 'lobby') return;
       // Everyone reads the rules first; the host then starts round one with "next".
       room.phase = 'rules';
-      room.handover = false;
       return broadcast(room);
     case 'vote': {
-      // One vote each, for the funniest. It can be changed until the last one is in.
+      // Top three, funniest first. Tapping one again takes it back, until the last pick is in.
       if (room.phase !== 'review' || room.stage !== 'vote') return;
       const card = cardsNow(room)[m.card];
       if (!Number.isInteger(m.card) || !card || card.authors.includes(player.id)) return; // not your own
-      room.votes[player.id] = m.card;
+      const picks = picksOf(room, player);
+      if (picks.includes(m.card)) room.votes[player.id] = picks.filter((i) => i !== m.card);
+      else if (picks.length < need(room, player)) room.votes[player.id] = [...picks, m.card];
+      else return;
       if (!waitingOn(room).length) closeVoting(room);
       return broadcast(room);
     }

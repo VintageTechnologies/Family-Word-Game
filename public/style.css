@@ -714,3 +714,6 @@ button.acard.pick .tag {margin:0}
 .ideas button {min-height:52px;font-size:1.05rem}
 .quiet {display:flex;justify-content:space-between;gap:8px}
 .quiet button.dull {flex:1}
+
+button.acard.pick .tag.place {background:#ffd44d;color:#04102e;font-weight:800;font-size:1.05rem;padding:4px 12px}
+button.acard.pick:disabled:not(.chosen) .atext {opacity:.8}
