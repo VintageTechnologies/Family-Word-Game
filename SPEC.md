@@ -1,6 +1,8 @@
-# Family Word Game — Specification Rev J
+# Family Word Game — Specification Rev K
 
 Status: approved, 25 December 2026. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
+
+Changes from Rev J, requested 25 December 2026: the waiting room lists every device in joining order as it arrives, with its connection state, and the host confirms that list before the game starts. The host can remove a player from the waiting room. Joining retries by itself, ignores spaces and capitals in the code, accepts a pasted link, and keeps what was typed. A link to a new game overrides the last game a device played. Codes use only letters that are hard to confuse.
 
 Changes from Rev I, agreed 25 December 2026:
 

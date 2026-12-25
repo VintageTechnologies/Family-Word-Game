@@ -14,6 +14,14 @@
   let sendTimer = null;
   // This device's progress through the current round's questions.
   let play = { key: '', step: 0, draft: [] };
+  let pending = null;       // a join or create that the server has not answered yet
+  let tries = 0;
+  let replyTimer = null;
+  let retryTimer = null;
+  let hiddenAt = 0;
+  let confirming = false;   // the host is checking that everyone is in
+  let seen = null;          // players already shown in the waiting room
+  let news = '';            // the latest arrival
 
   // ---------- small helpers ----------
 
@@ -45,42 +53,120 @@
   const colourOf = (id) => COLOURS[Math.max(0, state.players.findIndex((p) => p.id === id)) % COLOURS.length];
   const tile = (id) => `<span class="who" style="background:${colourOf(id)}">${esc(nameOf(id))}</span>`;
   const roomFromUrl = () => (new URLSearchParams(location.search).get('room') || '').toUpperCase().slice(0, 4);
+  // Accepts "NLRT", "n l r t", "N-L-R-T" or the whole pasted link.
+  const cleanCode = (raw) => {
+    const link = /room=([a-z]{4})/i.exec(raw);
+    return (link ? link[1] : String(raw).replace(/[^a-z]/gi, '')).toUpperCase();
+  };
+  // A link to a different game beats whatever this device played last.
+  if (session && roomFromUrl() && roomFromUrl() !== session.code) session = null;
 
   // ---------- connection ----------
 
   function connect() {
-    ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
-    ws.onopen = () => {
+    clearTimeout(retryTimer);
+    const sock = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+    ws = sock;
+    let rejoined = false;
+    sock.onopen = () => {
       banner.hidden = true;
-      if (session) send({ t: 'rejoin', code: session.code, token: session.token });
+      if (pending) request(pending);
+      else if (session) send({ t: 'rejoin', code: session.code, token: session.token });
       else render();
     };
-    ws.onmessage = (ev) => {
+    sock.onmessage = (ev) => {
+      if (ws !== sock) return;
       const m = JSON.parse(ev.data);
       if (m.t === 'joined') {
+        answered();
+        rejoined = true;
         session = { code: m.code, token: m.token };
         write(SESSION, session);
+        // Keep the address on the current game, so a refresh never reopens an old one.
+        history.replaceState(null, '', location.pathname + '?room=' + m.code);
         error = '';
       } else if (m.t === 'state') {
         offset = m.now - Date.now();
         state = m;
         render();
+        // Anything typed while the connection was down goes up now.
+        if (rejoined && m.phase === 'playing' && play.draft.some((t) => t)) sendAnswers();
+        rejoined = false;
       } else if (m.t === 'error') {
+        answered();
         if (m.gone) leave(false);
         error = m.msg;
         render();
       }
     };
-    ws.onclose = () => {
-      banner.hidden = !session;
-      setTimeout(connect, 1500);
+    sock.onclose = () => {
+      if (ws !== sock) return;
+      banner.hidden = !session && !pending;
+      clearTimeout(retryTimer);
+      retryTimer = setTimeout(connect, 1500);
     };
   }
+
+  function reconnect() {
+    const old = ws;
+    ws = null;
+    if (old) old.close();
+    connect();
+  }
+
+  // Joining or creating: keep trying until the server answers, on a new connection if need be.
+  function ask(msg) {
+    if (pending) return;
+    pending = msg;
+    tries = 0;
+    error = '';
+    render();
+    if (ws && ws.readyState === 1) request(msg);
+    else if (!ws || ws.readyState > 1) reconnect();
+    else replyTimer = setTimeout(noReply, 4000);
+  }
+  function request(msg) {
+    clearTimeout(replyTimer);
+    send(msg);
+    replyTimer = setTimeout(noReply, 4000);
+  }
+  function noReply() {
+    tries += 1;
+    if (tries < 4) {
+      replyTimer = setTimeout(noReply, 4000);
+      return reconnect();
+    }
+    answered();
+    error = 'Couldn\'t reach the game. Check your internet connection, then tap again.';
+    render();
+  }
+  function answered() {
+    clearTimeout(replyTimer);
+    pending = null;
+  }
+
+  // iPhones quietly drop the connection when you switch to Messages and back.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (!pending && (!ws || ws.readyState !== 1 || Date.now() - hiddenAt > 3000)) reconnect();
+  });
+
+  // A page left behind in the browser's memory must not look as if it is still playing.
+  window.addEventListener('pagehide', () => {
+    clearTimeout(retryTimer);
+    const old = ws;
+    ws = null;
+    if (old) old.close();
+  });
+  window.addEventListener('pageshow', (ev) => { if (ev.persisted && !ws) connect(); });
 
   function leave(reload) {
     session = null;
     state = null;
     viewKey = '';
+    confirming = false;
+    seen = null;
+    news = '';
     write(SESSION, null);
     if (reload) location.href = location.pathname;
   }
@@ -137,24 +223,60 @@
   }
 
   function home() {
-    const code = roomFromUrl();
+    const typedName = document.getElementById('name');
+    const typedCode = document.getElementById('code');
+    // Redrawing must never wipe what somebody has typed.
+    const name = typedName ? typedName.value : read(NAME) || '';
+    const code = typedCode ? typedCode.value : roomFromUrl();
     return `
 
       <h1><img src="marquee.webp" alt="Small-E’s Family Word Game" width="1536" height="1024"></h1>
       <section class="entry">
         <p class="host">${esc(SmallEShow.welcome)}</p>
-        <input aria-label="Your name" type="text" id="name" maxlength="20" autocomplete="off" value="${esc(read(NAME) || '')}" placeholder="Your name">
-        <input aria-label="Room code" type="text" id="code" maxlength="4" autocomplete="off" autocapitalize="characters" value="${esc(code)}" placeholder="Room code">
+        <input aria-label="Your name" type="text" id="name" maxlength="20" autocomplete="off" autocorrect="off" spellcheck="false" value="${esc(name)}" placeholder="Your name">
+        <input aria-label="Room code" type="text" id="code" maxlength="200" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters" value="${esc(code)}" placeholder="Room code">
         ${error ? `<p role="alert" class="error">${esc(error)}</p>` : ''}
         <div class="doors">
-          <button data-act="join"><span>Join a game</span></button>
-          <button data-act="create"><span>Create a game</span></button>
+          <button data-act="join"${pending ? ' disabled' : ''}><span>${pending && pending.t === 'join' ? 'Joining…' : 'Join a game'}</span></button>
+          <button data-act="create"${pending ? ' disabled' : ''}><span>${pending && pending.t === 'create' ? 'Creating…' : 'Create a game'}</span></button>
         </div>
       </section>`;
   }
 
   function option(value, label, current) {
     return `<option value="${value}"${String(value) === String(current) ? ' selected' : ''}>${label}</option>`;
+  }
+
+  const people = () => state.players.filter((p) => !p.robot);
+
+  // Who is in, one row each, in joining order. New arrivals pop in and are announced.
+  function roster() {
+    const fresh = seen ? people().filter((p) => !seen.has(p.id)) : [];
+    if (fresh.length) news = names(fresh.map((p) => p.id)) + (fresh.length > 1 ? ' are in!' : ' is in!');
+    seen = new Set(people().map((p) => p.id));
+    return `
+      <p class="news" role="status">${esc(news)}</p>
+      <ol class="roster">${state.players.map((p) => `
+        <li class="${fresh.includes(p) ? 'new' : ''}${p.connected ? '' : ' lost'}" style="background:${colourOf(p.id)}">
+          <span class="rname">${esc(p.label)}${p.id === state.you ? ' (you)' : ''}</span>
+          <span class="rstate">${p.robot ? '🤖 Playing' : !p.connected ? '⚠️ Lost connection' : p.id === state.hostId ? '★ Host' : '✓ In'}</span>
+          ${isHost() && !p.robot && p.id !== state.you ? `<button class="ghost" data-act="kick" data-id="${p.id}" aria-label="Remove ${esc(p.label)}">✕</button>` : ''}
+        </li>`).join('')}</ol>`;
+  }
+
+  // The host checks the list before anything starts.
+  function startPanel() {
+    const all = people();
+    const lost = all.filter((p) => !p.connected);
+    if (!confirming) return '<button class="green" data-act="start">Everyone\'s here</button>';
+    return `
+      <div class="card confirm" id="confirm">
+        <h2>Is everyone in?</h2>
+        <p>${all.length} ${all.length === 1 ? 'device' : 'devices'}: <strong>${esc(names(all.map((p) => p.id)))}</strong></p>
+        ${lost.length ? `<p class="error">${esc(names(lost.map((p) => p.id)))} lost connection. Ask them to open the game again.</p>` : ''}
+        <button class="green" data-act="go">Yes, start the game</button>
+        <button class="ghost gap" data-act="wait">No, keep waiting</button>
+      </div>`;
   }
 
   function lobby() {
@@ -177,7 +299,7 @@
           <label class="check wide"><input type="checkbox" data-set="robot"${s.robot ? ' checked' : ''}> Small-E plays too, with his own answers and score</label>
         </div>
       </div>
-      <button class="green" data-act="start">Start the game</button>` : `
+      ${startPanel()}` : `
       <div class="card center"><p class="muted">Waiting for ${esc(hostOnly())} to start the game…</p></div>`;
     return `
       <h1 class="title">Waiting room</h1>
@@ -187,8 +309,8 @@
         <button class="ghost gap" data-act="share">Share the link</button>
       </div>
       <div class="card">
-        <h2>Players (${state.players.filter((p) => !p.robot).length})</h2>
-        <ul class="players">${chips()}</ul>
+        <h2>Who's in (${people().length})</h2>
+        ${roster()}
         ${few}
       </div>
       <div class="card">
@@ -480,6 +602,7 @@
     // Someone joining must not wipe a name that is half typed.
     const box = document.getElementById('mate');
     const typed = box ? { value: box.value, focus: document.activeElement === box } : null;
+    if (state.phase !== 'lobby') { confirming = false; seen = null; news = ''; }
     app.innerHTML = SCREENS[state.phase]();
     const again = document.getElementById('mate');
     if (typed && again) {
@@ -531,14 +654,15 @@
     create() {
       const name = playerName();
       if (!name) return fail('Please enter your name first.');
-      if (!send({ t: 'create', name })) fail('Still connecting. Try again in a moment.');
+      ask({ t: 'create', name });
     },
     join() {
       const name = playerName();
-      const code = (document.getElementById('code').value || '').trim().toUpperCase();
+      const code = cleanCode(document.getElementById('code').value || '');
       if (!name) return fail('Please enter your name first.');
-      if (code.length !== 4) return fail('Enter the four-letter game code.');
-      if (!send({ t: 'join', code, name })) fail('Still connecting. Try again in a moment.');
+      if (code.length !== 4) return fail('The game code is four letters. Check it with the host.');
+      document.getElementById('code').value = code;
+      ask({ t: 'join', code, name });
     },
     share(btn) {
       const url = location.origin + '/?room=' + state.code;
@@ -549,7 +673,9 @@
       else prompt('Copy this link', url);
     },
     leave() {
-      if (confirm('Leave this game?')) leave(true);
+      if (!confirm('Leave this game?')) return;
+      send({ t: 'leave' });
+      leave(true);
     },
     addMate() {
       const box = document.getElementById('mate');
@@ -562,7 +688,14 @@
       // A name typed but not added yet still counts.
       const box = document.getElementById('mate');
       if (box && box.value.trim()) actions.addMate();
-      send({ t: 'start' });
+      confirming = true;
+      render();
+      document.getElementById('confirm').scrollIntoView({ block: 'center' });
+    },
+    go() { send({ t: 'start' }); },
+    wait() { confirming = false; render(); },
+    kick(btn) {
+      if (confirm('Remove ' + nameOf(btn.dataset.id) + ' from the game?')) send({ t: 'kick', id: btn.dataset.id });
     },
     nextQ() {
       play.step += 1;
@@ -595,10 +728,7 @@
 
   function fail(msg) {
     error = msg;
-    const code = document.getElementById('code');
-    const typed = code ? code.value : '';
     render();
-    if (typed) document.getElementById('code').value = typed;
   }
 
   app.addEventListener('click', (ev) => {

@@ -441,3 +441,14 @@ button.star[aria-pressed=true] {box-shadow:0 0 0 2px #243772}
   .acard.pop {animation:turn .38s ease-out}
   @keyframes turn {from {transform:perspective(500px) rotateX(78deg);opacity:.2} to {transform:none;opacity:1}}
 }
+
+/* waiting room: who is in */
+.news {min-height:1.5em;margin:4px 0 8px;font-weight:900;color:var(--green)}
+.roster {list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.roster li {display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 14px;border-radius:16px;color:var(--ink);font-weight:900}
+.roster .rname {flex:1;min-width:0;overflow-wrap:anywhere;font-size:1.15rem}
+.roster .rstate {flex:none;font-size:.95rem}
+.roster li.lost {outline:3px dashed var(--red);outline-offset:-3px}
+.roster button.ghost {flex:none;width:44px;height:44px;min-height:0;padding:0;font-size:1rem}
+.confirm p {margin:8px 0 12px}
+@media(prefers-reduced-motion:no-preference){.roster li.new {animation:pop .5s cubic-bezier(.2,1.6,.4,1)}}
