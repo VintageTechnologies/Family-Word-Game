@@ -176,7 +176,7 @@
     confirming = false;
     seen = null;
     news = '';
-    entry.step = 'who';
+    entry.team = false;
     write(SESSION, null);
     if (reload) location.href = location.pathname;
   }
@@ -214,14 +214,14 @@
     }).join('');
   }
 
-  // Joining takes two steps: who is playing on this device, then the game code.
+  // Keep optional player details off the main stage.
   // What is typed lives here, so redrawing the screen never loses it.
   // Adults say only that; a child under 16 gives an age, so the game knows who is young.
   const childAge = (age) => (Number(age) >= 1 && Number(age) < 16 ? String(Number(age)) : '');
   const person = (m) => ({ name: m.name, child: 'child' in m ? !!m.child : !!childAge(m.age), age: childAge(m.age) });
   const saved = read(NAME);
   const entry = {
-    step: 'who',
+    team: false,
     name: (saved && saved.name) || (typeof saved === 'string' ? saved : ''),
     child: !!saved && person(saved).child,
     age: saved ? childAge(saved.age) : '',
@@ -229,7 +229,6 @@
     mate: '',
     mateChild: false,
     mateAge: '',
-    adding: false,
     code: roomFromUrl()
   };
   const extra = { child: false, age: '' }; // somebody being added in the waiting room
@@ -243,8 +242,8 @@
     const [data, child, age] = forms[form];
     const btn = (value, word) => `<button class="ghost" data-act="grown" data-form="${form}" data-child="${value ? 1 : ''}" aria-pressed="${data[child] === value}">${word}</button>`;
     return `
-        <div class="grown" role="group" aria-label="${esc(whose)}: adult or child">${btn(false, 'Adult')}${btn(true, 'Child under 16')}</div>
-        ${data[child] ? `<label class="agepick">How old? <select data-age="${form}" aria-label="${esc(whose)}: age">
+        <div class="grown" role="group" aria-label="${esc(whose)}: adult or child">${btn(false, 'Adult')}${btn(true, form === 'you' ? 'Child' : 'Child under 16')}</div>
+        ${data[child] ? `<label class="agepick">How old? <small>(under 16)</small> <select data-age="${form}" aria-label="${esc(whose)}: age">
           <option value="">Choose…</option>${Array.from({ length: 13 }, (_, i) => option(i + 3, i + 3, data[age])).join('')}</select></label>` : ''}`;
   }
 
@@ -264,48 +263,51 @@
       const untouched = !entry.mate && entry.name === ((read(NAME) || {}).name || '');
       if (stale && untouched && !pending) return location.reload();
       const old = app.querySelector('.release');
-      if (old) old.outerHTML = releaseLine(); else app.insertAdjacentHTML('beforeend', releaseLine());
+      const box = app.querySelector('.entry');
+      if (old) old.outerHTML = releaseLine(); else if (box) box.insertAdjacentHTML('beforeend', releaseLine());
     }).catch(() => {});
   }
 
+  let greeting = SmallEShow.welcome;
   function home() {
-    const marquee = '<h1 class="marquee"><img src="marquee.webp" alt="Funny Vs Family" width="1536" height="1024"></h1>';
-    const problem = error ? `<p role="alert" class="error">${esc(error)}</p>` : '';
-    if (entry.step === 'code') {
-      const team = [entry.name.trim(), ...entry.mates.map((m) => m.name)];
-      return `
-        ${marquee}
-        <section class="card enter">
-          <p class="step">Step 2 of 2</p>
-          <h2><label for="code">Enter the game code</label></h2>
-          <p class="muted">Playing as <strong>${esc(team.join(' & '))}</strong>. Ask the host for the four letters on their screen.</p>
-          <input type="text" id="code" data-entry="code" maxlength="200" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters" value="${esc(entry.code)}" placeholder="ABCD">
-          ${problem}
-          <button class="green" data-act="join"${pending ? ' disabled' : ''}>${pending ? 'Joining…' : 'Join the game'}</button>
-          <button class="ghost gap" data-act="toWho"${pending ? ' disabled' : ''}>Back</button>
-        </section>${releaseLine()}`;
-    }
+    const locked = pending ? ' disabled' : '';
+    const status = pending ? (pending.t === 'join' ? 'Joining…' : 'Creating…') : '';
+    const teamSize = entry.mates.length + 1;
+    if (!entry.team) return `
+      <h1><img src="marquee.webp" alt="Funny Vs Family" width="1536" height="1024"></h1>
+      <section class="entry" aria-label="Play Funny Vs Family">
+        <button class="host" data-act="quip" title="Tap for another joke" aria-live="polite">${esc(greeting)}</button>
+        <input type="text" id="name" data-entry="name" maxlength="20" autocomplete="off" autocorrect="off"
+          spellcheck="false" autocapitalize="words" enterkeyhint="next" aria-label="Your name"
+          value="${esc(entry.name)}" placeholder="Your name"${locked}>
+        <div class="whoami">
+          ${grownPick('you', 'You')}
+          <button class="ghost teamToggle" data-act="team"${locked}>${teamSize > 1 ? `Team of ${teamSize}` : '+ Team'}</button>
+        </div>
+        <input type="text" id="code" data-entry="code" maxlength="200" autocomplete="off" autocorrect="off"
+          spellcheck="false" autocapitalize="characters" enterkeyhint="go" aria-label="Room code to join a game"
+          value="${esc(entry.code)}" placeholder="Room code"${locked}>
+        ${error ? `<p role="alert" class="error">${esc(error)}</p>` : ''}
+        <div class="doors">
+          <button data-act="join"${locked}><span>${pending?.t === 'join' ? status : 'Join a game'}</span></button>
+          <button data-act="create"${locked}><span>${pending?.t === 'create' ? status : 'Create a game'}</span></button>
+        </div>
+        ${releaseLine()}
+      </section>`;
     return `
-      ${marquee}
       <section class="card enter">
-        <p class="step">Step 1 of 2</p>
-        <h2>Who's playing?</h2>
-        <label for="name">Your name</label>
-        <input type="text" id="name" data-entry="name" maxlength="20" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words" value="${esc(entry.name)}" placeholder="The name the family calls you">
-        ${grownPick('you', 'You')}
-        ${entry.child ? '<p class="muted hint">Under-10s get extra time. Nobody else sees the age.</p>' : ''}
+        <h2>My team</h2>
+        <p class="muted hint">Add people sharing this device. You answer together, and all of you can turn up in the questions.</p>
         ${entry.mates.length ? `<ul class="mates">${entry.mates.map((m, i) => `
           <li>${esc(m.name)}${m.child ? ', ' + esc(m.age) : ''} <button class="ghost" data-act="dropMate" data-i="${i}" aria-label="Remove ${esc(m.name)}">✕</button></li>`).join('')}</ul>` : ''}
-        ${entry.adding ? `<div class="teamadd">
-          <p class="muted hint">Sharing this device? You answer together, and all of you can turn up in the questions.</p>
+        ${entry.mates.length < 5 ? `<div class="teamadd">
           <input type="text" id="mate" data-entry="mate" maxlength="20" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words" aria-label="Team-mate's name" value="${esc(entry.mate)}" placeholder="Their name">
           ${grownPick('mate', 'Team-mate')}
           <button class="ghost" data-act="keepMate">Add to my team</button>
-        </div>` : entry.mates.length < 5 ? `<button class="ghost" data-act="adding">+ Add someone to my team</button>` : ''}
-        ${problem}
-        <button class="green gap" data-act="toCode"${pending ? ' disabled' : ''}>Join a game</button>
-        <button class="ghost gap" data-act="create"${pending ? ' disabled' : ''}>${pending ? 'Creating…' : 'Host a new game'}</button>
-      </section>${releaseLine()}`;
+        </div>` : ''}
+        ${error ? `<p role="alert" class="error">${esc(error)}</p>` : ''}
+        <button class="yellow gap" data-act="team">Done</button>
+      </section>`;
   }
 
   // After every round, and at the end, each player is asked for a question for the next one, or can pass.
@@ -880,7 +882,7 @@
 
   function render() {
     if (slide) { slide.late = true; return; }
-    app.dataset.phase = state ? state.phase : 'enter';
+    app.dataset.phase = state ? state.phase : entry.team ? 'enter' : 'home';
     document.body.classList.toggle('hurry', !!(state && state.phase === 'review' && state.lastOne));
     if (!state) {
       viewKey = '';
@@ -965,9 +967,9 @@
     send({ t: 'answers', answers: play.draft });
   }
 
-  // Step 1 is complete when there is a name. A team-mate typed but not added still counts.
+  // A team-mate typed but not added still counts.
   function whoReady() {
-    if (!entry.name.trim()) { fail('Please enter your name first.'); return false; }
+    if (!entry.name.trim()) { fail('What shall I call you?'); document.getElementById('name').focus(); return false; }
     if (entry.child && !entry.age) { fail('How old are you? Choose your age.'); return false; }
     if (!actions.keepMate()) return false;
     remember();
@@ -981,17 +983,12 @@
       error = '';
       render();
     },
-    adding() {
-      entry.adding = true;
-      render();
-      document.getElementById('mate').focus();
-    },
     keepMate() {
       const name = entry.mate.trim();
       if (!name || entry.mates.length >= 5) return true;
       if (entry.mateChild && !entry.mateAge) { fail(`How old is ${name}? Choose an age.`); return false; }
       entry.mates.push({ name, child: entry.mateChild, age: entry.mateChild ? entry.mateAge : '' });
-      Object.assign(entry, { mate: '', mateChild: false, mateAge: '', adding: false });
+      Object.assign(entry, { mate: '', mateChild: false, mateAge: '' });
       error = '';
       render();
       return true;
@@ -1000,25 +997,29 @@
       entry.mates.splice(Number(btn.dataset.i), 1);
       render();
     },
-    toCode() {
-      if (!whoReady()) return;
-      entry.step = 'code';
+    quip(btn) {
+      greeting = SmallEShow.nextWelcome(greeting);
+      btn.textContent = greeting;
+    },
+    team() {
+      if (entry.team && !actions.keepMate()) return;
+      entry.team = !entry.team;
       error = '';
       render();
       window.scrollTo(0, 0);
-      document.getElementById('code').focus();
-    },
-    toWho() {
-      entry.step = 'who';
-      error = '';
-      render();
+      app.querySelector('[data-act="team"]').focus({ preventScroll: true });
     },
     create() {
       if (whoReady()) ask({ t: 'create', ...whoAmI() });
     },
     join() {
+      if (!whoReady()) return;
       entry.code = cleanCode(entry.code);
-      if (entry.code.length !== 4) return fail('The game code is four letters. Check it with the host.');
+      if (entry.code.length !== 4) {
+        fail('Enter the four letters from your host.');
+        document.getElementById('code').focus();
+        return;
+      }
       ask({ t: 'join', code: entry.code, ...whoAmI() });
     },
     share(btn) {
@@ -1156,7 +1157,7 @@
     if (el.dataset.entry) {
       entry[el.dataset.entry] = el.value;
       // An old warning goes as soon as they start correcting it.
-      const warning = app.querySelector('.enter .error');
+      const warning = app.querySelector('.entry .error, .enter .error');
       if (warning) { error = ''; warning.remove(); }
       return;
     }
@@ -1194,7 +1195,7 @@
     if (ev.target.id === 'cur' || ev.target.id === 'cur2') return actions.nextQ();
     if (ev.target.id === 'gtext') { ev.preventDefault(); return actions.addQuestion(); }
     if (ev.target.id === 'code') return actions.join();
-    if (ev.target.id === 'name') return ev.target.blur();
+    if (ev.target.id === 'name') return document.getElementById('code').focus();
     if (ev.target.dataset.entry === 'mate') return actions.keepMate();
     if (ev.target.id === 'mate') return actions.addMate();
     if (!ev.target.matches('[data-answer]')) return;

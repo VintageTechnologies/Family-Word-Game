@@ -553,12 +553,61 @@ details[open]>summary::before {content:"▾"}
 .teamadd {display:grid;gap:8px}
 .teamadd .grown {margin-top:0}
 
-/* step 1 fits an iPhone screen, clear of the address bar */
-.enter .mates {margin:0}
-@media(max-width:520px) and (orientation:portrait) {
-  .marquee {max-width:min(78%,34vh)}
-  .enter {gap:8px}
-  .enter button {margin-top:0}
+/* Leave room for Safari, and keep the illustrated doors together. */
+#app[data-phase=home] {
+  min-height:100svh;
+  padding-bottom:max(12px,env(safe-area-inset-bottom));
+  gap:0;
+}
+[data-phase=home] h1 {width:min(100%,60svh,760px)}
+.entry {gap:clamp(5px,1.2svh,16px);width:min(92%,60svh,700px)}
+.entry button.host,.entry button.teamToggle {
+  background:#071b52;color:#ffedaa;border:2px solid #ffcf56;
+  box-shadow:none;text-shadow:none;min-height:44px;width:auto;
+  padding:4px 15px;font-size:clamp(15px,4.25cqw,24px)
+}
+.entry button.teamToggle {border:0;background:#061542cc;color:white}
+.entry input[type=text] {min-height:clamp(46px,7.3svh,78px)}
+.entry .error {margin:0;text-align:center}
+@media(min-aspect-ratio:11/10) {
+  [data-phase=home] h1 {width:min(48%,134svh)}
+  .entry {width:min(46%,86svh)}
+}
+@media(max-height:480px) and (orientation:landscape) {
+  .entry button.host {display:none}
+  .doors button[data-act] {aspect-ratio:1.65}
+}
+[data-phase=home] h1 img {
+  mask-image:linear-gradient(transparent,#000 8%,#000 94%,transparent);
+}
+@media (prefers-reduced-motion:no-preference) {
+  .doors button {transition:transform .15s,filter .15s}
+  .doors button:enabled:hover {filter:brightness(1.08);transform:translateY(-3px)}
 }
 
-.release {width:fit-content;margin:14px auto 0;padding:4px 14px;border-radius:999px;background:#061742d9;color:#fff;font-size:.85rem;font-weight:700;text-align:center}
+/* the release number */
+.release {width:fit-content;margin:0 auto;padding:2px 12px;border-radius:999px;background:#061742d9;color:#fff;font-size:.8rem;font-weight:700;text-align:center}
+/* adult, child and team in one row under the name */
+.whoami {display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:93%}
+.whoami .grown {display:contents}
+.whoami button,.enter .grown button {min-height:44px;padding:4px;font-size:clamp(14px,3.9cqw,20px)}
+.whoami .agepick {grid-column:1 / -1;order:1;color:#fff}
+.agepick small {font-weight:700;opacity:.85}
+.entry:has(.agepick) button.host {display:none}
+.entry button.teamToggle {width:100%}
+/* the joining form is blue: only the boxes you fill in are cream */
+.card.enter,.enter .mates li {background:#071b52}
+.enter,.enter h2,.enter label,.enter .muted,.enter .mates li {color:#fff}
+.enter h2 {color:#ffedaa}
+.enter .mates li {border:2px solid #ffcf56}
+.entry .grown button,.entry button.teamToggle,.enter button.ghost {background:#0b2468;color:#ffedaa;border:2px solid #ffcf56;box-shadow:none;text-shadow:none}
+.entry .grown button[aria-pressed=true],.enter .grown button[aria-pressed=true] {background:linear-gradient(#ffe98c,#ffbc28);color:#10244e}
+.enter input[type=text],.entry select,.enter select {background:linear-gradient(#fffdf4,#ffe7b4);color:#10244e;border:3px solid #ffca52}
+.enter .error {background:#fff;color:#a31a38;padding:6px 14px;border-radius:16px}
+/* on the Home Screen the arch runs to the very top, so it needs no fade behind the clock */
+@media(display-mode:standalone){body::after {display:none}}
+@media(max-width:520px) and (orientation:portrait) {
+  #app[data-phase=home] {padding-top:env(safe-area-inset-top);justify-content:flex-start}
+  .entry {flex:1;align-content:space-evenly}
+  [data-phase=home] h1 {width:min(100%,57svh)}
+}

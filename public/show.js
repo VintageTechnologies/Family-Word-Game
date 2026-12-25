@@ -91,6 +91,12 @@ const SmallEShow = (() => {
   const extras = {
     competing: ["One of these is mine. You’ll know it. It’s the funny one.", "I’ve slipped in a joke. Try to look surprised when I win."],
     welcome: [
+      'I’m Small-E. You’re going down.',
+      'Nan’s here? Right. I’m scared.',
+      'I’ve got nerves of steel. Literally.',
+      'My dad’s a toaster. He’s popping in.',
+      'I practised all night. Still rubbish.',
+      'I’m fluent in Dad jokes. Sorry.',
       'Big laughs. Tiny trousers.', 'Family secrets welcome.', 'I’ve ironed my bow tie.',
       'Bring snacks. I’ll bring the cheek.', 'Batteries in. Dignity out.', 'My mum says I’m hilarious.'
     ],
@@ -294,6 +300,10 @@ const SmallEShow = (() => {
       ['turning', 'ready', 'jokeWin', 'two', 'writing', 'rules', 'twins'].includes(kind) ? 'think' : 'wave';
     return { line, mood };
   }
-  return { say, welcome: LINES.welcome[Math.floor(Math.random() * LINES.welcome.length)] };
+  function nextWelcome(last) {
+    const choices = LINES.welcome.filter(line => line !== last);
+    return choices[Math.floor(Math.random() * choices.length)];
+  }
+  return { say, nextWelcome, welcome: LINES.welcome[Math.floor(Math.random() * LINES.welcome.length)] };
 })();
 if (typeof module !== 'undefined') module.exports = SmallEShow;
