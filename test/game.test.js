@@ -1082,7 +1082,7 @@ test('a robot plays on for whoever leaves, and the admin picks a host after ever
   }
 });
 
-test('six styles in the right proportions, in any order, never repeated, shared fairly, and new ones on another night', async () => {
+test('seven styles in the right proportions, in any order, never repeated, shared fairly, and new ones on another night', async () => {
   const { GROWN_ONLY, MIX } = require('../styles');
   const port = PORT + 15;
   const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {

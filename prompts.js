@@ -66,7 +66,7 @@ const PROMPTS = [
   'The worst excuse for not doing your homework',
   'A terrible thing to write in a birthday card',
   'Something a snowman would complain about',
-  'The worst song to sing at a funeral',
+  'The worst song to sing in a job interview',
   'A bad name for a football team',
   'Something you shouldn\'t say to the hairdresser',
   'The least scary monster ever',
@@ -319,7 +319,10 @@ const roleFromName = (name) => (ROLE_NAMES.find(([, pattern]) => pattern.test(na
 // Not for children to be the butt of.
 const GROWN_UP = /sherry|driving|traffic warden|arrested|food shop money|prison|police|gravestone|last meal|heaven/i;
 
-module.exports = { PROMPTS, NAMED, PAIRS, DOUBLES, ROBOT_ANSWERS, FAMILY, ROLES, RELATIVES, GROWN_UP, roleFromName };
+// Too grim or too cruel for a party, whoever wrote it: nobody dies, and nobody is asked for insults.
+const GRIM = /funeral|grave(stone)?\b|last meal|in heaven|here lies|obituary|cruel|insult|disappointment, \{|put up with|behind their back|worst feature|picked last/i;
+
+module.exports = { GRIM, PROMPTS, NAMED, PAIRS, DOUBLES, ROBOT_ANSWERS, FAMILY, ROLES, RELATIVES, GROWN_UP, roleFromName };
 
 // The order of the two halves matters. Match prompt wording, never player answers.
 const DUETS = [

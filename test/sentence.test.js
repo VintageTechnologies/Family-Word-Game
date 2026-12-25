@@ -35,7 +35,7 @@ test('the packs are sound, and X-rated never names a player', () => {
   for (const s of [KIDS, ADULT, X]) {
     assert.ok(s.CARDS.length >= 50 && new Set(s.CARDS).size === s.CARDS.length);
     assert.ok(s.CARDS.every((c) => c.length <= 38 && !c.includes(' + ')), 'every stock answer fits a gap');
-    for (const kind of ['PAIRS', 'SITUATIONS', 'CHAOS']) assert.ok((s[kind] || []).every((q) => gaps(q) <= 1), kind);
+    for (const kind of ['PAIRS', 'SAY', 'SITUATIONS', 'CHAOS']) assert.ok((s[kind] || []).every((q) => gaps(q) <= 1), kind);
     assert.ok(s.FINISH.every((q) => gaps(q) === 1) && s.COMBOS.every((q) => gaps(q) === 2));
   }
   // Question Bank Rev A is kept whole in bank.js.
@@ -45,13 +45,22 @@ test('the packs are sound, and X-rated never names a player', () => {
   const all = kinds.flatMap((k) => BANK[k]);
   assert.strictEqual(new Set(all).size, 100);
   // Every question in the main pack has answers for Small-E.
-  const asked = ['NAMED', 'PAIRS', 'SITUATIONS', 'FINISH', 'COMBOS', 'CHAOS', 'TRIPLES'].flatMap((k) => KIDS[k]);
+  const asked = ['NAMED', 'PAIRS', 'SAY', 'SITUATIONS', 'FINISH', 'COMBOS', 'CHAOS', 'TRIPLES'].flatMap((k) => KIDS[k]);
   assert.ok(asked.length > 100 && new Set(asked).size === asked.length);
   assert.ok(GROWN_ONLY.size >= 12);
   // Nobody who is not playing, and no guesses about who is related to whom.
   const { MADE_UP } = require('../styles');
-  for (const s of [KIDS, ADULT, X]) for (const q of Object.values(s).flat()) assert.doesNotMatch(q, MADE_UP);
-  for (const [q, answers] of Object.entries({ ...require('../brutal').ANSWERS, ...require('../fresh').ANSWERS })) for (const x of [q, ...answers.flat()]) assert.doesNotMatch(x, MADE_UP);
+  const { DARK } = require('../styles'); // the one exception, for adults only
+  assert.ok(ADULT.SAY.includes(DARK) && !Object.values(KIDS).flat().includes(DARK));
+  for (const s of [KIDS, ADULT, X]) for (const q of Object.values(s).flat()) if (q !== DARK) assert.doesNotMatch(q, MADE_UP);
+  for (const [q, answers] of Object.entries({ ...require('../brutal').ANSWERS, ...require('../fresh').ANSWERS, ...Object.fromEntries(['NAMED', 'PAIRS', 'SITUATIONS', 'FINISH', 'COMBOS', 'CHAOS'].flatMap((k) => require('../short')[k]).map(([q, ...said]) => [q, said])) })) if (q !== DARK) for (const x of [q, ...answers.flat()]) assert.doesNotMatch(x, MADE_UP);
+  // Nothing grim, and no question that does the insulting itself, behind any of the switches.
+  const { GRIM, PROMPTS, NAMED: ABOUT, PAIRS: TWO, DOUBLES } = require('../prompts');
+  assert.match('What will people really be saying at Vinny’s funeral?', GRIM);
+  assert.match('Which three cruel words describe Vinny best?', GRIM);
+  for (const s of [KIDS, ADULT, X]) for (const q of Object.values(s).flat()) if (q !== DARK) assert.doesNotMatch(q, GRIM);
+  for (const [kind, l] of Object.entries(KIDS)) for (const q of l) assert.ok(kind === 'CARDS' || q.length <= 110, 'three lines on a phone: ' + q);
+  for (const q of [...PROMPTS, ...ABOUT, ...TWO, ...DOUBLES]) assert.doesNotMatch(q, GRIM);
   assert.ok(KIDS.TRIPLES.every((q) => gaps(q) === 3));
   for (const q of [...new Set([...all, ...asked, ...ADULT.NAMED.filter((x) => ANSWERS[x]), ...ADULT.PAIRS.filter((x) => ANSWERS[x])])]) {
     assert.strictEqual(ANSWERS[q].length, 2, q);

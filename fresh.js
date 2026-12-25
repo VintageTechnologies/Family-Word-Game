@@ -2,9 +2,35 @@
 // easier to answer hilariously. A question with more than one gap has lists for answers, one part
 // for each gap.
 const FRESH = {
+  // Exactly what not to say. The first two are the owner's, and set the style.
+  SAY: [
+    ['What shouldn’t you say to somebody on a bus?', '“Is this seat taken? It is now.”', '“I’ve been following your career.”'],
+    ['You’re a pilot. What shouldn’t you say over the tannoy?', '“Who fancies a go?”', '“Which one’s the brake?”'],
+    ['You’re a dentist. What shouldn’t you say with the drill in your hand?', '“I’ve been up all night.”', '“This’ll be a first for both of us.”'],
+    ['You’re a waiter. What shouldn’t you say when you bring the food?', '“I had one of your chips. Seven.”', '“It was moving earlier.”'],
+    ['You’re a hairdresser. What shouldn’t you say halfway through?', '“Do ears grow back?”', '“Which side did you like best?”'],
+    ['You’re a lifeguard. What shouldn’t you shout?', '“Can anybody here swim?”', '“Not again, Keith!”'],
+    ['You’re a teacher. What shouldn’t you say at parents’ evening?', '“Which one’s yours? Oh. Oh dear.”', '“We’ve started a sweepstake.”'],
+    ['You’re a bus driver. What shouldn’t you say to the passengers?', '“Hold on. I want to try something.”', '“Is it left for the hospital?”'],
+    ['You’re reading the news. What shouldn’t you say live on air?', '“I’m not reading that.”', '“Quick, tape this!”'],
+    ['You’re a vet. What shouldn’t you say to the owner?', '“Good news. He’s bilingual.”', '“Remind me, was it a cat when it came in?”'],
+    ['You’re a football referee. What shouldn’t you say before kick-off?', '“Which ones are the goalies?”', '“I’ve got forty quid on the reds.”'],
+    ['You’re a tour guide. What shouldn’t you say at the castle?', '“I’m guessing here.”', '“This bit’s from B&Q.”'],
+    ['You’re a shop’s Father Christmas. What shouldn’t you say to the queue?', '“Five minutes, I’m on a break.”', '“You were on the other list last year.”'],
+    ['You’re judging a baking contest. What shouldn’t you say with your mouth full?', '“Is it meant to be crunchy?”', '“Who hurt you?”'],
+    ['You’re a magician. What shouldn’t you say after the trick?', '“Well, he was here a minute ago.”', '“Does anybody have a saw? And a plaster?”'],
+    ['You’re a train driver. What shouldn’t you announce?', '“We’re lost.”', '“This train is for wherever I fancy.”'],
+    ['You’re a plumber. What shouldn’t you say from under the sink?', '“Do you like swimming?”', '“Hand me the other sticky tape.”'],
+    ['You’re a driving instructor. What shouldn’t you say on the first lesson?', '“I walked here.”', '“Close your eyes and feel the road.”'],
+    ['What shouldn’t you say to your new neighbours?', '“Don’t worry, the digging stops at four.”', '“I love your bedroom curtains.”'],
+    ['What shouldn’t you say when somebody opens your present?', '“It was free with petrol.”', '“That’s yours, actually. I borrowed it.”'],
+    ['What shouldn’t you say in a packed lift?', '“Who wants to hear my recorder?”', '“Oh. That’s come loose.”'],
+    ['What shouldn’t you say to the person in front of you in the queue?', '“You smell like my old teacher.”', '“I’m going to need a leg-up.”'],
+    ['What shouldn’t you say when you meet your boss’s partner?', '“So you’re the reason for the shouting.”', '“You’re not the one from the party.”'],
+    ['What shouldn’t you say to a stranger in the changing rooms?', '“Swap?”', '“I’d give that a six.”']
+  ],
   // Ridiculous situations
   SITUATIONS: [
-    ['What’s the worst thing to shout during a funeral?', '“Who’s for karaoke?”', '“Plot twist!”'],
     ['What’s the last thing you want to hear your surgeon say?', '“Has anyone seen my watch?”', '“Right. YouTube says cut here.”'],
     ['What’s the worst possible name for a children’s entertainer?', 'Sad Clive', 'The Magic Bailiff'],
     ['What shouldn’t you bring to a first date?', 'A list of your symptoms', 'Your last first date'],
@@ -19,7 +45,6 @@ const FRESH = {
     ['What’s the worst thing to be famous for?', 'A sneeze', 'Falling off a stage, sitting down'],
     ['What would ruin a relaxing massage?', 'Commentary', 'Cold gravy'],
     ['What’s the worst thing to write in a leaving card?', '“Finally.”', '“Who are you?”'],
-    ['What’s the worst thing to whisper to a stranger on a bus?', '“It’s behind you.”', '“I’ve got your bins.”'],
     ['What should never be sold second-hand?', 'Toothbrushes', 'A half-used birthday cake'],
     ['What’s the worst thing to say after breaking something in a shop?', '“It’s modern art now.”', '“How much for the bits?”'],
     ['What’s the worst thing to find living in your shed?', 'A smaller shed', 'Three geese and a plan'],
@@ -54,7 +79,6 @@ const FRESH = {
     ['My autobiography opens with the words ________', '“It wasn’t me.”', '“Legally, I can’t discuss chapter two.”'],
     ['The hotel was so bad that ________', 'the bedbugs left a review', 'the towels stole me'],
     ['I went viral for ________', 'losing a fight with a deckchair', 'singing into a hairbrush, live, by mistake'],
-    ['My last words will probably be ________', '“Watch this.”', '“It’s only a small shark.”'],
     ['The dentist looked in my mouth and found ________', 'Tuesday’s lunch', 'a coach party of raisins'],
     ['The swimming pool was evacuated because of ________', 'one brave verruca', 'me, being graceful'],
     ['There’s a strange noise in the loft. It’s ________', 'the pigeons’ book club', 'the last tenant'],
@@ -112,6 +136,14 @@ const FRESH = {
 };
 
 const ADULT = {
+  SAY: [
+    ['You’re a stripper. What shouldn’t you say halfway through?', '“Can somebody hold my inhaler?”', '“Ooh. I remember you from school.”'],
+    ['You’re a barman. What shouldn’t you say to the customers?', '“You again? With a different one?”', '“I just pour all the leftovers in.”'],
+    ['You’re a doctor. What shouldn’t you say when the trousers come down?', '“I’ll get the others.”', '“Is it cold out?”'],
+    ['What shouldn’t you say the morning after?', '“Which one were you?”', '“That’ll be forty quid.”'],
+    ['What shouldn’t you say on a first date?', '“My ex is just parking the car.”', '“I’ve already told everyone we’re engaged.”'],
+    ['You’re a masseur. What shouldn’t you say?', '“Oh, that’s where I left it.”', '“I normally do dogs.”']
+  ],
   SITUATIONS: [
     ['What’s the worst thing to shout in the bedroom?', '“Bins!”', '“Next!”'],
     ['What’s the worst thing to find in a hotel’s lost property box?', 'A gimp mask, still warm', 'My teeth'],
@@ -130,6 +162,10 @@ const ADULT = {
   ]
 };
 
+// The only joke about a funeral anywhere, and for adults only. Agreed with the owner.
+const DARK = 'What shouldn’t you say to your dad at a funeral?';
+const DARK_ANSWERS = ['“You’re next.”', '“Is there a loyalty card?”'];
+
 const lists = (sets) => Object.fromEntries(Object.entries(sets).map(([kind, rows]) => [kind, rows.map((row) => row[0])]));
 const answers = (sets) => Object.fromEntries(Object.values(sets).flat().map(([question, ...said]) => [question, said]));
-module.exports = { FRESH: lists(FRESH), ADULT: lists(ADULT), ANSWERS: { ...answers(FRESH), ...answers(ADULT) } };
+module.exports = { DARK, FRESH: lists(FRESH), ADULT: lists(ADULT), ANSWERS: { ...answers(FRESH), ...answers(ADULT), [DARK]: DARK_ANSWERS } };

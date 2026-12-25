@@ -1,6 +1,12 @@
-# Funny Vs Family — Specification Rev Y
+# Funny Vs Family — Specification Rev Z
 
 Status: approved, 25 December 2026. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
+
+Changes from Rev Y, requested 25 December 2026, after playing it.
+
+- Every question has to pass the criteria in QUESTIONS.md. About forty roasts were rewritten to suit, and questions about funerals, graves, last meals and heaven are no longer asked, including four from Question Bank Rev A. The one exception is behind the Adults switch.
+- Short, straight-faced questions in the style of Cards Against Humanity, all our own (short.js). They and the owner's own questions are asked first. The rest fill in when his have run out or have been played.
+- A new style, exactly what not to say ("You're a pilot. What shouldn't you say over the tannoy?"), takes one of the two places for ridiculous situations in every ten. Some of the roasts work the same way, with a player in the job.
 
 Changes from Rev X, requested 25 December 2026. Where they differ from the Rev W list below, these take precedence.
 

@@ -5,7 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const { PROMPTS, NAMED, PAIRS, DOUBLES, ORIGINALS, materialFor, shapeOf, FAMILY, ROLES, RELATIVES, GROWN_UP, roleFromName } = require('./prompts');
-const { PACKS, OVER_18, MIX, KIDS, ADULT, X, ANSWERS, GROWN_ONLY } = require('./styles');
+const { PACKS, OVER_18, MIX, KIDS, ADULT, X, ANSWERS, GROWN_ONLY, FIRST } = require('./styles');
 const learn = require('./learn');
 const rated = require('./rated');
 const added = require('./added');
@@ -531,6 +531,10 @@ function writeQuestions(room, count, kinds) {
       room.usedPrompts = room.usedPrompts.filter((c) => !list.includes(c));
       fresh = list;
     }
+    // The owner's own questions, and the short ones in the style he asked for, come before the rest.
+    const first = fresh.filter((c) => FIRST.has(c));
+    // With only a handful of them the same few would open every game, so then they are mixed in.
+    if (first.length >= Math.max(n, 8)) fresh = first;
     // Ones that players have said are boring come up less often.
     const luck = new Map(fresh.map((c) => [c, (crypto.randomInt(1, 1000000) / 1000000) ** (1 / rated.weight(c))]));
     const chosen = shuffle(fresh).sort((x, y) => luck.get(y) - luck.get(x)).slice(0, n);
