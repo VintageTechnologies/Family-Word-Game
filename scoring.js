@@ -100,7 +100,7 @@ function awards(history, names) {
   const best = bestAnswer(history, names);
   if (best) {
     out.push({ icon: '🏆', title: 'Funniest answer of the game', names: best.names,
-      detail: `${plain(best.question, best.text, Object.values(names).flatMap((n) => n.split(' & ')))} ${best.points} stars.` });
+      detail: `${plain(best.question, best.text, Object.values(names).flatMap((n) => n.split(' & ')))}` });
   }
 
   const perfect = {};

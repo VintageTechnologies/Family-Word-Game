@@ -1,6 +1,14 @@
-# Funny Vs Family — Specification Rev R
+# Funny Vs Family — Specification Rev S
 
 Status: approved, 25 December 2026. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
+
+Changes from Rev R, requested 25 December 2026: the game plays like a cross between a card game of outrageous answers and a family roast.
+
+- Four switches for the host, in any mixture, with at least one on: Kids (the default: daft and savage, safe for any age), Adults (rude, boozy, innuendo), X-rated (filthy and sweary) and Family (the original questions). Questions come evenly from what is on, and answer cards only from what is on, except that a single over-18s pack is topped up with some Kids cards. Adults and X-rated need the host to confirm that everybody is 18 or over, are marked on every device, and are switched off and locked by the server while a child under 16 is playing.
+- Each device holds six answer cards. A player plays one, or types their own. A card fills the first empty gap; tapping it again takes it back. After each question the cards played and the oldest one are replaced. Nobody holds the same card as anybody else until the pack runs out. With only Family on there are no cards.
+- Most questions are nonsense about nothing in particular; about one in four roasts somebody playing. With X-rated on nobody is ever named, because players are usually related. Who is who is only asked when Family is the only switch on.
+- Each player can scrap one question a game. Everybody gets a new one with a fresh clock, and sees who scrapped it.
+- How an answer scored is never shown. After the scoring the game goes straight to the next question. The end shows the best five jokes in order, without their stars. Players' totals are still shown after each round.
 
 Changes from Rev Q, requested 25 December 2026:
 

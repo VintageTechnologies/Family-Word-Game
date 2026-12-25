@@ -26,8 +26,7 @@ test('Small-E reacts to a win and a loss and preserves names literally', () => {
 });
 
 test('all two-gap templates have at least two matched comedy pairs', () => {
-  const { CHEEKY, ADULT } = require('../styles');
-  for (const q of [...DOUBLES, ...CHEEKY.DOUBLES, ...ADULT.DOUBLES]) {
+  for (const q of DOUBLES) {
     const options = materialFor(q, []);
     assert.ok(options.length >= 2, q);
     for (const pair of options) {

@@ -610,3 +610,30 @@ details[open]>summary::before {content:"▾"}
 .readout.mini {font-size:1.25rem;margin:6px 0;overflow-wrap:anywhere}
 .enter h3 {color:#ffedaa}
 .enter .agepick {margin-top:10px}
+
+/* a hand of answer cards */
+.hand {display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.playcard {
+  min-height:64px;padding:8px 10px;text-align:left;font:800 1rem/1.2 var(--book);
+  background:#fff;color:#111a33;border:2px solid #10244e;border-radius:12px;box-shadow:0 3px 0 #10244e55;text-shadow:none;
+}
+.playcard[aria-pressed=true] {background:#10244e;color:#ffedaa}
+
+/* a switch for each pack */
+.packs {display:grid;gap:10px}
+.pack {
+  display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:64px;padding:8px 14px;
+  text-align:left;background:#fff;color:var(--ink);border:2px solid #b0bce2;border-radius:16px;box-shadow:none;text-shadow:none;
+}
+.pack strong {display:block;font-size:1.15rem}
+.pack small {display:block;font-weight:700;font-size:.85rem;line-height:1.25}
+.pack i {flex:none;width:58px;height:34px;border-radius:99px;background:#8a93ad;position:relative;transition:background .15s}
+.pack i::after {content:"";position:absolute;top:3px;left:3px;width:28px;height:28px;border-radius:50%;background:#fff;transition:left .15s}
+.pack[aria-checked=true] {border-color:#1b7f4b;background:#eefaf1}
+.pack[aria-checked=true] i {background:#1b9a55}
+.pack[aria-checked=true] i::after {left:27px}
+.pack:disabled {opacity:.45}
+
+.scrap {min-height:46px;font-size:1rem}
+.scrap small {font-weight:700;opacity:.7}
+.binned {margin:0 0 6px;font-weight:900;color:#b3123a}
