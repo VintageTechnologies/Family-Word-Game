@@ -83,9 +83,9 @@
     if (reload) location.href = location.pathname;
   }
 
-  // ---------- Pip, the cheeky host ----------
+  // ---------- Small-E, the cheeky host ----------
 
-  const PIP = {
+  const LINES = {
     ready: [
       'Faces straight, everyone. No giving the game away.',
       'I\'ve read these. Some of you need a lie down.',
@@ -96,8 +96,8 @@
     ],
     turning: [
       'Oh dear.', 'Who raised you?', 'I\'m saying nothing.', 'Bold.', 'That\'s going in the family history.',
-      'Somebody thought about that for a full minute.', 'No comment. Next!', 'I felt that one in my wings.',
-      'Suspicious. Very suspicious.', 'Dragons don\'t blush, but still.'
+      'Somebody thought about that for a full minute.', 'No comment. Next!', 'That one blew a fuse.',
+      'Suspicious. Very suspicious.', 'Robots don\'t blush, but still.'
     ],
     allOut: [
       'That\'s the lot. Score with your heart, not your grudges.',
@@ -117,7 +117,7 @@
     win: [
       '{who} takes it. Annoyingly good.',
       'Point to {who}. Don\'t let it go to your head.',
-      '{who} wins that one. I\'d have given it five, if dragons had thumbs.',
+      '{who} wins that one. I\'d have given it five, if robots had thumbs.',
       'Well played, {who}. The others are furious.',
       '{who}! Who knew you were funny?'
     ],
@@ -156,26 +156,26 @@
   };
 
   // Every device shows the same line: the choice depends only on where the game is.
-  function pip(kind, who) {
-    const lines = PIP[kind];
+  function quip(kind, who) {
+    const lines = LINES[kind];
     const n = (state.round || 0) * 7 + (state.q || 0) * 3 + (state.revealed || 0);
     const line = lines[n % lines.length].replace('{who}', who || '');
-    return `<div class="pip"><img src="pip.webp" alt="Pip says"><p>${esc(line)}</p></div>`;
+    return `<div class="quip"><img src="robot.png" alt="Small-E says"><p>${esc(line)}</p></div>`;
   }
 
-  function pipOnNames(cards) {
-    if (!cards.length) return pip('nobody');
+  function quipOnNames(cards) {
+    if (!cards.length) return quip('nobody');
     const total = cards.reduce((n, c) => n + c.points, 0);
     const twins = cards.find((c) => c.authors.length > 1);
-    if (!total) return twins ? pip('twins', names(twins.authors)) : pip(state.canVote ? 'silent' : 'noVote');
+    if (!total) return twins ? quip('twins', names(twins.authors)) : quip(state.canVote ? 'silent' : 'noVote');
     const top = Math.max(...cards.map((c) => c.points));
     const winners = cards.filter((c) => c.points === top);
-    if (winners.length > 1) return pip('tie');
+    if (winners.length > 1) return quip('tie');
     const w = winners[0];
     const who = names(w.authors);
-    if (w.raters > 1 && w.points === w.raters * 5) return pip('sweep', who);
-    if (twins) return pip('twins', names(twins.authors));
-    return pip('win', who);
+    if (w.raters > 1 && w.points === w.raters * 5) return quip('sweep', who);
+    if (twins) return quip('twins', names(twins.authors));
+    return quip('win', who);
   }
 
   // ---------- screens ----------
@@ -392,7 +392,7 @@
         ? (state.revealed ? 'Turn over the next answer' : 'Turn over the first answer')
         : (state.canVote ? 'Start the scoring' : 'Show who wrote them');
       waiting = left ? `${hostName} is turning the answers over…` : 'All the answers are out.';
-      body = pip(!state.revealed ? 'ready' : left ? 'turning' : state.canVote ? 'allOut' : 'noVote') + body;
+      body = quip(!state.revealed ? 'ready' : left ? 'turning' : state.canVote ? 'allOut' : 'noVote') + body;
     } else if (state.stage === 'vote') {
       const mine = state.myRatings;
       const left = cards.filter((c, i) => !c.mine && !mine[i]).length;
@@ -420,7 +420,7 @@
       if (state.passed.length) {
         body += `<p class="votehint">Passed: ${state.passed.map(tile).join(' ')}</p>`;
       }
-      body = pipOnNames(cards) + body;
+      body = quipOnNames(cards) + body;
       button = last ? 'Show the scores' : 'Next question';
       waiting = `${hostName} moves things along.`;
     }
@@ -430,7 +430,7 @@
       ${body}
       ${host
         ? `<button class="pink gap" data-act="next">${button}</button>`
-        : `<p class="votehint">${waiting}</p>`}`;
+        : waiting ? `<p class="votehint">${waiting}</p>` : ''}`;
   }
 
   // Players stay in joining order on every screen; the place and a crown show who is ahead.
@@ -474,7 +474,7 @@
     const headline = winners.length === 1 ? `${winners[0]} wins!` : `It's a draw: ${winners.join(' and ')}!`;
     return `
       <h1 class="winner">🏆 ${esc(headline)}</h1>
-      ${top > 0 ? pip(winners.length === 1 ? 'champion' : 'draw') : ''}
+      ${top > 0 ? quip(winners.length === 1 ? 'champion' : 'draw') : ''}
       <div class="card"><h2>Final scores</h2>${board()}</div>
       ${(state.awards || []).length ? `
       <div class="card">

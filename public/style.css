@@ -305,14 +305,14 @@ input {scroll-margin-block:100px}
   .question input {padding:9px}
 }
 
-/* Pip's commentary, round highlight and family awards */
-.pip {display:flex;align-items:center;gap:10px;margin:0 0 12px}
-.pip img {flex:none;width:72px;height:72px;object-fit:contain;filter:drop-shadow(0 2px 7px #ffdf85aa)}
-.pip p {
+/* Small-E's commentary, round highlight and family awards */
+.quip {display:flex;align-items:center;gap:10px;margin:0 0 12px}
+.quip img {flex:none;width:72px;height:72px;object-fit:cover;border-radius:50%;border:2px solid gold}
+.quip p {
   position:relative;flex:1;margin:0;padding:12px 16px;border-radius:18px;
   background:var(--pearl);color:var(--ink);font-weight:900;font-size:1.1rem;overflow-wrap:anywhere;
 }
-.pip p::before {
+.quip p::before {
   content:"";position:absolute;left:-9px;top:50%;margin-top:-9px;
   border:9px solid transparent;border-left:0;border-right-color:var(--pearl);
 }
@@ -325,7 +325,7 @@ input {scroll-margin-block:100px}
 .awards li:first-child {border-top:0}
 .awards .icon {flex:none;font-size:1.8rem;line-height:1.2}
 @media(prefers-reduced-motion:no-preference){
-  .pip p {animation:pop .45s cubic-bezier(.2,1.6,.4,1)}
+  .quip p {animation:pop .45s cubic-bezier(.2,1.6,.4,1)}
 }
 
 /* scoring each answer out of five stars */
