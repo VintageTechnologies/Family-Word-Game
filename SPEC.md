@@ -6,13 +6,14 @@ Changes from Rev O, requested 25 December 2026, from a family game:
 
 - The host controls every step. A round does not end by itself when everyone finishes or the time runs out, and scoring does not close by itself: the host is told everyone is ready and moves on.
 - Scoring is compulsory. The host has a list that ticks each player once they have scored every joke, and cannot move on until all are ticked. Players who have lost connection are not waited for, and the host can skip somebody who has wandered off, for that question.
-- The last player still to score has a red screen saying everyone is waiting for them.
+- The last player still to score has a background that pulses from bright to dark red saying everyone is waiting for them.
 - Small-E heads every scoring screen with just "SCORE THE JOKES NOW!". The rules screen explains how and why.
 - The thumbs-down reads "Nul points": no points.
 - Nobody is told who wrote what until the end. After each question, and after each round, answers are shown with their stars but no names, and Small-E gives no clues.
 - The ending has three steps: the leaderboard, the top five jokes with who wrote them and a full list of who said what, then the awards and the question for the next game.
 - Both leaderboards run from first to last. Players keep their own colour; every other screen keeps joining order.
 - Answers are up to 80 letters, or 38 for each gap, which fits ordinary sentences in three lines on a phone. They are shown in sentence case.
+- Everyone is asked for a question after every round as well as at the end of a game, and can pass. It is asked in the very next round.
 - Pages reload themselves when a new version is released.
 
 Changes from Rev N, requested 25 December 2026: on an iPhone the stage artwork is part of the page and runs under Safari's toolbar to the bottom of the screen. Safari fills the strip behind the clock with one plain colour, so that is matched to the arch. Added to the Home Screen, the artwork fills the whole screen.

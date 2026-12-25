@@ -516,15 +516,22 @@ test('at the end players can add questions for the next game, asked in their gam
 
     // Round two asks the one left over, then goes back to the game's own questions.
     await playTo('scores');
+    // Between rounds everybody is asked again. Nan adds one and Dad passes.
+    assert.deepStrictEqual(Object.values(dad.state.questionChoice), ['asked', 'asked']);
+    assert.strictEqual(dad.state.addedCount, 1);
+    dad.send({ t: 'wantQuestion', want: false });
+    nan.send({ t: 'addQuestion', text: 'What the milkman saw' });
+    await dad.until((s) => s.addedCount === 2 && s.questionChoice[s.players[1].id] === 'added');
     dad.send({ t: 'next' });
     const two = await dad.until((s) => s.phase === 'playing' && s.round === 2);
+    assert.ok(two.questions.includes('What the milkman saw'), 'asked in the very next round');
     assert.strictEqual(two.questionBy.filter((b) => b === 'Lydia').length, 1);
-    assert.strictEqual(two.questionBy.filter((b) => b === null).length, 2);
+    assert.strictEqual(two.questionBy.filter((b) => b === null).length, 1);
     assert.ok(!two.questions.some((q) => one.questions.includes(q)));
 
     assert.strictEqual((await api({ action: 'list', pass: 'guess' })).status, 403);
     assert.strictEqual((await api({ action: 'claim', pass: 'short' })).status, 400);
-    assert.strictEqual((await api({ action: 'claim', pass: 'test passcode' })).questions.length, 4);
+    assert.strictEqual((await api({ action: 'claim', pass: 'test passcode' })).questions.length, 5);
     assert.strictEqual((await api({ action: 'claim', pass: 'somebody else' })).status, 403);
     const bad = await api({ action: 'list', pass: 'somebody else' });
     assert.ok(bad.status === 403 && !bad.questions);
@@ -543,7 +550,7 @@ test('at the end players can add questions for the next game, asked in their gam
     sis.send({ t: 'create', name: 'Sis' });
     await sis.until((s) => s.phase === 'lobby');
     assert.ok((await begin(sis)).questionBy.every((b) => b === null));
-    assert.strictEqual((await api({ action: 'list', pass: 'test passcode' })).questions.length, 3);
+    assert.strictEqual((await api({ action: 'list', pass: 'test passcode' })).questions.length, 4);
     for (let i = 0; i < 10; i++) await api({ action: 'list', pass: 'wrong' + i });
     assert.strictEqual((await api({ action: 'list', pass: 'test passcode' })).status, 429, 'guessing is slowed down');
     sis.ws.close();

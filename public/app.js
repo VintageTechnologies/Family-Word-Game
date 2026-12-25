@@ -269,7 +269,8 @@
       </section>`;
   }
 
-  // At the end of a game each player is asked if they want to write a question for the next one.
+  // After every round, and at the end, each player is asked for a question for the next one, or can pass.
+  const upNext = () => (state.phase === 'scores' ? 'next round' : 'next game');
   const mineToAdd = { text: '', by: '', problem: '' };
   function questionCard() {
     const team = [me().name, ...me().mates];
@@ -280,23 +281,23 @@
     if (choice === 'asked') {
       return `
       <div class="card gift">
-        <h2>Want to add a question for the next game?</h2>
+        <h2>Add a question for the ${upNext()}!</h2>
         <p class="muted">Make up something funny for everyone to answer.</p>
         <button class="green" data-act="wantQuestion">Yes, I've got one</button>
-        <button class="ghost" data-act="noQuestion">No thanks</button>
+        <button class="ghost" data-act="noQuestion">Pass</button>
       </div>`;
     }
     if (choice !== 'writing') {
       return `
       <div class="card gift">
-        <h2>${mine.length ? 'Your question is in!' : 'No question this time'}</h2>
-        ${mine.length ? `<p class="muted">It'll be asked first in the next game. Keep it secret.</p>${list}` : ''}
+        <h2>${mine.length ? 'Your question is in!' : 'You passed'}</h2>
+        ${mine.length ? `<p class="muted">It'll be asked in the ${upNext()}. Keep it secret.</p>${list}` : ''}
         <button class="ghost" data-act="wantQuestion">${mine.length ? 'Add another' : 'Changed your mind? Add one'}</button>
       </div>`;
     }
     return `
       <div class="card gift">
-        <h2>Your question for the next game</h2>
+        <h2>Your question for the ${upNext()}</h2>
         <p class="muted">Nobody sees it until it's asked. Tap Add a gap to leave a blank to fill in.</p>
         <label for="gtext">Your question</label>
         <textarea id="gtext" data-gift="text" rows="2" maxlength="140" placeholder="Something Grandad keeps in his shed">${esc(mineToAdd.text)}</textarea>
@@ -314,10 +315,10 @@
   // The host can see who is still deciding before starting the next game.
   const deciding = () => people().filter((p) => p.connected && p.id !== state.you && ['asked', 'writing'].includes(state.questionChoice[p.id]));
   function questionStatus() {
-    const words = { asked: 'Deciding…', writing: '✍️ Writing…', added: '✓ Question in', no: 'No thanks' };
+    const words = { asked: 'Deciding…', writing: '✍️ Writing…', added: '✓ Question in', no: 'Passed' };
     return `
       <div class="card">
-        <h2>Questions for the next game${state.addedCount ? ` (${state.addedCount})` : ''}</h2>
+        <h2>Questions for the ${upNext()}${state.addedCount ? ` (${state.addedCount})` : ''}</h2>
         <ul class="roster">${people().map((p) => `
           <li style="background:${colourOf(p.id)}"><span class="rname">${esc(p.label)}</span>
             <span class="rstate">${p.connected ? words[state.questionChoice[p.id]] : 'Left'}</span></li>`).join('')}</ul>
@@ -444,7 +445,7 @@
       <div class="card">
         <ol class="rules">
           <li><strong>Be the funniest.</strong> There are no right answers. The aim is to make everyone else laugh.</li>
-          <li><strong>${s.questions} questions, one at a time.</strong> Some are about the people in this room, and any you wrote after the last game are asked first. Sharing a device? Agree on one answer between you. Type your funniest answer, then tap Next. Stuck? Tap Pass and move on. A single letter doesn't count as an answer.</li>
+          <li><strong>${s.questions} questions, one at a time.</strong> Some are about the people in this room, and you can add your own after every round. Sharing a device? Agree on one answer between you. Type your funniest answer, then tap Next. Stuck? Tap Pass and move on. A single letter doesn't count as an answer.</li>
           <li><strong>Then check your answers.</strong> After the last question you see all your answers on one page and can fill in any you passed.</li>
           <li><strong>You have ${timerText()} for the whole round.</strong> Tap "I've finished" when you're happy.</li>
           <li><strong>The big reveal.</strong> ${esc(hostOnly())} turns the answers over one at a time. Nobody knows who wrote what until the very end.</li>
@@ -452,7 +453,7 @@
           <li><strong>Every star is a point.</strong> If two of you wrote the same answer, you both get its stars.</li>
           ${s.questions >= 5 ? '<li><strong>Two gaps?</strong> Fill them both or it counts as a pass.</li>' : ''}
           ${s.robot ? '<li><strong>Small-E plays too.</strong> One answer on every question is his. Score it like any other, and try not to lose to a robot. He learns from your scores.</li>' : ''}
-          <li><strong>The big finish.</strong> The leaderboard, then the five best jokes and who wrote them, then the awards. Then you can each add a question for the next game.</li>
+          <li><strong>The big finish.</strong> The leaderboard, then the five best jokes and who wrote them, then the awards. After every round you can each add a question of your own for the next one, or pass.</li>
         </ol>
         <p class="muted gap">${s.rounds} round${s.rounds === 1 ? '' : 's'}. Most points wins.</p>
         ${state.players.filter((p) => !p.robot).length < 2 ? '<p class="error">You need at least two players to score each other.</p>' : ''}
@@ -656,8 +657,9 @@
       </div>` : ''}
       <div class="card">${board()}</div>
       ${state.round === state.settings.rounds - 1 ? '<p class="votehint">Last round next. Still anyone\'s game.</p>' : ''}
+      ${questionCard()}
       ${isHost()
-        ? '<button class="green" data-act="next">Next round</button>'
+        ? questionStatus() + '<button class="green" data-act="again">Next round</button>'
         : `<div class="card center"><p class="muted">Waiting for ${esc(hostOnly())} to start the next round…</p></div>`}`;
   }
 
@@ -930,7 +932,7 @@
     },
     again() {
       const busy = names(deciding().map((p) => p.id));
-      if (busy && !confirm('Still thinking about a question: ' + busy + '. Go to the next game anyway?')) return;
+      if (busy && !confirm('Still thinking about a question: ' + busy + '. Carry on anyway?')) return;
       send({ t: 'next' });
     },
     addGap() {

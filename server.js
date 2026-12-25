@@ -178,7 +178,7 @@ function resetGame(room) {
   room.showSeed = crypto.randomInt(1000000);
   room.usedPrompts = [];
   room.nameQueue = [];
-  room.questionChoice = {}; // at the end: 'writing', 'added' or 'no' for each player
+  room.questionChoice = {}; // 'writing', 'added' or 'no' for each player
   room.robotScore = 0;
   room.robotAnswers = [];
   room.robotUsed = [];
@@ -231,6 +231,9 @@ const canVote = (room) => room.players.length >= MIN_SCORERS && room.players.som
 
 // What one player is allowed to see. Answers stay private while playing, and
 // nobody is told who wrote a card until the scoring on it has closed.
+// Between rounds and at the end of a game, players can write questions for what comes next.
+const adding = (room) => room.phase === 'scores' || room.phase === 'results';
+
 function viewFor(room, player) {
   const voting = room.phase === 'review' && room.stage === 'vote';
   const v = {
@@ -262,11 +265,11 @@ function viewFor(room, player) {
     v.questions = room.questions;
     v.questionBy = room.questionBy;
   }
-  if (room.phase === 'lobby' || room.phase === 'results') {
+  if (['lobby', 'scores', 'results'].includes(room.phase)) {
     v.addedCount = room.added.filter((a) => !a.asked).length;
   }
-  if (room.phase === 'results') {
-    // Everyone is asked if they want to write a question for the next game.
+  if (adding(room)) {
+    // Everyone is asked to write a question for the next round or game, or pass.
     v.myAdded = room.added.filter((a) => a.player === player.id && !a.asked).map((a) => ({ text: a.text, by: a.by }));
     v.questionChoice = Object.fromEntries(room.players.map((p) => [p.id, room.questionChoice[p.id] || 'asked']));
   }
@@ -549,6 +552,7 @@ function next(room) {
       learnFrom(room);
       room.phase = room.round >= room.settings.rounds ? 'results' : 'scores';
       room.finale = 'board';
+      room.questionChoice = {}; // everybody is asked again
     }
     broadcast(room);
   } else if (room.phase === 'scores') {
@@ -643,13 +647,13 @@ function onMessage(ws, m) {
       applySettings(room, m.settings);
       return broadcast(room);
     case 'wantQuestion':
-      if (room.phase !== 'results') return;
+      if (!adding(room)) return;
       room.questionChoice[player.id] = m.want ? 'writing'
         : room.added.some((a) => a.player === player.id && !a.asked) ? 'added' : 'no';
       return broadcast(room);
     case 'addQuestion': {
       // A question for the next game, recorded with the name of whoever wrote it.
-      if (room.phase !== 'results') return;
+      if (!adding(room)) return;
       const text = String(m.text || '').replace(/[{}]/g, '').replace(/_{2,}/g, '________')
         .replace(/\s+/g, ' ').trim().slice(0, 140);
       const by = peopleOf(player).includes(m.by) ? m.by : player.name;
