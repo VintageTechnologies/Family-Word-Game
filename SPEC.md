@@ -1,4 +1,4 @@
-# Family Word Game — Specification Rev L
+# Funny Vs Family — Specification Rev L
 
 Status: approved, 25 December 2026. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
 

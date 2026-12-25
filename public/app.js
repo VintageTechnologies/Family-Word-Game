@@ -230,7 +230,7 @@
     const code = typedCode ? typedCode.value : roomFromUrl();
     return `
 
-      <h1><img src="marquee.webp" alt="Small-E’s Family Word Game" width="1536" height="1024"></h1>
+      <h1><img src="marquee.webp" alt="Funny Vs Family" width="1536" height="1024"></h1>
       <section class="entry">
         <p class="host">${esc(SmallEShow.welcome)}</p>
         <input aria-label="Your name" type="text" id="name" maxlength="20" autocomplete="off" autocorrect="off" spellcheck="false" value="${esc(name)}" placeholder="Your name">
@@ -668,8 +668,8 @@
     },
     share(btn) {
       const url = location.origin + '/?room=' + state.code;
-      const text = 'Join our Family Word Game. Code: ' + state.code;
-      if (navigator.share) return navigator.share({ title: 'Family Word Game', text, url }).catch(() => {});
+      const text = 'Join us for Funny Vs Family! Room code: ' + state.code;
+      if (navigator.share) return navigator.share({ title: 'Funny Vs Family', text, url }).catch(() => {});
       const copied = () => { btn.textContent = 'Link copied'; };
       if (navigator.clipboard) navigator.clipboard.writeText(url).then(copied, () => prompt('Copy this link', url));
       else prompt('Copy this link', url);

@@ -1,4 +1,4 @@
-# Family Word Game
+# Funny Vs Family
 
 An original multiplayer family party game played in the browser on iPads, iPhones and computers. Funny questions, anonymous answers, and everyone gives the other answers one to five stars.
 
