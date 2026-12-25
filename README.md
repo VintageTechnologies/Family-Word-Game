@@ -18,7 +18,7 @@ The agreed specification is in [SPEC.md](SPEC.md).
 
 ## Not built yet
 
-Teams, challenge voting, QR codes, extra time for chosen players, further category packs and custom categories, family awards, the AI tie-breaker and the drawn handwriting sheet. See SPEC.md section 11.
+Teams, challenge voting, QR codes, extra time, further category packs and custom categories, and the Rev D additions (presets, wildcard category, anonymous reveals, funniest-answer vote). Each is a separate task listed in SPEC.md section 11.
 
 ## Running it
 
