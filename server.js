@@ -5,6 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const { PROMPTS, NAMED, PAIRS, DOUBLES, ORIGINALS, materialFor, shapeOf, FAMILY, ROLES, RELATIVES, GROWN_UP, roleFromName } = require('./prompts');
+const { STYLES, CHEEKY, ADULT } = require('./styles');
 const learn = require('./learn');
 const added = require('./added');
 const { release } = require('./release');
@@ -34,7 +35,7 @@ const ALLOWED = {
   questions: [3, 5, 8, 10],
   timer: [15, 20, 30, 0] // the most seconds for each question; 0 = no limit
 };
-const DEFAULTS = { rounds: 3, questions: 5, timer: 30, robot: true };
+const DEFAULTS = { rounds: 3, questions: 5, timer: 30, style: 'cheeky', robot: true };
 
 // Changes with every release, so that open pages know to load the new version.
 const BUILD = fs.readdirSync(path.join(__dirname, 'public')).filter((f) => /\.(js|css|html)$/.test(f))
@@ -156,7 +157,14 @@ const cleanAge = (raw) => {
   return raw !== '' && raw != null && age >= 1 && age < GROWN ? age : null;
 };
 const agesOf = (room) => room.players.flatMap((p) => [[p.name, p.age], ...p.mates.map((n) => [n, p.mateAges[n]])]);
-const childrenOf = (room) => [...new Set([...(room.children || []), ...agesOf(room).filter(([, a]) => a).map(([n]) => n)])];
+const childrenOf = (room) => {
+  const here = room.players.flatMap(peopleOf);
+  return [...new Set([...(room.children || []).filter((n) => here.includes(n)), ...agesOf(room).filter(([, a]) => a).map(([n]) => n)])];
+};
+// Adults-only questions stop being possible the moment a child joins.
+function keepClean(room) {
+  if (room.settings.style === 'adult' && childrenOf(room).length) room.settings.style = DEFAULTS.style;
+}
 
 // Everybody is described by who they are to the youngest player, so a dad is the youngest
 // player's dad even though he is somebody's son. The host can correct who that is.
@@ -300,6 +308,7 @@ function viewFor(room, player) {
   }
   if (room.phase === 'lobby') {
     v.youngest = youngestOf(room);
+    v.childIn = childrenOf(room).length > 0;
     v.roles = rolesOf(room);
   }
   if (['lobby', 'scores', 'results'].includes(room.phase)) {
@@ -390,6 +399,7 @@ function broadcast(room) {
 // an answer the family liked earlier in the game.
 function robotAnswer(room, question) {
   const shape = shapeOf(question);
+  const adult = room.settings.style === 'adult';
   const random = () => crypto.randomInt(1000000) / 1000000;
   const use = (answer) => {
     const parts = [].concat(answer);
@@ -398,8 +408,8 @@ function robotAnswer(room, question) {
   };
   // Lines written for this kind of question first; his general list is made of things.
   const own = () => {
-    let fresh = materialFor(question, room.robotUsed);
-    if (!fresh.length && shape !== 'thing' && shape !== 'pair') fresh = materialFor(question, []);
+    let fresh = materialFor(question, room.robotUsed, adult);
+    if (!fresh.length && (adult || shape !== 'thing') && shape !== 'pair') fresh = materialFor(question, [], adult);
     if (!fresh.length) fresh = ORIGINALS.filter((a) => !room.robotUsed.includes(a));
     if (!fresh.length) { room.robotUsed = []; fresh = ORIGINALS; }
     return use(learn.choose(fresh, shape, random));
@@ -423,6 +433,7 @@ function robotAnswer(room, question) {
 function startRound(room) {
   clearTimeout(room.timer);
   room.round += 1;
+  keepClean(room);
 
   // Questions the players wrote come first, taking turns between devices if there are too many.
   const turns = {};
@@ -443,6 +454,24 @@ function startRound(room) {
     room.usedPrompts.push(...chosen);
     return chosen;
   };
+  // The host's type of questions. Cheeky mixes the savage ones with the originals; adults only
+  // is rude throughout, moving on to the savage ones if a long game uses those up.
+  const style = room.settings.style;
+  const classics = { PROMPTS, NAMED, PAIRS, DOUBLES };
+  const ask = (kind, n) => {
+    if (style === 'sweet') return unused(classics[kind], n);
+    const left = (list) => list.filter((q) => !room.usedPrompts.includes(q)).length;
+    const [first, second] = style === 'adult' ? [ADULT[kind], CHEEKY[kind]] : [CHEEKY[kind], classics[kind]];
+    let some = n;
+    if (style !== 'adult') some = Array.from({ length: n }).filter(() => crypto.randomInt(5) < 3).length;
+    some = Math.min(some, left(first));
+    if (n - some > left(second)) {
+      // Everything has been asked: start again with this kind.
+      room.usedPrompts = room.usedPrompts.filter((q) => !first.includes(q) && !second.includes(q));
+      some = Math.min(style === 'adult' ? n : some, first.length);
+    }
+    return [...unused(first, some), ...unused(second, n - some)];
+  };
   const aboutUs = Math.ceil(count / 2);
   const people = room.players.flatMap(peopleOf);
   const children = childrenOf(room);
@@ -459,11 +488,11 @@ function startRound(room) {
   for (const [name, role] of Object.entries(rolesOf(room))) (family[role] = family[role] || []).push(name);
   const relations = (q) => (q.match(/\{(?!name|other)\w+\}/g) || []).map((t) => t.slice(1, -1));
   const askable = FAMILY.filter((q) => relations(q).every((r) => family[r]));
-  const kin = Math.min(askable.length, aboutUs >= 4 ? 2 : aboutUs >= 2 ? 1 : 0, aboutUs - pairs);
+  const kin = style === 'adult' ? 0 : Math.min(askable.length, aboutUs >= 4 ? 2 : aboutUs >= 2 ? 1 : 0, aboutUs - pairs);
   const fill = (q) => {
     let text = q;
     for (const r of relations(q)) text = text.split(`{${r}}`).join(pick(family[r]));
-    if (PROMPTS.includes(q)) {
+    if (!/\{/.test(q)) {
       for (const [word, role] of Object.entries(RELATIVES)) {
         if (family[role]) text = text.replace(new RegExp(`\\b${word}\\b`, 'g'), pick(family[role]).replace(/\$/g, '$$$$'));
       }
@@ -478,11 +507,11 @@ function startRound(room) {
   // The wording without names is kept beside each question: it is what Small-E learns from.
   const list = shuffle([
     ...theirs.map((a) => ({ q: a.text, by: a.by })),
-    ...[...unused(PAIRS, pairs),
+    ...[...ask('PAIRS', pairs),
     ...unused(askable, kin),
-    ...unused(NAMED, aboutUs - pairs - kin),
-    ...unused(DOUBLES, doubles),
-    ...unused(PROMPTS, count - aboutUs - doubles)].map((q) => ({ q, by: null }))
+    ...ask('NAMED', aboutUs - pairs - kin),
+    ...ask('DOUBLES', doubles),
+    ...ask('PROMPTS', count - aboutUs - doubles)].map((q) => ({ q, by: null }))
   ]);
   room.templates = list.map((x) => x.q);
   room.questionBy = list.map((x) => x.by);
@@ -631,8 +660,10 @@ function applySettings(room, s) {
   if (Number.isInteger(rounds) && rounds >= 1 && rounds <= 10) out.rounds = rounds;
   if (ALLOWED.questions.includes(Number(s.questions))) out.questions = Number(s.questions);
   if (ALLOWED.timer.includes(Number(s.timer))) out.timer = Number(s.timer);
+  if (STYLES.includes(s.style)) out.style = s.style;
   if (typeof s.robot === 'boolean') out.robot = s.robot;
   room.settings = out;
+  keepClean(room);
 }
 
 // ---------- messages from devices ----------
@@ -683,6 +714,7 @@ function onMessage(ws, m) {
     const player = newPlayer(cleanName(m.name, room));
     room.players.push(player);
     describe(player, m, room);
+    keepClean(room);
     return attach(ws, room, player);
   }
 
@@ -748,6 +780,7 @@ function onMessage(ws, m) {
         const name = cleanName(m.name, room);
         player.mates.push(name);
         player.mateAges[name] = cleanAge(m.age);
+        keepClean(room);
       }
       return broadcast(room);
     case 'kick': {
@@ -865,6 +898,7 @@ function loadGames() {
     if (room.touched < Date.now() - ROOM_IDLE_MS) continue;
     room.done = new Set(room.done);
     if (!ALLOWED.timer.includes(room.settings.timer)) room.settings.timer = DEFAULTS.timer;
+    if (!STYLES.includes(room.settings.style)) room.settings.style = DEFAULTS.style;
     rooms.set(room.code, room);
     // Nobody loses thinking time to a restart.
     if (room.phase === 'reveal') room.timer = setTimeout(() => beginPlaying(room), REVEAL_MS);

@@ -4,7 +4,9 @@ const assert = require('node:assert');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const WebSocket = require('ws');
-const { PROMPTS, ROBOT_ANSWERS } = require('../prompts');
+const { ROBOT_ANSWERS } = require('../prompts');
+const { CHEEKY, ADULT, RUDE } = require('../styles');
+const PROMPTS = [...require('../prompts').PROMPTS, ...CHEEKY.PROMPTS];
 
 const gaps = (q) => (q.match(/_{4,}/g) || []).length;
 
@@ -737,6 +739,74 @@ test('a question moves on by itself when the time is up', async () => {
     assert.strictEqual(mam.state.ask, 0);
     await mam.until((s) => s.ask === 1);
     mam.ws.close();
+  } finally {
+    server.kill();
+  }
+});
+
+test('the host picks the type of questions, and the rude ones are never asked with a child playing', async () => {
+  const port = PORT + 10;
+  const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+    env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'inherit'] });
+  await new Promise((resolve) => server.stdout.once('data', resolve));
+  // A question as it was written, before the names went in.
+  const asWritten = (list, q) => list.some((t) => new RegExp('^' + t.split(/\{\w+\}/).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.+') + '$')
+    .test(q) || t.replace(/\b(Dad|Mum|Nan)\b/g, 'X') === q.replace(/\b(Dad|Mum|Nan|Kev|Jo)\b/g, 'X'));
+  const all = (s) => Object.values(s).flat();
+  try {
+    const kev = device(port);
+    const jo = device(port);
+    await Promise.all([kev.open, jo.open]);
+    kev.send({ t: 'create', name: 'Kev' });
+    const { code } = await kev.until((s) => s.phase === 'lobby');
+    assert.strictEqual(kev.state.settings.style, 'cheeky');
+    kev.send({ t: 'settings', settings: { style: 'filthy' } });
+    kev.send({ t: 'settings', settings: { style: 'adult', rounds: 10, questions: 10 } });
+    await kev.until((s) => s.settings.style === 'adult');
+    // A child arriving, on any device, puts it back.
+    jo.send({ t: 'join', code, name: 'Jo', mates: [{ name: 'Lydia', age: 8 }] });
+    await kev.until((s) => s.players.length === 3 && s.settings.style === 'cheeky');
+    assert.ok(kev.state.childIn);
+    kev.send({ t: 'settings', settings: { style: 'adult' } });
+    jo.send({ t: 'settings', settings: { style: 'adult' } });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.strictEqual(kev.state.settings.style, 'cheeky');
+    jo.send({ t: 'removeMate', name: 'Lydia' });
+    await kev.until((s) => !s.childIn);
+    kev.send({ t: 'settings', settings: { style: 'adult' } });
+    await kev.until((s) => s.settings.style === 'adult');
+    jo.send({ t: 'addMate', name: 'Sam', age: 12 });
+    await kev.until((s) => s.settings.style === 'cheeky');
+    jo.send({ t: 'removeMate', name: 'Sam' });
+    await kev.until((s) => !s.childIn);
+
+    for (const style of ['adult', 'cheeky', 'sweet']) {
+      kev.send({ t: 'settings', settings: { style, rounds: 1, questions: 10 } });
+      await kev.until((s) => s.settings.style === style);
+      kev.send({ t: 'start' });
+      kev.send({ t: 'next' });
+      const round = await kev.until((s) => s.phase === 'playing');
+      assert.strictEqual(round.questions.length, 10);
+      assert.strictEqual(new Set(round.questions).size, 10);
+      const rude = round.questions.filter((q) => asWritten(all(ADULT), q)).length;
+      assert.strictEqual(rude, style === 'adult' ? 10 : 0, style + ': ' + round.questions.join(' | '));
+      if (style === 'sweet') assert.ok(!round.questions.some((q) => asWritten(all(CHEEKY), q)));
+      finishRound(kev);
+      while (kev.state.phase !== 'lobby') {
+        const was = JSON.stringify([kev.state.phase, kev.state.q, kev.state.stage, kev.state.revealed, kev.state.finale]);
+        if (kev.state.stage === 'vote') {
+          for (const d of [kev, jo]) {
+            await d.until((s) => s.stage === 'vote' && s.q === kev.state.q);
+            d.state.cards.forEach((_, card) => d.send({ t: 'rate', card, stars: 3 }));
+          }
+          await kev.until((s) => s.allScored);
+          if (style !== 'adult') assert.ok(!kev.state.cards.some((c) => Object.values(RUDE).flat().includes(c.text)));
+        }
+        kev.send({ t: 'next' });
+        await kev.until((s) => JSON.stringify([s.phase, s.q, s.stage, s.revealed, s.finale]) !== was);
+      }
+    }
+    for (const d of [kev, jo]) d.ws.close();
   } finally {
     server.kill();
   }

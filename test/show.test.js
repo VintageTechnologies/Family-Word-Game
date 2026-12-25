@@ -26,7 +26,8 @@ test('Small-E reacts to a win and a loss and preserves names literally', () => {
 });
 
 test('all two-gap templates have at least two matched comedy pairs', () => {
-  for (const q of DOUBLES) {
+  const { CHEEKY, ADULT } = require('../styles');
+  for (const q of [...DOUBLES, ...CHEEKY.DOUBLES, ...ADULT.DOUBLES]) {
     const options = materialFor(q, []);
     assert.ok(options.length >= 2, q);
     for (const pair of options) {
@@ -37,4 +38,13 @@ test('all two-gap templates have at least two matched comedy pairs', () => {
       }
     }
   }
+});
+
+test('every opening line is shown once before any repeats', () => {
+  let seen = null;
+  const first = [];
+  for (let i = 0; i < 41; i++) { const next = show.nextWelcome(seen); seen = next.seen; first.push(next.line); }
+  assert.equal(new Set(first.slice(0, 40)).size, 40);
+  assert.notEqual(first[40], first[39]);
+  assert.equal(show.say('signature', { ...state, showSeed: 3 }).line, 'May the funniest human come second.');
 });

@@ -8,7 +8,7 @@ The agreed specification is in [SPEC.md](SPEC.md).
 
 - Create a game and join by four-letter code or shared link, no sign-up
 - Up to 16 players, each on their own device
-- Host settings: rounds, questions a round and timer
+- Host settings: rounds, questions a round, timer and type of questions (sweet, cheeky, or rude for adults only, locked while a child is playing)
 - Rules explained on every device before the game starts
 - Funny questions, about half of them about the people playing ("Something Mam would say in the kitchen")
 - Everyone on the same question together, 30 seconds at most, moving on as soon as everybody has answered or passed

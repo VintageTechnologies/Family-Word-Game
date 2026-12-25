@@ -277,7 +277,16 @@
     }).catch(() => {});
   }
 
-  let greeting = SmallEShow.welcome;
+  // A different opening line each time, remembered so that none repeats until all have been seen.
+  const WELCOMES = 'fvf-welcomes';
+  let heard = read(WELCOMES);
+  function nextGreeting() {
+    const { line, seen } = SmallEShow.nextWelcome(heard);
+    heard = seen;
+    write(WELCOMES, seen);
+    return line;
+  }
+  let greeting = nextGreeting();
   function home() {
     const locked = pending ? ' disabled' : '';
     const status = pending ? (pending.t === 'join' ? 'Joining…' : 'Creating…') : '';
@@ -474,6 +483,8 @@
       </div>`;
   }
 
+  const rudeNote = () => (state.settings.style === 'adult' ? '<p class="votehint">🔞 Rude questions. Over-18s only.</p>' : '');
+
   function lobby() {
     const s = state.settings;
     const host = isHost();
@@ -491,6 +502,11 @@
             <select id="s-timer" data-set="timer">
               ${[15, 20, 30].map((n) => option(n, n + ' seconds', s.timer)).join('')}${option(0, 'No limit', s.timer)}
             </select></div>
+          <div class="wide"><label for="s-style">Type of questions</label>
+            <select id="s-style" data-set="style">
+              ${option('sweet', 'Silly and sweet', s.style)}${option('cheeky', 'Cheeky and savage', s.style)}<option value="adult"${s.style === 'adult' ? ' selected' : ''}${state.childIn ? ' disabled' : ''}>🔞 Rude, adults only (18+)</option>
+            </select>
+            ${state.childIn ? '<p class="muted hint">The rude ones are locked while a child is playing.</p>' : ''}</div>
           <label class="check wide"><input type="checkbox" data-set="robot"${s.robot ? ' checked' : ''}> Small-E plays too, with his own answers and score</label>
         </div>
       </div>
@@ -499,6 +515,7 @@
     return `
       <h1 class="title">Waiting room</h1>
       ${quip('lobby')}
+      ${rudeNote()}
       <div class="card">
         <div class="roomcode"><small>Share your room code</small>${esc(state.code)}</div>
         <button class="ghost gap" data-act="share">Share the link</button>
@@ -529,7 +546,7 @@
     return `
       <div class="reveal">
         <h1 class="title">Round ${state.round} of ${state.settings.rounds}</h1>
-        ${quip('countdown')}
+        ${quip(state.round === 1 ? 'signature' : 'countdown')}
         <div class="count" id="count">3</div>
       </div>`;
   }
@@ -549,6 +566,7 @@
     return `
       <h1 class="title">How to play</h1>
       ${quip('rules')}
+      ${rudeNote()}
       <div class="card">
         <ol class="rules">
           <li><strong>Be the funniest.</strong> There are no right answers. The aim is to make everyone else laugh.</li>
@@ -963,7 +981,7 @@
       render();
     },
     quip(btn) {
-      greeting = SmallEShow.nextWelcome(greeting);
+      greeting = nextGreeting();
       btn.textContent = greeting;
     },
     toJoin() {
@@ -1146,7 +1164,8 @@
     if (el.dataset.age) { const [data, , age] = forms[el.dataset.age]; data[age] = el.value; if (error) { error = ''; render(); } return; }
     if ('youngest' in el.dataset) { send({ t: 'youngest', name: el.value }); return; }
     if (!el.matches('[data-set]')) return;
-    const value = el.type === 'checkbox' ? el.checked : Number(el.value);
+    if (el.dataset.set === 'style' && el.value === 'adult' && !confirm('These questions are rude. Is everyone playing 18 or over?')) return render();
+    const value = el.type === 'checkbox' ? el.checked : el.dataset.set === 'style' ? el.value : Number(el.value);
     send({ t: 'settings', settings: { [el.dataset.set]: value } });
   });
 
