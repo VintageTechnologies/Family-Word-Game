@@ -1,0 +1,53 @@
+<!doctype html><html lang="en-GB"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
+<title>Room visits · Fun Vs Fam</title>
+<style>
+body{margin:5vw auto;padding:0 5vw;max-width:1080px;background:#031039;color:#eefaff;font:17px/1.5 system-ui}
+strong,a,small{color:#67eeff}h1{margin:.2em 0}input,button{font:inherit;padding:12px;border:0;border-radius:12px;max-width:90%;margin:4px 0}
+button{background:#60ebff;color:#031039;font-weight:bold}section{overflow:auto}
+table{width:100%;white-space:nowrap;text-align:left;border-collapse:collapse}
+td,th{padding:10px;border-bottom:1px solid #26477e}th{color:#90eeff}
+#summary{font-weight:bold;background:#0c2660;border-radius:14px;padding:16px}
+</style>
+<small>FUN VS FAM · OWNER</small><h1>Room visits</h1>
+<form><input type="password" required placeholder="Owner key" aria-label="Owner key" autocomplete="off">
+<button>View visits</button></form>
+<p role="status"></p>
+<main hidden><button id="refresh">Refresh</button> <button id="lock">Lock</button>
+<p>Last 30 days, up to 10,000 entries. UK time. One entry per device joining or creating a room. Connected time includes the lobby and excludes offline gaps.</p>
+<input type="search" placeholder="Filter nickname or town" aria-label="Filter nickname or town">
+<p id="summary"></p>
+<section><table><thead><tr><th>Nickname</th><th>Visits by name</th><th>Approx. town</th><th>Entry</th><th>Joined</th><th>Disconnected</th><th>Duration</th><th>Reconnects</th></tr></thead><tbody></tbody></table></section>
+<p>Nicknames can repeat. Solo adult entries include nicknames and estimated towns where available. Mobile networks and VPNs can show another town. <a href="https://db-ip.com">IP Geolocation by DB-IP</a> · City Lite, June 2026</p></main>
+<script>
+const get=s=>document.querySelector(s), form=get('form'), main=get('main'), search=get('[type=search]');
+let data=[];
+const clock=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const duration=ms=>Math.floor(ms/3600000)+'h '+Math.floor(ms/60000)%60+'m '+Math.floor(ms/1000)%60+'s';
+function render(){
+  const q=search.value.toLowerCase().trim();
+  const rows=data.filter(r=>(r.name+' '+r.city).toLowerCase().includes(q));
+  const sum=rows.reduce((a,r)=>a+r.ms,0);
+  get('#summary').textContent=rows.length+' visits · '+rows.filter(r=>r.online).length+' connected · '+duration(sum)+' total · '+duration(sum/(rows.length||1))+' average';
+  const body=get('tbody');body.replaceChildren();
+  const counts=new Map(); for(const r of rows) counts.set(r.name,(counts.get(r.name)||0)+1);
+  for(const r of rows){
+    const row=body.insertRow();
+    for(const s of [r.name||'Anonymous',r.name?counts.get(r.name):"—",r.city||'—',r.type,clock.format(r.first),r.online?'Live':clock.format(r.last),duration(r.ms),r.resumes]) row.insertCell().textContent=s;
+  }
+}
+async function load(e){
+  e.preventDefault();
+  const status=get('[role=status]');
+  status.textContent='Loading…';
+  try{
+    const res=await fetch('/api/visits',{method:'POST',headers:{Authorization:'Bearer '+get('[type=password]').value.trim()}});
+    if(!res.ok) throw Error(res.status===403?'Check the owner key.':'Report unavailable.');
+    data=await res.json();render();main.hidden=false;form.hidden=true;status.textContent='';
+  }catch(err){status.textContent=err.message;main.hidden=true;form.hidden=false}
+}
+form.onsubmit=load;get('#refresh').onclick=load;search.oninput=render;
+get('#lock').onclick=()=>location.reload();
+addEventListener('pagehide',()=>{form.reset();data=[];render();main.hidden=true;form.hidden=false});
+</script></html>

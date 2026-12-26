@@ -48,3 +48,9 @@ Then open http://localhost:3000. Run the checks with `npm test`.
 ## Hosting
 
 The game is a single Node server (`server.js`) that serves the pages in `public/` and keeps devices in sync over a WebSocket. It listens on the `PORT` environment variable and is deployed on Railway from `main`. Games are held in memory, so a redeploy ends any game in progress.
+
+## Owner visit report
+
+Open /visits.html and use VISITS_KEY from the game service in Railway (random, at least 24 characters). Keep it private. Without it the API fails closed. DATA_DIR holds visits.json. The rolling window is 30 days or 10,000 device entries, whichever comes first. Offline time is excluded. A disconnected phone can take until the heartbeat timeout to register. A resume reuses the earlier entry. A fresh join starts another. Nicknames are self-reported and cannot identify unique people.
+
+The join screen explains the recording. Only unshared adult entries include a nickname and approximate IP-derived city. No addresses, coordinates, answers or room codes in the report. Age selection is self-declared. Forwarded addresses and network estimates can be wrong. IP Geolocation by DB-IP (https://db-ip.com, City Lite, CC BY 4.0). The packaged June 2026 snapshot is frozen, so replace it with a maintained source for future updates.
