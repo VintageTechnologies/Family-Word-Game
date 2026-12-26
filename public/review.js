@@ -1,10 +1,12 @@
 'use strict';
 const $=s=>document.querySelector(s), el=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n};
-let cards=[],removed=[],kind='question',busy=false,timer;
+let token='',cards=[],removed=[],kind='question',busy=false,timer;
 const form=$('form'),main=$('main'),tiles=$('#tiles'),toast=$('aside'),undo=$('#undo');
 async function api(body){
-  const res=await fetch('/api/review',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',Authorization:'Bearer '+$('input[type=password]').value.trim()},body:JSON.stringify(body)});
-  if(!res.ok)throw Error(res.status===403?'Check the owner key.':'Refresh to check what saved.');
+  const res=await fetch('/api/review',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(token||$('input[type=password]').value.trim())},body:JSON.stringify(body)});
+  if(res.status===429)throw Error('Too many attempts. Try again in 15 minutes.');
+  if(res.status===403)throw Error(token?'Session expired. Reload and enter your PIN.':'Check your PIN or owner key.');
+  if(!res.ok)throw Error('Refresh to check what saved.');
   return res.json();
 }
 function tell(text,revert){
@@ -87,7 +89,7 @@ function render(){
 form.onsubmit=async e=>{
   e.preventDefault();form.querySelector('button').disabled=true;
   try{
-    const data=await api({action:'list'});cards=data.cards;removed=data.removed;
+    let data=await api({action:'list'});if(data.token){token=data.token;form.reset();data=await api({action:'list'})}cards=data.cards;removed=data.removed;
     cards.sort((a,b)=>b.bored-a.bored).forEach((c,i)=>c.index=i);
     form.hidden=true;main.hidden=false;render();
   }catch(err){$('#error').textContent=err.message}
@@ -99,6 +101,6 @@ $('#export').onclick=()=>{
   const a=el('a','');a.href=URL.createObjectURL(new Blob([JSON.stringify(removed)],{type:'application/json'}));
   a.download='fun-vs-fam-cuts.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
 };
-function lock(){form.reset();form.hidden=false;main.hidden=true;cards=[];removed=[];tiles.replaceChildren();toast.hidden=true;undo.onclick=null;$('#search').value=''}
+function lock(){token='';form.reset();form.hidden=false;main.hidden=true;cards=[];removed=[];tiles.replaceChildren();toast.hidden=true;undo.onclick=null;$('#search').value=''}
 $('#lock').onclick=()=>location.reload();
 addEventListener('pagehide',lock);

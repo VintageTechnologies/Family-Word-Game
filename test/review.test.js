@@ -26,3 +26,21 @@ test('owner decisions remove shared prompts, stock and learning, persist and und
   const code="const deck=require('./review')(process.argv[1]); if(deck.allowed('Competitive queueing')||!deck.run({action:'list'}).cards.some(c=>c.kept))process.exit(1)";
   require('node:child_process').execFileSync(process.execPath,['-e',code,dir],{cwd:require('path').join(__dirname,'..')});
 });
+
+test('review PIN exchanges for editor access only, with a guess limit and owner fallback',async t=>{
+  const previous=process.env.REVIEW_PIN,old=process.env.VISITS_KEY;
+  process.env.REVIEW_PIN='4823';process.env.VISITS_KEY='a'.repeat(32);
+  const deck=make(),visits=require('../visits')();
+  const server=require('http').createServer((req,res)=>(req.url==='/report'?visits:deck).serve(req,res));
+  t.after(()=>{server.close(); for(const [key,val] of [['REVIEW_PIN',previous],['VISITS_KEY',old]])if(val===undefined) delete process.env[key];else process.env[key]=val});
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const post=(key,path='/')=>fetch('http://127.0.0.1:'+server.address().port+path,{method:'POST',headers:{Authorization:'Bearer '+key},body:'{"action":"list"}'});
+  const {token}=await (await post(process.env.REVIEW_PIN)).json();
+  assert.equal(token.length,64);
+  assert.equal((await post(token,'/report')).status,403);
+  assert.equal((await post(process.env.REVIEW_PIN,'/report')).status,403);
+  for(let i=0;i<5;i++)assert.equal((await post('0000')).status,403);
+  assert.equal((await post(process.env.REVIEW_PIN)).status,429);
+  assert.ok((await (await post(token)).json()).cards.length);
+  assert.ok((await (await post(process.env.VISITS_KEY)).json()).cards.length);
+});
