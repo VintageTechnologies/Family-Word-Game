@@ -338,7 +338,7 @@ test('Small-E plays as a competitor, and half a two-gap answer is a pass', async
     dad.send({ t: 'join', code, name: 'small-e' }); // nobody else can be Small-E
     assert.match((await no).msg, /only one Small-E/);
     dad.send({ t: 'join', code, name: 'small-e 2' });
-    const lobby = await mam.until((s) => s.players.length === 3);
+    const lobby = await mam.until((s) => s.players.length === 3 && s.players.filter(p=>p.robot).length === 1);
     assert.deepStrictEqual(lobby.players.map((p) => p.label), ['Mam', 'small-e 2', 'Small-E']);
     assert.ok(lobby.players[2].robot && lobby.settings.robot, 'Small-E plays by default, last in the list');
     assert.deepStrictEqual(await status(), { games: 1, inPlay: 0, devices: 2 });
@@ -751,7 +751,7 @@ test('everybody is described by who they are to the youngest player', async () =
   }
 });
 
-test('a round ends by itself when the time is up', async () => {
+test('solo practice expires on the timer, votes and scores three competitors', async () => {
   const port = PORT + 9;
   const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
     env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'inherit'] });
@@ -760,7 +760,7 @@ test('a round ends by itself when the time is up', async () => {
     const mam = device(port);
     await mam.open;
     mam.send({ t: 'create', name: 'Mam' });
-    mam.send({ t: 'settings', settings: { questions: 3, timer: 15 } });
+    mam.send({ t: 'settings', settings: { rounds: 1, questions: 3, timer: 15 } });
     mam.send({ t: 'settings', settings: { timer: 90 } }); // longer than is allowed
     await mam.until((s) => s.settings && s.settings.timer === 15);
     mam.send({ t: 'start' });
@@ -770,7 +770,18 @@ test('a round ends by itself when the time is up', async () => {
     await new Promise((resolve) => setTimeout(resolve, first.endsAt - Date.now() - 1000));
     assert.strictEqual(mam.state.phase, 'playing');
     await mam.until((s) => s.phase === 'review');
-    assert.strictEqual(mam.state.cards.length, 2);
+    assert.strictEqual(mam.state.cards.length, 3);
+    assert.equal(mam.state.players.filter(p=>p.robot).length,2);
+    for(let q=0;q<3;q++){
+      const review=await mam.until(s=>s.q===q && s.stage==='reveal');
+      for(const card of review.cards) mam.send({t:'next'});
+      await everyoneVotes([mam]);
+      await mam.until(s=>s.stage==='winner');
+      mam.send({t:'next'});
+    }
+    const scores=await mam.until(s=>s.phase==='results');
+    assert.ok(scores.players.every(p=>p.score>0));
+    assert.equal(scores.players.reduce((n,p)=>n+p.score,0),48); // 15 then two passes worth 11 and 22
     mam.ws.close();
   } finally {
     server.kill();

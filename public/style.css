@@ -192,7 +192,7 @@ body::after {
 }
 #app {max-width:680px}
 .card,.topbar,button:not(.badge),.letter {
-  border:3px solid #ffd259; box-shadow:var(--rim);
+  border:3px solid #5edfff; box-shadow:var(--rim);
 }
 .card,.topbar { background:linear-gradient(150deg,#fffdf6,#fff1ed); }
 h1,h2,.question label,.letter,.count,button:not(.badge) {font-family:var(--book)}
@@ -206,7 +206,7 @@ button.ghost,button.yellow,.board li.first,.players li.you {
 button:not(:disabled):active {filter:brightness(.9)}
 button:focus-visible,input:focus-visible,select:focus-visible { outline:4px solid #119ae9; outline-offset:2px }
 .title,.winner,.tagline,.reveal .count {
-  color:#fff4b4; text-shadow:0 2px 1px #351052,0 0 8px #0d0747;
+  color:#affaff; text-shadow:0 2px 1px #351052,0 0 8px #0d0747;
   overflow-wrap:anywhere;
 }
 .tagline {color:white;opacity:1;background:#141265db;border-radius:24px;padding:8px}
@@ -252,13 +252,13 @@ input {scroll-margin-block:100px}
   gap:clamp(8px,1.6dvh,22px);container-type:inline-size;
 }
 .host {
-  color:#ffedaa;text-align:center;font-weight:900;background:#071b52;
-  padding:5px 20px;border:2px solid #ffcf56;border-radius:50px;
+  color:#bcf8ff;text-align:center;font-weight:900;background:#071b52;
+  padding:5px 20px;border:2px solid #5bdfff;border-radius:50px;
   font-size:clamp(15px,4.25cqw,26px);
 }
 .entry input[type=text],.doors span {
-  background:linear-gradient(#fffdf4,#ffe7b4);color:#10244e;
-  border:3px solid #ffca52;box-shadow:var(--rim);border-radius:40px;
+  background:#f1fcff;color:#10244e;
+  border:3px solid #80eaff;box-shadow:var(--rim);border-radius:40px;
   text-align:center;font:bold clamp(18px,5cqw,30px) var(--book);
 }
 .entry input[type=text] {width:93%;padding:6px 12px;min-height:clamp(46px,7.3dvh,80px)}
@@ -357,11 +357,11 @@ input {scroll-margin-block:100px}
 .title,.winner {font-size:clamp(1.9rem,6vw,3rem);letter-spacing:-.035em;margin:12px auto 20px}
 .title::after,.winner::after {
   content:"";display:block;margin:12px auto 0;width:55%;height:4px;
-  background:linear-gradient(90deg,transparent,#ffc44f,#fff3c3,#ffc44f,transparent);
+  background:linear-gradient(90deg,transparent,#17cfff,#defdff,#17cfff,transparent);
 }
 .quip {max-width:580px;margin:0 auto 14px}
-.quip p {background:#fff7dd;border:2px solid #ffcd65;box-shadow:0 4px 0 #44225266;text-align:left;font-size:clamp(16px,2.8vw,21px);line-height:1.25}
-.quip p::before {border-right-color:#ffcd65;left:-11px}
+.quip p {background:#fff7dd;border:2px solid #4bd9ff;box-shadow:0 4px 0 #44225266;text-align:left;font-size:clamp(16px,2.8vw,21px);line-height:1.25}
+.quip p::before {border-right-color:#4bd9ff;left:-11px}
 .quip b,.cue,.roomcode small {display:block;color:#284ca1;font:900 .72em/1.45 var(--book);letter-spacing:.12em;text-transform:uppercase}
 .quip b {margin-bottom:4px}
 .roomcode small {font-size:14px}
@@ -375,7 +375,7 @@ input {scroll-margin-block:100px}
 input[type=text],select {border:2px solid #adaacf;box-shadow:inset 0 3px 5px #1a165211}
 button.green,button.pink {background:linear-gradient(#1777d8,#113181);text-shadow:0 2px #003477}
 button[data-act=start],button[data-act=next],button[data-act=sendIt] {
-  background:linear-gradient(#ffe98c,#ffc02f);color:#211342;text-shadow:none;
+  background:linear-gradient(#98faff,#26d9ff);color:#211342;text-shadow:none;
 }
 .question progress {width:100%;height:8px;display:block;margin:8px 0 18px;accent-color:#2363ce}
 .question label {letter-spacing:-.025em;overflow-wrap:anywhere}
@@ -531,7 +531,7 @@ details[open]>summary::before {content:"▾"}
 [data-phase=home] h1 {width:min(100%,60svh,760px)}
 .entry {gap:clamp(5px,1.2svh,16px);width:min(92%,60svh,700px)}
 .entry button.host {
-  background:#071b52;color:#ffedaa;border:2px solid #ffcf56;
+  background:#071b52;color:#bcf8ff;border:2px solid #5bdfff;
   box-shadow:none;text-shadow:none;min-height:44px;width:auto;
   padding:4px 15px;font-size:clamp(15px,4.25cqw,24px)
 }
@@ -559,14 +559,14 @@ details[open]>summary::before {content:"▾"}
 .whoami {width:93%}
 .whoami .grown {margin:0}
 .whoami button,.enter .grown button {min-height:46px;padding:4px;font-size:clamp(15px,4.2cqw,22px)}
-/* the joining form is blue: only the boxes you fill in are cream */
+/* the joining form is blue: ice-white fields show where to type */
 .card.enter,.enter .mates li {background:#071b52}
 .enter,.enter h2,.enter label,.enter .muted,.enter .mates li {color:#fff}
-.enter h2 {color:#ffedaa}
-.enter .mates li {border:2px solid #ffcf56}
-.entry .grown button,.enter button.ghost {background:#0b2468;color:#ffedaa;border:2px solid #ffcf56;box-shadow:none;text-shadow:none}
-.entry .grown button[aria-pressed=true],.enter .grown button[aria-pressed=true] {background:linear-gradient(#ffe98c,#ffbc28);color:#10244e}
-.enter input[type=text],.enter select {background:linear-gradient(#fffdf4,#ffe7b4);color:#10244e;border:3px solid #ffca52}
+.enter h2 {color:#bcf8ff}
+.enter .mates li {border:2px solid #5bdfff}
+.entry .grown button,.enter button.ghost {background:#0b2468;color:#bcf8ff;border:2px solid #5bdfff;box-shadow:none;text-shadow:none}
+.entry .grown button[aria-pressed=true],.enter .grown button[aria-pressed=true] {background:linear-gradient(#98faff,#26d9ff);color:#10244e}
+.enter input[type=text],.enter select {background:#f1fcff;color:#10244e;border:3px solid #80eaff}
 .enter .error {background:#fff;color:#a31a38;padding:6px 14px;border-radius:16px}
 /* on the Home Screen the arch runs to the very top, so it needs no fade behind the clock */
 @media(display-mode:standalone){body::after {display:none}}
@@ -585,7 +585,7 @@ details[open]>summary::before {content:"▾"}
 .acard.big .atext {font-size:clamp(1.5rem,6.4vw,2.3rem)}
 .acard.back.big span {width:84px;height:84px;font-size:2.6rem}
 .readout.mini {font-size:1.25rem;margin:6px 0;overflow-wrap:anywhere}
-.enter h3 {color:#ffedaa}
+.enter h3 {color:#bcf8ff}
 .enter .agepick {margin-top:10px}
 
 /* a switch for each pack */
@@ -606,28 +606,27 @@ details[open]>summary::before {content:"▾"}
 .binned {margin:0 0 6px;font-weight:900;color:#b3123a}
 
 
-/* ---- Blue throughout: navy panels, white writing, gold rims. Gold buttons are the main thing to
-   tap and blue ones everything else. Only boxes to type in are cream. ---- */
+/* Electric blue stage. Keep player colours and alerts independent. */
 :root {
-  --ink:#fff; --soft:#cfdcff; --purple:#ffdf80; --green:#9df5bf; --red:#ffc0c8; --grey:#ffca52;
+  --ink:#fff; --soft:#cfdcff; --purple:#8af1ff; --green:#9df5bf; --red:#ffc0c8; --grey:#80eaff;
   --dark:#0b1a45; --panel:linear-gradient(160deg,#0f2a70,#071842); --tile:linear-gradient(#1c479f,#0f2c72);
-  --gold:linear-gradient(#ffe98c,#ffbc28); --cream:linear-gradient(#fffdf4,#ffe7b4);
-  --rim:0 0 0 2px #7a4210,0 5px 10px #00000055;
+  --action:linear-gradient(#98faff,#26d9ff); --field:#f1fcff;
+  --rim:0 0 0 2px #042461,0 5px 10px #00000055;
 }
-.card,.acard,.topbar,.quip p {background:var(--panel);color:#fff;border-color:#ffcf56}
+.card,.acard,.topbar,.quip p {background:var(--panel);color:#fff;border-color:#5bdfff}
 .card,.topbar {box-shadow:var(--rim)}
 .acard {box-shadow:0 4px 0 #04102e}
-.card h2,.roomcode,.quip b,.cue,.roomcode small {color:#ffdf80}
+.card h2,.roomcode,.quip b,.cue,.roomcode small {color:#8af1ff}
 .quip.shout strong,.ans {color:#ffd44d}
 .quip p {box-shadow:0 4px 0 #04102e}
-input[type=text],select,.gift textarea,.enter input[type=text],.enter select {background:var(--cream);color:var(--dark);border:3px solid #ffca52}
+input[type=text],select,.gift textarea,.enter input[type=text],.enter select {background:var(--field);color:var(--dark);border:3px solid #80eaff}
 input::placeholder,textarea::placeholder {color:#5a6684;opacity:1}
 button.ghost {background:var(--tile);color:#fff;text-shadow:none}
-button.green,button.pink,button.yellow {background:var(--gold);color:var(--dark);text-shadow:none}
-.question progress {appearance:none;-webkit-appearance:none;border:0;border-radius:9px;overflow:hidden;background:#31509b;accent-color:#ffc93f}
+button.green,button.pink,button.yellow {background:var(--action);color:var(--dark);text-shadow:none}
+.question progress {appearance:none;-webkit-appearance:none;border:0;border-radius:9px;overflow:hidden;background:#31509b;accent-color:#36daff}
 .question progress::-webkit-progress-bar {background:#31509b}
-.question progress::-webkit-progress-value {background:#ffc93f;border-radius:9px}
-.question progress::-moz-progress-bar {background:#ffc93f}
+.question progress::-webkit-progress-value {background:#36daff;border-radius:9px}
+.question progress::-moz-progress-bar {background:#36daff}
 
 .binned {color:#ffc0c8}
 
@@ -641,18 +640,18 @@ button.green,button.pink,button.yellow {background:var(--gold);color:var(--dark)
 .board li.first {border-color:#fff}
 .board .plus,.board li.first .plus {color:var(--dark);opacity:1}
 .board .name small {font-size:.75em;font-weight:900}
-.mates li,.enter .mates li {background:#0b2468;color:#fff;border:2px solid #ffcf56}
+.mates li,.enter .mates li {background:#0b2468;color:#fff;border:2px solid #5bdfff}
 
 /* scoring */
-.acard.win,.best {background:linear-gradient(160deg,#1d4fae,#123680);border:4px solid #ffcf56;box-shadow:0 0 22px #ffcf5688}
-.acard.win .by,.jokes .by {color:#ffdf80}
-.acard .tag {background:#ffdf80;color:var(--dark)}
+.acard.win,.best {background:linear-gradient(160deg,#1d4fae,#123680);border:4px solid #5bdfff;box-shadow:0 0 22px #5bdfff88}
+.acard.win .by,.jokes .by {color:#8af1ff}
+.acard .tag {background:#8af1ff;color:var(--dark)}
 
 /* switches and choices */
 .pack {background:var(--tile);color:#fff;border-color:#5c78c8}
-.pack[aria-checked=true] {background:linear-gradient(#14614b,#0b3d3d);border-color:#7ff0b0}
-.pack[aria-checked=true] i {background:#2fc777}
-.grown button[aria-pressed=true] {background:var(--gold);color:var(--dark)}
+.pack[aria-checked=true] {background:linear-gradient(#06568b,#082765);border-color:#56ecff}
+.pack[aria-checked=true] i {background:#00bde6}
+.grown button[aria-pressed=true] {background:var(--action);color:var(--dark)}
 .awards li {border-top-color:#ffffff33}
 .awards .icon {background:#1c479f}
 .entry .error,.enter .error {color:#a31a38}
@@ -663,21 +662,21 @@ button.green,button.pink,button.yellow {background:var(--gold);color:var(--dark)
 
 /* choosing who hosts next */
 .hosts {display:grid;gap:10px}
-.hosts button[aria-pressed=true] {background:var(--gold);color:var(--dark)}
+.hosts button[aria-pressed=true] {background:var(--action);color:var(--dark)}
 .hosts+.hint {margin-top:10px}
 .tagline {margin-bottom:14px}
 
 /* Small-E's guide */
 .tip {animation:tipin .35s cubic-bezier(.2,1.6,.4,1)}
 .tip>div {flex:1;min-width:0}
-.tip p {border:3px solid #ffd44d;box-shadow:0 0 18px #ffcf5688}
+.tip p {border:3px solid #ffd44d;box-shadow:0 0 18px #5bdfff88}
 .tip .row {margin-top:8px;gap:8px}
 .tip .row button {min-height:46px;padding:4px 10px;font-size:1rem}
 @keyframes tipin {from {transform:scale(.85);opacity:0} to {transform:none;opacity:1}}
 @media(prefers-reduced-motion:reduce){.tip {animation:none}}
 .wayout {gap:8px}
 button.notme {
-  width:auto;min-height:44px;padding:4px 16px;margin:-4px 0;border:0;background:#061742d9;color:#ffedaa;
+  width:auto;min-height:44px;padding:4px 16px;margin:-4px 0;border:0;background:#061742d9;color:#bcf8ff;
   box-shadow:none;font-size:clamp(14px,3.8cqw,20px);text-decoration:underline;
 }
 
@@ -691,16 +690,16 @@ button.dull:disabled {opacity:1;text-decoration:none}
 
 /* one tap to vote */
 button.acard.pick {
-  display:grid;place-items:center;gap:8px;min-height:84px;padding:16px 14px;border:3px solid #ffcf56;border-radius:20px;
+  display:grid;place-items:center;gap:8px;min-height:84px;padding:16px 14px;border:3px solid #5bdfff;border-radius:20px;
   background:var(--panel);color:#fff;font-size:1.25rem;text-shadow:none;
 }
-button.acard.pick.chosen {background:linear-gradient(160deg,#1d4fae,#123680);outline:4px solid #ffd44d;box-shadow:0 0 22px #ffcf5688}
+button.acard.pick.chosen {background:linear-gradient(160deg,#1d4fae,#123680);outline:4px solid #ffd44d;box-shadow:0 0 22px #5bdfff88}
 button.acard.pick:disabled {opacity:.75;border-color:#7f97d6;cursor:default}
 button.acard.pick .tag {margin:0}
 
 /* the funniest answer, a pause, then who wrote it */
 .crown {position:relative;min-height:66vh;min-height:66svh;display:grid;align-content:center;gap:16px;text-align:center;overflow:hidden;
-  padding:26px 16px;border:4px solid #ffcf56;border-radius:28px;background:radial-gradient(circle at 50% 35%,#2456bd,#071842 75%);box-shadow:0 0 34px #ffcf5699}
+  padding:26px 16px;border:4px solid #5bdfff;border-radius:28px;background:radial-gradient(circle at 50% 35%,#2456bd,#071842 75%);box-shadow:0 0 34px #5bdfff99}
 .crown .atext {font-size:clamp(1.7rem,7.6vw,3rem);font-weight:800;line-height:1.2;overflow-wrap:anywhere}
 .crown .author {margin:0;font:900 clamp(2.2rem,11vw,4.4rem)/1.05 var(--book);color:#ffd44d;overflow-wrap:anywhere;text-shadow:0 3px 0 #04102e}
 .crown .quip {text-align:left;margin:6px auto 0}
@@ -742,3 +741,19 @@ button.acard.pick:disabled:not(.chosen) .atext {opacity:.8}
 }
 .entry .doors span {box-shadow:0 -3px 0 #03245f}
 .entry :is(input,button):focus-visible {outline:3px solid white;outline-offset:3px}
+
+/* The same illuminated edges as the home menu. */
+.title,.roomcode {color:#b4fbff;text-shadow:0 2px 0 #053c91,0 0 16px #00cfff66}
+.card,.topbar {box-shadow:0 0 0 2px #042461,0 0 15px #02baff33}
+.quip p,.tip p {background:#051b47;border-color:#48ccff;box-shadow:0 4px 0 #031039}
+.quip p::after {border-right-color:#051b47}
+button:is(.green,.pink,.yellow):enabled,.enter .grown button[aria-pressed=true] {
+  border-color:#bffaff;box-shadow:0 3px 0 #006baf,0 0 14px #00ceff42
+}
+.enter #code::placeholder {opacity:1;color:#52628a}
+.enter button.ghost,button.ghost {background:#08245b;color:#fff;border-color:#428fc9}
+.enter .grown button.ghost[aria-pressed=true] {background:var(--action);color:#031943}
+button.acard.pick.chosen {outline-color:#69f4ff;box-shadow:0 0 20px #13cfff66}
+button.acard.pick .tag.place,.acard .tag {background:#80eeff;color:#04102e}
+.tip p,.enter h3 {color:#c6faff}
+.quip.shout strong,.ans {color:#91f6ff}
