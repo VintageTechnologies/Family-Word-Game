@@ -1,6 +1,13 @@
-# Fun Vs Fam — Specification Rev Z
+# Fun Vs Fam — Specification Rev AA
 
-Status: approved, 25 December 2026. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
+Status: Rev Z approved, 25 December 2026. Rev AA requested 26 December 2026 and built, awaiting the owner's check. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
+
+Changes from Rev Z, requested 26 December 2026. Where they differ from the lists below, these take precedence.
+
+- Cards coming up. In the waiting room every host can look through the questions for the game, one at a time, and swipe: left keeps a card, right bins it. A binned card never comes back in that room and another of the same kind takes its place. Only the host sees them, and the names go in when the game starts. The game then asks those questions in that order, with the finale last. Changing the pack, the rounds or the questions a round deals again.
+- One pack at a time. Choosing Kids, Adults, X-rated or Family switches the others off. This replaces "in any mixture" in Rev R. The server still accepts a mixture, so nothing else changes if this is reversed.
+- A score for every question, out of 100: how many of the people asked wrote an answer, less a share each time a host bins it, a player scraps it or somebody calls it boring. A question that has never come up counts as 70. High scores come up more often and low ones less; the rules for resting a question are unchanged. The owner's page at /review shows the master ranking, best or worst first, with the numbers behind each score.
+- New cards from key words. The host types a key word or two and Small-E writes ten new question cards with Claude (Anthropic). The host picks any number and they go to the front of the cards coming up. Only the key words and the pack are sent: no names, answers or room codes. A card may say {name}, which the game fills in, except with X-rated on. Cards that break a rule a machine can check (QUESTIONS.md 4, 5 and 7) are dropped before the host sees them. They are asked only in that room, are marked as written by Small-E, are ranked like the game's own, and are listed for the owner at /questions and under AI-made at /review. Cards written with Adults or X-rated on go if that pack is switched off or a child joins. Six lots an hour for a game and 150 a day in all (AI_DAILY_LIMIT). Needs ANTHROPIC_API_KEY on the game service; without it the host is told it is not switched on.
 
 Changes from Rev Y, requested 25 December 2026, after playing it.
 

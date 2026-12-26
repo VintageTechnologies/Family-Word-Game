@@ -16,3 +16,5 @@ The models: "What did I just sit on?", "You're a pilot. What shouldn't you say o
 The owner's questions (bank.js, and his later ones) and the short ones (short.js) are asked first; styles.js lists them as FIRST. The rest fill in when his have run out or have been played. Players do the sorting after that: questions that are passed, scrapped or called boring come up less.
 
 npm test checks 4, 5 and 7, and catches the commonest failures of 2 and 3. The rest need somebody to read them.
+
+Cards Small-E writes for a host from key words (ai.js) are given these criteria as their brief, and the machine checks for 4, 5 and 7 are run on every one before the host sees it. Nobody has read them, so they are asked only in the room that made them. To put a good one in a pack, the owner reads it and adds it to the source.

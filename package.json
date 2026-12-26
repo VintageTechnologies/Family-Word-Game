@@ -12,6 +12,7 @@
     "node": ">=18"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@ip-location-db/dbip-city-mmdb": "2.3.2026060513",
     "mmdb-lib": "3.0.5",
     "ws": "^8.18.0"

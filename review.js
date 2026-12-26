@@ -78,10 +78,18 @@ function review(dir) {
   }
   for(const c of cards.values()) if(decisions[c.id]==='remove') purge(c,false);
   function run({action,id,previous}) {
-    if(action==='list') return {cards:[...cards.values()].map(({refs,...c})=>({...c,
-      example:c.example && !removed('question',c.example)?c.example:undefined,
-      kept:decisions[c.id]==='keep', bored:c.kind==='question'?rated.summary()[c.text]?.bored||0:0})),
-      removed:Object.keys(decisions).filter(k=>decisions[k]==='remove')};
+    if(action==='list') {
+      // How each question has gone down, for the ranking: see rated.js for the score.
+      const stats=text=>{const n=rated.summary()[text]||{};return {score:rated.score(text),asked:n.asked||0,
+        wrote:n.wrote||0,could:n.could||0,cuts:n.cuts||0,scraps:n.scraps||0,bored:n.bored||0}};
+      const list=[...cards.values()].map(({refs,...c})=>({...c,
+        example:c.example && !removed('question',c.example)?c.example:undefined,
+        kept:decisions[c.id]==='keep', ...(c.kind==='question'?stats(c.text):{bored:0})}));
+      // The ones Small-E wrote for a host are ranked too. They belong to that game and cannot be cut here.
+      for(const [text,n] of Object.entries(rated.summary())) if(n.ai&&!cards.has(key('question',text)))
+        list.push({id:key('question',text),kind:'question',text,packs:['AI-made'],label:'Small-E',kept:false,fixed:true,...stats(text)});
+      return {cards:list,removed:Object.keys(decisions).filter(k=>decisions[k]==='remove')};
+    }
     const c=cards.get(id);
     if(!file) throw Error('Persistent storage required');
     if(typeof id!=='string'||!['keep','remove','undo'].includes(action)) throw Error('Invalid decision');

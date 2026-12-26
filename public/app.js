@@ -25,6 +25,9 @@
   let build = '';
   let whoSaidOpen = false;
   let news = '';            // the latest arrival
+  let peek = null;          // the host is looking through the cards coming up
+  let peekTimer = null;
+  let drag = null;          // a card being swiped
 
   // ---------- small helpers ----------
 
@@ -103,6 +106,10 @@
         // Anything typed while the connection was down goes up now.
         if (rejoined && m.phase === 'playing' && play.draft.some((t) => t)) sendAnswers();
         rejoined = false;
+      } else if (m.t === 'ideas') {
+        // Ten new cards from Small-E, for the host to choose from.
+        clearTimeout(peekTimer);
+        if (peek) { Object.assign(peek, { busy: false, cards: m.cards, picked: [], problem: m.problem, note: '' }); render(); }
       } else if (m.t === 'error') {
         answered();
         if (m.gone) leave(false);
@@ -526,19 +533,71 @@
   const rudeNote = () => (on('x') ? '<p class="votehint">🔥 X-rated is on: filthy and sweary. Over-18s only.</p>'
     : on('adult') ? '<p class="votehint">🔞 Adults is on: rude questions. Over-18s only.</p>' : '');
 
-  // A switch for each pack of questions and cards. They can be mixed.
+  // A choice of packs of questions and cards: one at a time.
   const PACKS = [['kids', '🧒 Kids', 'Brutal, but safe for everyone'], ['adult', '🔞 Adults', 'Rude, boozy and full of innuendo'],
     ['x', '🔥 X-rated', 'Filthy and sweary. Nobody gets named'], ['family', '🏠 Family', 'The original questions, for relatives']];
   const packsCard = () => `
       <div class="card">
         <h2>What's in the game?</h2>
-        <div class="packs">${PACKS.map(([k, name, about]) => `
-          <button class="pack" role="switch" data-act="pack" data-pack="${k}" aria-checked="${on(k)}"${state.childIn && ['adult', 'x'].includes(k) ? ' disabled' : ''}>
+        <div class="packs" role="radiogroup" aria-label="Pack">${PACKS.map(([k, name, about]) => `
+          <button class="pack" role="radio" data-act="pack" data-pack="${k}" aria-checked="${on(k)}"${state.childIn && ['adult', 'x'].includes(k) ? ' disabled' : ''}>
             <span><strong>${name}</strong><small>${about}</small></span><i aria-hidden="true"></i></button>`).join('')}</div>
-        <p class="muted hint" id="packnote">${state.childIn ? 'Adults and X-rated are locked while a child is playing.' : 'Switch on as many as you like.'}</p>
+        <p class="muted hint" id="packnote">${state.childIn ? 'Adults and X-rated are locked while a child is playing.' : 'One pack at a time. Tap another to change.'}</p>
       </div>`;
 
+  // A question as the host sees it before the game: the names go in when it is asked.
+  const blanks = (q) => esc(q).replace(/\{name\}/g, '<span class="slot">a player</span>').replace(/\{other\}/g, '<span class="slot">another player</span>')
+    .replace(/\{(\w+)\}/g, '<span class="slot">$1</span>').replace(/_{4,}/g, '<span class="blank"></span>');
+
+  // The host looks through the cards coming up, bins any, and has Small-E write new ones.
+  function deck() {
+    const cards = state.lineup || [];
+    const c = cards[peek.i];
+    const about = !c ? '' : c.finale ? 'The finale: double points' : c.ai ? 'Small-E wrote this one' : c.score === null ? 'Not played yet' : `Score ${c.score} out of 100`;
+    const pile = !state.drawn ? '<div class="card center"><p class="muted">Shuffling…</p></div>' : c ? `
+      <div class="card">
+        <p class="muted hint">Card ${peek.i + 1} of ${cards.length} · ${about}</p>
+        <div class="swipe" id="swipe"><p>${blanks(c.text)}</p></div>
+        <div class="two">
+          <button class="ghost" data-act="keepCard">← Keep</button>
+          <button class="pink" data-act="binCard">Bin it →</button>
+        </div>
+        <p class="muted hint gap">Swipe left to keep it, or right to bin it. A binned card never comes back in this room, and another takes its place.</p>
+      </div>` : `
+      <div class="card center">
+        <h2>That's all ${cards.length}</h2>
+        <p class="muted">These are the questions for this game, unless somebody scraps one.</p>
+        <button class="ghost gap" data-act="againDeck">Look through them again</button>
+        <button class="ghost gap" data-act="reDeal">Deal a whole new lot</button>
+      </div>`;
+    const ideas = peek.cards.length ? `
+        <div class="packs gap">${peek.cards.map((text, i) => `
+          <button class="pack" role="checkbox" data-act="pickIdea" data-i="${i}" aria-checked="${peek.picked.includes(i)}">
+            <span><strong>${blanks(text)}</strong></span><i aria-hidden="true"></i></button>`).join('')}</div>
+        <button class="green gap" data-act="addCards"${peek.picked.length ? '' : ' disabled'}>${peek.picked.length ? `Add ${peek.picked.length} to my game` : 'Tap the ones you like'}</button>` : '';
+    const maker = state.canMake ? `
+        <p class="muted">Type a key word or two and Small-E writes ten new cards. Add as many as you like.</p>
+        <label for="words">Key words</label>
+        <input id="words" type="text" maxlength="80" data-peek="words" value="${esc(peek.words)}" placeholder="Camping, the school run, Christmas dinner" autocomplete="off" enterkeyhint="go">
+        <button class="pink gap" data-act="makeCards"${peek.busy ? ' disabled' : ''}>${peek.busy ? 'Small-E is writing…' : peek.cards.length ? 'Write ten more' : 'Write ten cards'}</button>
+        ${peek.problem ? `<p class="error" role="alert">${esc(peek.problem)}</p>` : ''}
+        ${peek.note ? `<p class="muted gap" role="status">${esc(peek.note)}</p>` : ''}
+        ${ideas}
+        <p class="muted hint gap">Your key words go to Claude, an AI made by Anthropic, to write the cards, so leave out anything private. The game's owner can see the cards you add.</p>`
+      : '<p class="muted">Small-E can\'t write new cards yet. The game\'s owner needs to switch it on.</p>';
+    return `
+      <h1 class="title">Cards coming up</h1>
+      <p class="tagline">Only you can see these.</p>
+      ${pile}
+      <div class="card">
+        <h2>Make new cards</h2>${maker}
+      </div>
+      <button class="green gap" data-act="closeDeck">Back to the waiting room</button>
+      <p class="center gap"><a class="quietlink" href="/review" target="_blank" rel="noopener">Owner's ranking and cutting room</a></p>`;
+  }
+
   function lobby() {
+    if (peek && isHost()) return deck();
     const s = state.settings;
     const host = isHost();
     const few = state.players.filter(p => p.robot).length === 2 ? '<p class="muted hint gap">Solo practice · Both robots answer and vote at random. Invite someone before starting for normal play.</p>' : state.players.filter((p) => !p.robot).length < 2
@@ -546,7 +605,7 @@
     const settings = host ? `
       ${tip('packs')}
       ${packsCard()}
-      <p class="center"><a style="color:#99f5ff" href="/review" target="_blank" rel="noopener">Review the cards · Owner</a></p>
+      <button class="ghost gap" data-act="peekDeck">See the cards coming up</button>
       ${tip('settings')}
       <div class="card">
         <h2>Game settings</h2>
@@ -746,7 +805,7 @@
   const tipList = () => (isHost() ? [
     ['share', `${me().admin ? 'You\'re the admin, so you run the show.' : 'You\'re hosting this one.'} First, tap Share the link and send it to everyone.`],
     ['people', 'Everyone appears here as they join. Wrong person? Tap the ✕.'],
-    ['packs', 'Pick how rude it gets. Switch on as many as you like.'],
+    ['packs', 'Pick how rude it gets: one pack at a time. Then have a look at the cards coming up.'],
     ['settings', 'Change the rounds and time here, or leave them. They\'re fine.'],
     ['start', `All in? Tap this and we're off.${me().admin ? ' After three games, you choose who hosts next.' : ''}`]
   ] : [
@@ -1007,6 +1066,8 @@
     const box = document.getElementById('mate');
     const typed = box ? { value: box.value, focus: false } : null;
     if (state.phase !== 'lobby') { confirming = false; seen = null; news = ''; }
+    if (state.phase !== 'lobby' || !isHost()) peek = null;
+    if (peek) peek.i = Math.min(peek.i, (state.lineup || []).length);
     app.innerHTML = wayOut() + SCREENS[state.phase]();
     refreshTop();
     threeLines();
@@ -1014,7 +1075,7 @@
     if (typed && again) {
       again.value = typed.value;
     }
-    if (['mate', 'gtext'].includes(active) && document.getElementById(active)) {
+    if (['mate', 'gtext', 'words'].includes(active) && document.getElementById(active)) {
       document.getElementById(active).focus();
       if (caret) document.getElementById(active).setSelectionRange(...caret);
     }
@@ -1167,15 +1228,51 @@
     },
     removeMate(btn) { send({ t: 'removeMate', name: btn.dataset.name }); },
     pack(btn) {
+      // One pack at a time: choosing one switches the others off.
       const { pack } = btn.dataset;
-      const packs = state.settings.packs;
-      if (on(pack) && packs.length === 1) {
-        document.getElementById('packnote').textContent = 'At least one has to stay on.';
+      if (on(pack) && state.settings.packs.length === 1) {
+        document.getElementById('packnote').textContent = 'That one is on. Tap another to change.';
         return;
       }
       const about = { adult: 'Adults is rude.', x: 'X-rated is filthy and sweary.' }[pack];
       if (about && !on(pack) && !confirm(about + ' Is everyone playing 18 or over?')) return;
-      send({ t: 'settings', settings: { packs: on(pack) ? packs.filter((k) => k !== pack) : [...packs, pack] } });
+      send({ t: 'settings', settings: { packs: [pack] } });
+    },
+    peekDeck() {
+      peek = { i: 0, words: '', cards: [], picked: [], busy: false, problem: '', note: '' };
+      send({ t: 'lineup' });
+      render();
+      window.scrollTo(0, 0);
+    },
+    closeDeck() { peek = null; render(); window.scrollTo(0, 0); },
+    keepCard() { peek.i += 1; render(); },
+    binCard() {
+      const c = (state.lineup || [])[peek.i];
+      if (c) send({ t: 'cut', q: c.text });
+    },
+    againDeck() { peek.i = 0; render(); },
+    reDeal() { peek.i = 0; send({ t: 'lineup', again: true }); },
+    makeCards() {
+      if (peek.busy) return;
+      const words = peek.words.trim();
+      if (words.length < 2) { peek.problem = 'Type a key word or two first.'; return render(); }
+      if (!send({ t: 'ideas', words })) { peek.problem = 'No connection. Try again in a moment.'; return render(); }
+      Object.assign(peek, { busy: true, problem: '', note: '' });
+      clearTimeout(peekTimer);
+      peekTimer = setTimeout(() => { if (peek && peek.busy) { Object.assign(peek, { busy: false, problem: 'That took too long. Try again.' }); render(); } }, 75000);
+      render();
+    },
+    pickIdea(btn) {
+      const i = Number(btn.dataset.i);
+      peek.picked = peek.picked.includes(i) ? peek.picked.filter((x) => x !== i) : [...peek.picked, i];
+      render();
+    },
+    addCards() {
+      if (!peek.picked.length || !send({ t: 'addIdeas', picks: peek.picked })) return;
+      const n = peek.picked.length;
+      Object.assign(peek, { i: 0, cards: [], picked: [], note: `Added ${n}. ${n === 1 ? 'It\'s' : 'They\'re'} first up.` });
+      render();
+      window.scrollTo(0, 0);
     },
     start() {
       // A name typed but not added yet still counts.
@@ -1311,6 +1408,7 @@
   app.addEventListener('input', (ev) => {
     const el = ev.target;
     if (el.dataset.gift) { mineToAdd[el.dataset.gift] = el.value; return; }
+    if (el.dataset.peek && peek) { peek[el.dataset.peek] = el.value; return; }
     if (el.dataset.entry) {
       entry[el.dataset.entry] = el.value;
       if (el.dataset.entry === 'code' && cleanCode(el.value).length === 4) el.value = entry.code = cleanCode(el.value);
@@ -1342,6 +1440,31 @@
     send({ t: 'settings', settings: { [el.dataset.set]: value } });
   });
 
+  // Swiping the card on top of the cards coming up: left keeps it, right bins it.
+  const letGo = () => { if (drag) drag.el.style.transform = ''; drag = null; };
+  app.addEventListener('pointerdown', (ev) => {
+    const el = ev.target.closest('#swipe');
+    if (!el || !ev.isPrimary || ev.button !== 0) return;
+    drag = { el, x: ev.clientX, y: ev.clientY };
+    el.setPointerCapture(ev.pointerId);
+  });
+  app.addEventListener('pointermove', (ev) => {
+    if (!drag || !ev.isPrimary) return;
+    const dx = ev.clientX - drag.x;
+    if (Math.abs(ev.clientY - drag.y) > Math.abs(dx) + 8) return letGo(); // scrolling, not swiping
+    drag.el.style.transform = `translateX(${Math.max(-140, Math.min(140, dx))}px)`;
+    drag.el.dataset.way = dx < -40 ? 'keep' : dx > 40 ? 'bin' : '';
+  });
+  app.addEventListener('pointerup', (ev) => {
+    if (!drag || !ev.isPrimary) return;
+    const dx = ev.clientX - drag.x;
+    const dy = ev.clientY - drag.y;
+    drag.el.dataset.way = '';
+    letGo();
+    if (Math.abs(dx) > Math.max(72, Math.abs(dy) * 1.6)) actions[dx < 0 ? 'keepCard' : 'binCard']();
+  });
+  app.addEventListener('pointercancel', letGo);
+
   // Moving to the next box with the keyboard's return key.
   app.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Enter') return;
@@ -1351,6 +1474,7 @@
       return nextBox ? nextBox.focus() : actions.sendIt();
     }
     if (ev.target.id === 'gtext') { ev.preventDefault(); return actions.addQuestion(); }
+    if (ev.target.id === 'words') { ev.target.blur(); return actions.makeCards(); }
     if (ev.target.id === 'code') return ev.target.blur();
     if (ev.target.id === 'name') return ev.target.blur();
     if (ev.target.dataset.entry === 'mate') return actions.keepMate();

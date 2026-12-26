@@ -10,6 +10,9 @@ test('owner decisions remove shared prompts, stock and learning, persist and und
   const q=list().find(c=>c.text.includes('Christmas ruined')&&c.packs.length===2);
   const a=list().find(c=>c.text==='Competitive queueing');
   assert.ok(q && a);
+  assert.strictEqual(q.score,null);
+  require('../rated').cut(q.text);
+  assert.ok(list().find(c=>c.id===q.id).score<70&&list().find(c=>c.id===q.id).cuts===1,'the ranking counts a host cutting it');
   deck.run({action:'keep',id:q.id,previous:'new'});
   assert.ok(list().find(c=>c.id===q.id).kept);
   deck.run({action:'remove',id:q.id,previous:'keep'});
