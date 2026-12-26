@@ -100,13 +100,35 @@ function review(dir) {
     else if(action==='remove'){purge(c,true);undo.get(id).prior=previous}
     return {ok:true};
   }
+  // A short PIN can only unlock this editor. Limit guesses across all clients.
+  let misses=[];
+  const sessions=new Map();
   function serve(req,res){
     res.setHeader('Content-Type','application/json');
     res.setHeader('Cache-Control','no-store');
     const secret=process.env.VISITS_KEY;
-    const got=Buffer.from(req.headers.authorization||''),want=Buffer.from('Bearer '+secret);
-    if(req.method!=='POST'||!secret||secret.length<24||got.length!==want.length||!crypto.timingSafeEqual(got,want)){
-      res.writeHead(403);return res.end('{}');
+    const got=Buffer.from(req.headers.authorization||'');
+    const matches=value=>{
+      const want=Buffer.from('Bearer '+value);
+      return got.length===want.length && crypto.timingSafeEqual(got,want);
+    };
+    function deny(status){res.writeHead(status);res.end('{}')}
+    if(req.method!=='POST'||!got.length)return deny(403);
+    const now=Date.now();
+    for(const [token,until] of sessions)if(until<=now)sessions.delete(token);
+    const owner=secret && secret.length>=24 && matches(secret);
+    const session=sessions.has(got.toString());
+    if(!owner && !session){
+      const pin=process.env.REVIEW_PIN;
+      if(!pin||!/^\d{4}$/.test(pin))return deny(403);
+      misses=misses.filter(at=>now-at<15*60*1000);
+      if(misses.length>=5)return deny(429);
+      if(!matches(pin)){misses.push(now);return deny(403)}
+      const token=crypto.randomBytes(32).toString('hex');
+      if(sessions.size>=100)sessions.delete(sessions.keys().next().value);
+      sessions.set('Bearer '+token,now+8*3600000);
+      req.resume();
+      return res.end(JSON.stringify({token}));
     }
     let raw='';
     req.on('data',part=>{raw+=part;if(raw.length>1024)req.destroy()});

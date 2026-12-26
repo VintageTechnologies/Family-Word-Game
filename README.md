@@ -61,6 +61,6 @@ Leave Small-E enabled and start with one device. Small-E and Small-E Junior each
 
 ## Owner deck review
 
-Open /review with VISITS_KEY, or follow Review the cards under the host's pack switches. Swipe left to keep or right to remove across the packs shown. Undo the latest removal for eight seconds. Family opens first. Search applies to the selected pack and tab. Switch to All packs for the complete list.
+Open /review with REVIEW_PIN (four digits, editor only) or VISITS_KEY, or follow Review the cards under the host's pack switches. Swipe left to keep or right to remove across the packs shown. Undo the latest removal for eight seconds. Family opens first. Search applies to the selected pack and tab. Switch to All packs for the complete list.
 
 The server stores decisions by SHA-256 of type and lower-case wording in DATA_DIR/deck-review.json. Back this file up with the volume. Removals edit the running selection pools and apply again at boot, independent of soft ratings. Existing rounds, user submissions, and the historical Git source are outside the editor. Download removal IDs for source cleanup. Never give the web server a GitHub write token. Compare exported hashes with review.js before pruning literals across source banks, keeping array pairs intact. Run npm test and verify clean startup with the persisted decisions.
