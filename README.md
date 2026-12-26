@@ -10,7 +10,9 @@ The agreed specification is in [SPEC.md](SPEC.md).
 
 - Create a game and join by four-letter code or shared link, no sign-up
 - Up to 16 players, each on their own device
-- Host settings: rounds, questions a round, timer, and a switch each for Kids, Adults, X-rated and Family questions (the rude ones lock while a child is playing)
+- Host settings: rounds, questions a round, timer, and a choice of Kids, Adults, X-rated or Family questions, one pack at a time (the rude ones lock while a child is playing)
+- The host can look through the cards coming up before the game, swipe away the ones they don't want, and have Small-E write ten new ones from key words
+- Every question has a score out of 100 from how it goes down; the best come up more often, and the owner sees the ranking at /review
 - Everybody writes their own answers, with three ideas for anybody who is stuck; each player can scrap one question a game
 - Seven styles of question in set proportions and any order (brutal.js, fresh.js, bank.js); the last question of the game has three gaps for double points; devices remember what they have played, and dull questions come up less
 - Rules explained on every device before the game starts
@@ -58,6 +60,14 @@ The join screen explains the recording. Only unshared adult entries include a ni
 ## Solo practice
 
 Leave Small-E enabled and start with one device. Small-E and Small-E Junior each play an answer and randomly rank eligible answers. Normal timers, passes, scoring and double points apply. A second device joining in the lobby restores normal multiplayer. The practice line-up is fixed at Start. Practice votes do not train Small-E.
+
+## New cards from key words
+
+Set ANTHROPIC_API_KEY on the game service (a key from the Claude Console; keep it out of the repository, logs and issues). The host's key words and the pack go to the Claude API and nothing else does. ai.js holds the brief, the checks and the limits: six lots an hour for a game, and AI_DAILY_LIMIT lots a day in all (150 unless set). AI_MODEL changes the model from claude-opus-5-6, which needs 30-day data retention on the Anthropic account. Without a key the game plays as before and the host is told new cards are not switched on.
+
+## Ranking
+
+rated.js gives each question a score out of 100: the share of people asked who wrote an answer, less a share for each time a host binned it, a player scrapped it or somebody called it boring. Unplayed questions count as 70. The score sets how often a question is drawn. /review shows it on every question card, with Ranking: best first and worst first in the order menu, and the cards Small-E wrote under AI-made. The numbers are in DATA_DIR/question-ratings.json.
 
 ## Owner deck review
 

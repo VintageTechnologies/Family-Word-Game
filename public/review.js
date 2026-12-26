@@ -1,6 +1,6 @@
 'use strict';
 const $=s=>document.querySelector(s), el=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n};
-let token='',cards=[],removed=[],kind='question',busy=false,timer;
+let ranked=0,token='',cards=[],removed=[],kind='question',busy=false,timer;
 const form=$('form'),main=$('main'),tiles=$('#tiles'),toast=$('aside'),undo=$('#undo');
 async function api(body){
   const res=await fetch('/api/review',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(token||$('input[type=password]').value.trim())},body:JSON.stringify(body)});
@@ -14,6 +14,7 @@ function tell(text,revert){
   undo.hidden=!revert;undo.onclick=revert||null;
   timer=setTimeout(()=>{toast.hidden=true;undo.onclick=null},revert?8000:4000);
 }
+const points=c=>c.score==null?70:c.score;
 function matches(c){
   const filter=$('#filter').value,pack=$('#pack').value;
   return c.kind===kind&&(!pack||c.packs.includes(pack))&&(filter==='all'||c.kept===(filter==='kept'))&&
@@ -54,16 +55,26 @@ function tile(c){
   const wrap=el('article',''),box=el('section',''),foot=el('footer','');
   wrap.dataset.id=c.id;
   if(c.kept)box.className='kept';
-  box.append(el('small',c.packs.join(' + ')+' · '+c.label.toLowerCase()+(c.bored?' · '+c.bored+' bored':'')));
+  box.append(el('small',c.packs.join(' + ')+' · '+c.label.toLowerCase()));
   if(c.example)box.append(el('p',c.example));
   box.append(el('h2',c.text));
-  for(const act of ['keep','remove']){
+  if(c.kind==='question'){
+    const row=el('div',''),badge=el('b',c.score===null?'New':String(c.score));
+    row.className='rank';badge.className=c.score===null?'none':c.score<50?'low':'';
+    const bits=[];
+    if(c.rank)bits.push('No. '+c.rank+' of '+ranked);
+    if(c.could)bits.push(c.wrote+' of '+c.could+' answered');
+    for(const [n,word] of [[c.cuts,'cut'],[c.scraps,'scrapped'],[c.bored,'bored']])if(n)bits.push(n+' '+word);
+    row.append(badge,el('span',bits.join(' · ')||'Not played yet'));box.append(row);
+  }
+  for(const act of c.fixed?[]:['keep','remove']){
     const b=el('button',act==='keep'?(c.kept?'✓ Kept':'← Keep'):'Remove →');
     b.onclick=()=>decide(c,act,wrap);foot.append(b);
   }
   box.append(foot);wrap.append(box);
   let start,dx=0;
   box.onpointerdown=e=>{
+    if(c.fixed)return;
     if(!e.isPrimary||e.button!==0||e.target.closest('button'))return;
     dx=0;start=[e.clientX,e.clientY];box.setPointerCapture(e.pointerId);
   };
@@ -84,19 +95,23 @@ function tile(c){
 }
 function render(){
   for(const id of ['question','answer'])$('#'+id).setAttribute('aria-pressed',String(kind===id));
-  tiles.replaceChildren(...cards.filter(matches).map(tile));totals();
+  const order=$('#order').value,shown=cards.filter(matches);
+  if(order!=='deck')shown.sort((a,b)=>(order==='best'?1:-1)*(points(b)-points(a))||a.index-b.index);
+  tiles.replaceChildren(...shown.map(tile));totals();
 }
 form.onsubmit=async e=>{
   e.preventDefault();form.querySelector('button').disabled=true;
   try{
     let data=await api({action:'list'});if(data.token){token=data.token;form.reset();data=await api({action:'list'})}cards=data.cards;removed=data.removed;
     cards.sort((a,b)=>b.bored-a.bored).forEach((c,i)=>c.index=i);
+    // The master ranking: every question that has come up, in every pack, best first.
+    cards.filter(c=>c.kind==='question'&&c.score!==null).sort((a,b)=>points(b)-points(a)||a.index-b.index).forEach((c,i,all)=>{c.rank=i+1;ranked=all.length});
     form.hidden=true;main.hidden=false;render();
   }catch(err){$('#error').textContent=err.message}
   finally{form.querySelector('button').disabled=false}
 };
 for(const id of ['question','answer'])$('#'+id).onclick=()=>{kind=id;$('#search').value='';render();window.scrollTo(0,0)};
-$('#pack').onchange=$('#filter').onchange=$('#search').oninput=render;
+$('#pack').onchange=$('#filter').onchange=$('#order').onchange=$('#search').oninput=render;
 $('#export').onclick=()=>{
   const a=el('a','');a.href=URL.createObjectURL(new Blob([JSON.stringify(removed)],{type:'application/json'}));
   a.download='fun-vs-fam-cuts.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);

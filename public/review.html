@@ -20,7 +20,7 @@ form{max-width:450px;background:#071e50;border:1px solid #31daff;border-radius:2
 form button,button[aria-pressed=true]{background:linear-gradient(#98faff,#26d9ff);color:#031943}form button{width:100%;margin-top:12px}
 main{padding-top:0;padding-bottom:110px}
 nav{position:sticky;top:0;z-index:2;background:#031039f7;padding:8px 0;display:grid;gap:7px}
-.row{display:flex;gap:7px}.row>*{flex:1}.row>:last-child{flex:0 0 auto}
+.row{display:flex;gap:7px;flex-wrap:wrap}.row>*{flex:1}.row>:last-child{flex:0 0 auto}
 #summary{font-weight:700;color:#a6eaff;font-size:14px}progress{width:100%;height:6px;accent-color:#40eaff}
 #tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,306px),1fr));gap:13px}
 article{overflow:hidden;border-radius:22px;background:linear-gradient(90deg,#8f183c 50%,#006653 50%);position:relative;display:grid}
@@ -30,6 +30,7 @@ section{position:relative;z-index:1;border:1px solid #388cca;border-radius:21px;
 section.kept{background:#07344b;border-color:#51e6c1}
 h2{font-size:20px;line-height:1.24;letter-spacing:-.02em;margin:10px 0 16px;overflow-wrap:anywhere}
 section p{margin:6px 0 0;color:#c5dcff;font-size:15px}
+.rank{display:flex;align-items:center;gap:8px;margin-top:8px;font-weight:800;font-size:14px;color:#a6eaff}.rank b{flex:none;min-width:46px;text-align:center;padding:3px 8px;border-radius:99px;background:#26d9ff;color:#031943;font-size:16px}.rank b.low{background:#ff9db1}.rank b.none{background:#3d568f;color:#fff}
 footer{margin-top:auto;display:flex;justify-content:space-between;gap:12px}
 footer button:first-child{color:#9fffe6;background:#07384a;border-color:#228981}
 footer button:last-child{color:#ffd0da;background:#411934;border-color:#b44b72}
@@ -42,10 +43,12 @@ aside button{margin-left:12px}#error{color:#ffcccf}
 <input type="password" required autocomplete="off" inputmode="numeric" placeholder="Review PIN" aria-label="Review PIN or owner key"><button>Open the decks</button><div id="error" role="alert"></div></form>
 <main hidden>
 <p>Swipe left to keep. Swipe right to remove from every listed pack. Decisions save automatically for future draws. Names in braces change with the players.</p>
+<p>The ranking gives every question a score out of 100: how many of the people asked wrote an answer, less a share each time a host swiped it away, a player scrapped it or somebody called it boring. High scores come up more often.</p>
 <nav>
 <div class="row"><button id="question">Questions</button><button id="answer">Answers</button><button id="lock">Lock</button></div>
-<div class="row"><select id="pack" aria-label="Pack"><option>Family</option><option>Kids</option><option>Adults</option><option>X-rated</option><option value="">All packs</option></select>
-<select id="filter" aria-label="Review status"><option value="all">All cards</option><option value="new">Unreviewed</option><option value="kept">Kept</option></select></div>
+<div class="row"><select id="pack" aria-label="Pack"><option>Family</option><option>Kids</option><option>Adults</option><option>X-rated</option><option>AI-made</option><option value="">All packs</option></select>
+<select id="filter" aria-label="Review status"><option value="all">All cards</option><option value="new">Unreviewed</option><option value="kept">Kept</option></select>
+<select id="order" aria-label="Order"><option value="deck">Most complaints first</option><option value="best">Ranking: best first</option><option value="worst">Ranking: worst first</option></select></div>
 <input id="search" type="search" placeholder="Search wording or a player slot" aria-label="Search cards">
 <div id="summary" aria-live="polite"></div><progress max="1" value="0" aria-label="Reviewed"></progress>
 </nav><div id="tiles"></div><p id="empty" hidden>No cards match this view.</p>
