@@ -1,0 +1,28 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const make=require('../review');
+const p=require('../prompts'),s=require('../styles');
+test('owner decisions remove shared prompts, stock and learning, persist and undo',t=>{
+  const dir=fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'review-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const deck=make(dir),list=()=>deck.run({action:'list'}).cards;
+  const q=list().find(c=>c.text.includes('Christmas ruined')&&c.packs.length===2);
+  const a=list().find(c=>c.text==='Competitive queueing');
+  assert.ok(q && a);
+  deck.run({action:'keep',id:q.id,previous:'new'});
+  assert.ok(list().find(c=>c.id===q.id).kept);
+  deck.run({action:'remove',id:q.id,previous:'keep'});
+  assert.ok(!p.DOUBLES.includes(q.text)&&!s.KIDS.COMBOS.includes(q.text));
+  deck.run({action:'undo',id:q.id});
+  assert.ok(p.DOUBLES.includes(q.text)&&s.KIDS.COMBOS.includes(q.text));
+  require('../learn').summary()[a.text]={};
+  deck.run({action:'remove',id:a.id,previous:'new'});
+  assert.ok(!deck.allowed(a.text)&&!require('../learn').summary()[a.text]);
+  assert.ok(!list().some(c=>c.id===a.id));
+  const source=fs.readFileSync(dir+'/deck-review.json','utf8');
+  assert.ok(!source.includes(a.text));
+  assert.throws(()=>deck.run({action:'keep',id:a.id,previous:'new'}));
+  const code="const deck=require('./review')(process.argv[1]); if(deck.allowed('Competitive queueing')||!deck.run({action:'list'}).cards.some(c=>c.kept))process.exit(1)";
+  require('node:child_process').execFileSync(process.execPath,['-e',code,dir],{cwd:require('path').join(__dirname,'..')});
+});

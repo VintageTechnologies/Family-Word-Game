@@ -546,6 +546,7 @@
     const settings = host ? `
       ${tip('packs')}
       ${packsCard()}
+      <p class="center"><a style="color:#99f5ff" href="/review" target="_blank" rel="noopener">Review the cards · Owner</a></p>
       ${tip('settings')}
       <div class="card">
         <h2>Game settings</h2>
