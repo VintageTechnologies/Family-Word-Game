@@ -318,8 +318,8 @@
     const locked = pending ? ' disabled' : '';
     const status = pending ? (pending.t === 'join' ? 'Joining…' : 'Creating…') : '';
     if (!entry.step) return `
-      <h1><img src="marquee.webp" alt="Funny Vs Family" width="1536" height="1024"></h1>
-      <section class="entry" aria-label="Play Funny Vs Family">
+      <h1><img src="marquee.webp?v=funvsfam" alt="Fun Vs Fam" width="1536" height="1024"></h1>
+      <section class="entry" aria-label="Play Fun Vs Fam">
         <button class="host" data-act="quip" title="Tap for another joke" aria-live="polite">${esc(greeting)}</button>
         <input type="text" id="name" data-entry="name" maxlength="20" autocomplete="off" autocorrect="off"
           spellcheck="false" autocapitalize="words" enterkeyhint="done" aria-label="Your name"
@@ -1133,8 +1133,8 @@
     },
     share(btn) {
       const url = location.origin + '/?room=' + state.code;
-      const text = 'Join us for Funny Vs Family! Room code: ' + state.code;
-      if (navigator.share) return navigator.share({ title: 'Funny Vs Family', text, url }).catch(() => {});
+      const text = 'Join us for Fun Vs Fam! Room code: ' + state.code;
+      if (navigator.share) return navigator.share({ title: 'Fun Vs Fam', text, url }).catch(() => {});
       const copied = () => { btn.textContent = 'Link copied'; };
       if (navigator.clipboard) navigator.clipboard.writeText(url).then(copied, () => prompt('Copy this link', url));
       else prompt('Copy this link', url);

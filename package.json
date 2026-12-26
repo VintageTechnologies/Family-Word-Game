@@ -1,8 +1,8 @@
 {
-  "name": "family-word-game",
+  "name": "fun-vs-fam",
   "version": "0.1.0",
   "private": true,
-  "description": "An original multiplayer family word game played in the browser.",
+  "description": "Fun Vs Fam, an original multiplayer party game played in the browser.",
   "main": "server.js",
   "scripts": {
     "start": "exec node server.js",

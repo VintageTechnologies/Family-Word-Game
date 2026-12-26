@@ -1,4 +1,4 @@
-# Funny Vs Family
+# Fun Vs Fam
 
 Read [SPEC.md](SPEC.md) for the agreed rules, [QUESTIONS.md](QUESTIONS.md) before writing or changing any question, and [README.md](README.md) for setup. Check the current code before treating a planned feature as playable. Keep the game in this repository.
 

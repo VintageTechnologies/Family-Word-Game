@@ -1,4 +1,6 @@
-# Funny Vs Family
+# Fun Vs Fam
+
+[Play Fun Vs Fam](https://funvsfam.com/)
 
 An original multiplayer family party game played in the browser on iPads, iPhones and computers. Funny questions, anonymous answers, and everyone gives the other answers one to five stars.
 
