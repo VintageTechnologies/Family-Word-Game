@@ -13,6 +13,7 @@ const visits = require('./visits')(process.env.DATA_DIR);
 const { release } = require('./release');
 const { PLACES, buildCards, tally, topAnswers, awards } = require('./scoring');
 
+const deck = require('./review')(process.env.DATA_DIR);
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
 const MAX_PLAYERS = 16;
@@ -62,6 +63,7 @@ const TYPES = {
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  if (url.pathname === '/api/review') return deck.serve(req,res);
   if (url.pathname === '/api/visits') return visits.serve(req,res);
   // How many games are being played right now, so a release can wait for a quiet moment.
   if (url.pathname === '/status') {
@@ -92,7 +94,7 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/plain' });
     return res.end('ok');
   }
-  const rel = url.pathname === '/' ? 'index.html' : url.pathname === '/questions' ? 'questions.html' : url.pathname.slice(1);
+  const rel = url.pathname === '/' ? 'index.html' : url.pathname === '/review' ? 'review.html' : url.pathname === '/questions' ? 'questions.html' : url.pathname.slice(1);
   const file = path.normalize(path.join(PUBLIC, rel));
   if (!file.startsWith(PUBLIC + path.sep)) {
     res.writeHead(403);
@@ -281,6 +283,7 @@ function learnFrom(room) {
   const card = robotCard(room);
   if (!card || !room.templates[room.q]) return;
   // He learns from his share of the votes: none is a middling score, all of them is top marks.
+  if (!deck.allowed(room.robotAnswers[room.q])) return;
   learn.record({
     answer: room.robotAnswers[room.q],
     shape: cardGame(room) ? 'card' : shapeOf(room.templates[room.q]),
@@ -456,18 +459,19 @@ function robotAnswer(room, question) {
     // Now and then he brings back one of the best jokes of the night, in a completely different
     // question. It never teaches him anything, because it is not his.
     const best = room.history.flatMap((h) => h.cards).filter((c) => c.raters && c.points * 2 >= c.raters
-      && !c.authors.some(isRobot) && !c.text.includes(' + ') && !room.robotUsed.includes(c.text));
+      && !c.authors.some(isRobot) && deck.allowed(c.text) && !c.text.includes(' + ') && !room.robotUsed.includes(c.text));
     if (best.length && shape !== 'pair' && crypto.randomInt(7) === 0) {
       const again = pick(best).text;
       room.borrowed.push(again);
       return use(again);
     }
     // An answer written for this very question, if he has one he has not used.
-    const written = (ANSWERS[question] || []).filter((a) => !room.robotUsed.includes([].concat(a).join(' + ')));
+    const written = (ANSWERS[question] || []).filter(deck.allowed).filter((a) => !room.robotUsed.includes([].concat(a).join(' + ')));
     if (written.length) return use([[].concat(learn.choose(written, 'card', random)).join(' + ')]);
     // Otherwise something from his own stock.
     const card = () => {
       const all = packFor(room);
+      if (!all.length) return "";
       let fresh = all.filter((c) => !room.robotUsed.includes(c));
       if (!fresh.length) fresh = all;
       const c = learn.choose(fresh, 'card', random);
@@ -479,20 +483,20 @@ function robotAnswer(room, question) {
   }
   // Lines written for this kind of question first; his general list is made of things.
   const own = () => {
-    let fresh = materialFor(question, room.robotUsed);
-    if (!fresh.length && shape !== 'thing' && shape !== 'pair') fresh = materialFor(question, []);
+    let fresh = materialFor(question, room.robotUsed).filter(deck.allowed);
+    if (!fresh.length && shape !== 'thing' && shape !== 'pair') fresh = materialFor(question, []).filter(deck.allowed);
     if (!fresh.length) fresh = ORIGINALS.filter((a) => !room.robotUsed.includes(a));
     if (!fresh.length) { room.robotUsed = []; fresh = ORIGINALS; }
-    return use(learn.choose(fresh, shape, random));
+    return fresh.length ? use(learn.choose(fresh, shape, random)) : "";
   };
   if (shape === 'pair') {
-    if (materialFor(question, room.robotUsed).length) return own();
+    if (materialFor(question, room.robotUsed).filter(deck.allowed).length) return own();
     const short = shuffle(ORIGINALS.filter((a) => a.length <= GAP_LENGTH));
-    return use([short[0], short[1]]);
+    return short.length >= 2 ? use([short[0], short[1]]) : "";
   }
   // Now and then he brings back a family favourite, but only where a thing fits the question.
   const hits = room.history.flatMap((h) => h.cards)
-    .filter((c) => c.points > 0 && !c.authors.some(isRobot) && !room.robotUsed.includes(c.text));
+    .filter((c) => c.points > 0 && deck.allowed(c.text) && !c.authors.some(isRobot) && !room.robotUsed.includes(c.text));
   if (shape === 'thing' && hits.length && crypto.randomInt(3) === 0) {
     const best = hits.reduce((a, b) => (b.points > a.points ? b : a));
     room.borrowed.push(best.text);
@@ -529,6 +533,7 @@ const cleanSeen = (list) => (Array.isArray(list) ? list.filter((x) => /^[0-9a-f]
 function writeQuestions(room, count, kinds) {
   const seen = new Set(room.players.filter((p) => !p.left).flatMap((p) => p.seen || []));
   const unused = (list, n) => {
+    if (!n || !list.length) return [];
     // Not ones that keep falling flat, or that somebody here has had on another night, unless
     // there is nothing else left.
     let fresh = list.filter((c) => !room.usedPrompts.includes(c) && !rated.retired(c) && !seen.has(mark(c)));
@@ -593,10 +598,11 @@ function writeQuestions(room, count, kinds) {
       const others = shuffle(Object.keys(MIX));
       const order = wanted === 'TRIPLES' ? ['TRIPLES', 'COMBOS', ...others] : [wanted, ...others];
       const kind = order.find((k) => lists(k).some(left)) || order.find((k) => lists(k).length);
+      if (!kind) return null;
       const have = lists(kind);
       return unused(pick(have.some(left) ? have.filter(left) : have), 1)[0];
     };
-    return written((kinds || styles(room, count)).map(one));
+    return written((kinds || styles(room, count)).map(one).filter(Boolean));
   }
 
   // The family questions on their own: half are about the players.
@@ -607,8 +613,11 @@ function writeQuestions(room, count, kinds) {
   const kin = Math.min(askable.length, aboutUs >= 4 ? 2 : aboutUs >= 2 ? 1 : 0, aboutUs - pairs);
   // One question a round has two gaps to fill.
   const doubles = count - aboutUs >= 2 ? 1 : 0;
-  return written([...unused(PAIRS, pairs), ...unused(askable, kin), ...unused(NAMED, aboutUs - pairs - kin),
-    ...unused(DOUBLES, doubles), ...unused(PROMPTS, count - aboutUs - doubles)]);
+  const selected = [...unused(PAIRS, pairs), ...unused(askable, kin), ...unused(NAMED, aboutUs - pairs - kin),
+    ...unused(DOUBLES, doubles), ...unused(PROMPTS, count - aboutUs - doubles)];
+  const eligible = [...PROMPTS,...NAMED,...DOUBLES,...askable,...(people.length>1 ? PAIRS : [])].filter(fair);
+  while (eligible.length && selected.length<count) selected.push(...unused(eligible,1));
+  return written(selected);
 }
 
 // Ideas for a question: answers written for it that Small-E is not using, then odds and ends
@@ -616,19 +625,20 @@ function writeQuestions(room, count, kinds) {
 function ideas(room, q) {
   const gaps = Math.max(1, (room.templates[q].match(/_{4,}/g) || []).length);
   const his = (room.robotAnswers[q] || '').toLowerCase();
-  const written = shuffle(ANSWERS[room.templates[q]] || []).map((a) => [].concat(a).join(' + ')).filter((a) => a.toLowerCase() !== his);
+  const written = shuffle((ANSWERS[room.templates[q]] || []).filter(deck.allowed)).map((a) => [].concat(a).join(' + ')).filter((a) => a.toLowerCase() !== his);
   const pack = packFor(room);
   const stock = shuffle(pack.length ? pack : KIDS.CARDS);
-  while (written.length < 3) written.push(stock.splice(0, gaps).join(' + '));
+  while (stock.length >= gaps && written.length < 3) written.push(stock.splice(0, gaps).join(' + '));
   return written.slice(0, 3);
 }
 
 // A player bins the question they are on. It goes for everybody, whoever has answered it, and
 // a new one of the same kind goes on the end of the round for everybody.
 function scrap(room, player, q) {
-  if (!room.questionBy[q]) rated.scrapped(room.templates[q]);
+  if (!room.questionBy[q] && !deck.removed('question',room.templates[q])) rated.scrapped(room.templates[q]);
   const kind = (room.kinds || [])[q] || 'SITUATIONS';
   const [fresh] = writeQuestions(room, 1, [kind]);
+  if (!fresh) return;
   room.binned.push(q);
   room.templates.push(fresh.q);
   room.questions.push(fresh.text);
@@ -669,6 +679,12 @@ function startRound(room) {
   const own = theirs.map((x) => ({ q: x.text, by: x.by, text: x.text }));
   // The styles are already shuffled, and the finale stays last.
   const list = cardGame(room) ? [...own, ...writeQuestions(room, count, kinds)] : shuffle([...own, ...writeQuestions(room, count)]);
+  if (!list.length) {
+    resetGame(room);
+    broadcast(room);
+    for (const p of room.players) if (p.ws) send(p.ws,{t:'error',msg:'This pack is empty. Pick another pack.'});
+    return;
+  }
   room.kinds = [...own.map(() => 'SITUATIONS'), ...kinds];
   room.templates = list.map((x) => x.q);
   room.questionBy = list.map((x) => x.by);
@@ -791,7 +807,7 @@ function afterQuestion(room) {
   if (!practice(room)) learnFrom(room);
   // How many people had something to say to one of the game's own questions.
   const wrote = new Set(cardsNow(room).flatMap((c) => c.authors).filter((id) => !isRobot(id))).size;
-  if (!practice(room) && room.templates[room.q] && !room.questionBy[room.q]) {
+  if (!practice(room) && !deck.removed('question',room.templates[room.q]) && room.templates[room.q] && !room.questionBy[room.q]) {
     rated.record(room.templates[room.q], wrote, room.players.filter((p) => p.ws).length);
   }
   const following = live(room).find((i) => i > room.q);
@@ -968,7 +984,8 @@ function onMessage(ws, m) {
       const key = m.q + ':' + player.id;
       if (!['playing', 'review'].includes(room.phase) || !live(room).includes(m.q) || room.questionBy[m.q] || (room.bored || []).includes(key)) return;
       room.bored = [...(room.bored || []), key];
-      return rated.bored(room.templates[m.q]);
+      if (!deck.removed('question',room.templates[m.q])) rated.bored(room.templates[m.q]);
+      return;
     }
     case 'scrap':
       // Each device can bin one question a game: the one it is on.

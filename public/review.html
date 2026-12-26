@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en-GB">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#031039">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Cut the cards · Fun Vs Fam</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#031039;color:white;font:16px/1.4 system-ui}body:before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(#03103988,#031039fa 75%),url(stage.webp) center/cover}
+header,main,form{max-width:1040px;margin:auto;padding:16px}
+header{display:flex;align-items:center;gap:14px;padding-top:max(env(safe-area-inset-top),22px)}
+.bot{width:66px;height:76px;background:url(expressions.webp) 0 0/200% 200%}
+h1{margin:0;font-size:clamp(25px,5vw,42px);letter-spacing:-.045em}
+small{color:#7befff;font-weight:800;letter-spacing:.1em;font-size:12px}
+input,button,select,a{font:inherit;color:#fff;background:#09265a;border:1px solid #3579b4;padding:10px;border-radius:14px;min-height:44px;min-width:0;font-weight:700}
+button,a,select{cursor:pointer}a{display:inline-block;text-decoration:none}header a{margin-left:auto}
+input{background:#f2fbff;color:#06183b;width:100%}
+form{max-width:450px;background:#071e50;border:1px solid #31daff;border-radius:24px;margin:7vh auto}
+form button,button[aria-pressed=true]{background:linear-gradient(#98faff,#26d9ff);color:#031943}form button{width:100%;margin-top:12px}
+main{padding-top:0;padding-bottom:110px}
+nav{position:sticky;top:0;z-index:2;background:#031039f7;padding:8px 0;display:grid;gap:7px}
+.row{display:flex;gap:7px}.row>*{flex:1}.row>:last-child{flex:0 0 auto}
+#summary{font-weight:700;color:#a6eaff;font-size:14px}progress{width:100%;height:6px;accent-color:#40eaff}
+#tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,306px),1fr));gap:13px}
+article{overflow:hidden;border-radius:22px;background:linear-gradient(90deg,#8f183c 50%,#006653 50%);position:relative;display:grid}
+article:before{content:'Remove →';position:absolute;left:9px;top:44%;font-weight:800}
+article:after{content:'← Keep';position:absolute;right:9px;top:44%;font-weight:800}
+section{position:relative;z-index:1;border:1px solid #388cca;border-radius:21px;padding:15px;display:flex;flex-direction:column;background:linear-gradient(140deg,#103577,#061942);touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none}
+section.kept{background:#07344b;border-color:#51e6c1}
+h2{font-size:20px;line-height:1.24;letter-spacing:-.02em;margin:10px 0 16px;overflow-wrap:anywhere}
+section p{margin:6px 0 0;color:#c5dcff;font-size:15px}
+footer{margin-top:auto;display:flex;justify-content:space-between;gap:12px}
+footer button:first-child{color:#9fffe6;background:#07384a;border-color:#228981}
+footer button:last-child{color:#ffd0da;background:#411934;border-color:#b44b72}
+aside{position:fixed;bottom:max(16px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:#effaff;color:#031039;padding:8px 14px;border-radius:18px;z-index:4;box-shadow:0 8px 28px #0008;width:max-content;max-width:94%;font-weight:700}
+aside button{margin-left:12px}#error{color:#ffcccf}
+@media(max-height:560px){nav{position:static}}
+</style>
+<header><div class="bot"></div><div><small>FUN VS FAM · OWNER</small><h1>Cut the cards</h1></div><a href="/">Game</a></header>
+<form><h2>Small-E’s cutting room</h2><p>Use the same owner key as Room visits. Only the owner can change the decks.</p>
+<input type="password" required autocomplete="off" placeholder="Owner key" aria-label="Owner key"><button>Open the decks</button><div id="error" role="alert"></div></form>
+<main hidden>
+<p>Swipe left to keep. Swipe right to remove from every listed pack. Decisions save automatically for future draws. Names in braces change with the players.</p>
+<nav>
+<div class="row"><button id="question">Questions</button><button id="answer">Answers</button><button id="lock">Lock</button></div>
+<div class="row"><select id="pack" aria-label="Pack"><option>Family</option><option>Kids</option><option>Adults</option><option>X-rated</option><option value="">All packs</option></select>
+<select id="filter" aria-label="Review status"><option value="all">All cards</option><option value="new">Unreviewed</option><option value="kept">Kept</option></select></div>
+<input id="search" type="search" placeholder="Search wording or a player slot" aria-label="Search cards">
+<div id="summary" aria-live="polite"></div><progress max="1" value="0" aria-label="Reviewed"></progress>
+</nav><div id="tiles"></div><p id="empty" hidden>No cards match this view.</p>
+<button id="export">Download removal IDs</button>
+</main>
+<aside hidden role="status"><span></span><button hidden id="undo">Undo</button></aside>
+<script src="/review.js"></script></html>

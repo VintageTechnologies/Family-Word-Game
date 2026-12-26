@@ -426,3 +426,7 @@ function materialFor(question, used) {
 module.exports.shapeOf = shapeOf;
 module.exports.materialFor = materialFor;
 module.exports.ORIGINALS = ORIGINALS;
+
+// The owner editor removes individual answers from these pools as well as the flat index.
+module.exports.answerPools = Object.values(COMEBACKS);
+module.exports.duets = DUETS;
