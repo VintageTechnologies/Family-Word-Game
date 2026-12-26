@@ -173,7 +173,7 @@ input.passed { border-style: dashed; border-color: var(--yellow); background: #f
   --pearl:linear-gradient(#fffef7,#fff1dd 68%,#ffddaf);
   --rim:0 0 0 2px #ae580c, inset 0 0 0 2px #fff8cf, 0 5px 10px #1c063b55;
 }
-body { background:#431a18; }
+body { background:#031039; }
 /* The stage belongs to the page rather than being fixed to the window: iPhone Safari cuts
    fixed layers off at its toolbar but lets the page run on underneath. The arch and the floor
    keep their size and only the curtains between them stretch on a longer page. */
@@ -188,7 +188,7 @@ body::before {
 /* Melt the top edge into the strip behind the clock, which Safari fills with a plain colour. */
 body::after {
   content:""; position:absolute; inset:0 0 auto; height:46px; z-index:-1; pointer-events:none;
-  background:linear-gradient(#431a18,#431a1800);
+  background:linear-gradient(#031039,#03103900);
 }
 #app {max-width:680px}
 .card,.topbar,button:not(.badge),.letter {
@@ -573,7 +573,9 @@ details[open]>summary::before {content:"▾"}
 @media(max-width:520px) and (orientation:portrait) {
   #app[data-phase=home] {padding-top:env(safe-area-inset-top);justify-content:flex-start}
   .entry {flex:1;align-content:space-evenly}
-  [data-phase=home] h1 {width:min(100%,57svh)}
+  [data-phase=home] h1 {width:100%;margin-top:0;border-radius:0}
+  [data-phase=home] h1 img {mask-image:none}
+  #app[data-phase=home] {background:linear-gradient(#031039 0 env(safe-area-inset-top),transparent calc(env(safe-area-inset-top) + 24px),#05113466)}
 }
 
 /* answers as whole sentences: the player's words stand out, on their own for the host to read */
