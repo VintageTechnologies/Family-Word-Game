@@ -719,3 +719,26 @@ button.acard.pick .tag {margin:0}
 
 button.acard.pick .tag.place {background:#ffd44d;color:#04102e;font-weight:800;font-size:1.05rem;padding:4px 12px}
 button.acard.pick:disabled:not(.chosen) .atext {opacity:.8}
+
+/* Echo Small-E's cyan marquee without competing with its lights. */
+[data-phase=home] .entry {
+  --ice:linear-gradient(#98faff,#26d9ff);
+  --rim:0 0 0 2px #042461,0 4px 12px #00113999;
+}
+.entry button.host,.entry .grown button {
+  background:#08245b;color:#fff;border:2px solid #428fc9;
+}
+.entry button.host {color:#aef7ff;border-color:#247eb1;background:#051b47}
+.entry input[type=text] {
+  background:#f1fcff;border-color:#80eaff;color:#05193e;
+}
+.entry input::placeholder {color:#334e72}
+.entry .grown button[aria-pressed=true],.entry .doors span {
+  background:var(--ice);color:#031943;border:2px solid #c0fcff;
+  text-shadow:none;box-shadow:0 3px 0 #006baf,0 0 14px #00ceff42;
+}
+.entry .doors button[data-act] {
+  border:2px solid #63eaff;box-shadow:0 0 10px #00baff55,0 4px 0 #03205a;
+}
+.entry .doors span {box-shadow:0 -3px 0 #03245f}
+.entry :is(input,button):focus-visible {outline:3px solid white;outline-offset:3px}
