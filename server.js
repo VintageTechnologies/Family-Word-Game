@@ -9,6 +9,7 @@ const { PACKS, OVER_18, MIX, KIDS, ADULT, X, ANSWERS, GROWN_ONLY, FIRST } = requ
 const learn = require('./learn');
 const rated = require('./rated');
 const added = require('./added');
+const visits = require('./visits')(process.env.DATA_DIR);
 const { release } = require('./release');
 const { PLACES, buildCards, tally, topAnswers, awards } = require('./scoring');
 
@@ -60,6 +61,7 @@ const TYPES = {
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  if (url.pathname === '/api/visits') return visits.serve(req,res);
   // How many games are being played right now, so a release can wait for a quiet moment.
   if (url.pathname === '/status') {
     const live = [...rooms.values()].filter((r) => r.players.some((p) => p.ws));
@@ -819,7 +821,10 @@ function applySettings(room, s) {
 
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 16 * 1024 });
 
-function attach(ws, room, player) {
+function attach(ws, room, player, m) {
+  if (ws.ctx) visits.stop(ws.ctx.player.id);
+  visits.start(player,m,ws.visitHeaders);
+  ws.visitHeaders = null;
   if (player.ws && player.ws !== ws) {
     player.ws.ctx = null;
     player.ws.close();
@@ -833,6 +838,7 @@ function attach(ws, room, player) {
 // Somebody leaves for good. In the waiting room they go from the list; in a game their score
 // and jokes stay for the ending. If it was the host, the next player in line takes over.
 function quit(room, player) {
+  visits.stop(player.id);
   const staying = room.players.filter((p) => p !== player && !p.left);
   if (!staying.length) {
     clearTimeout(room.timer);
@@ -868,6 +874,7 @@ function settle(room) {
 }
 
 function removePlayer(room, player, msg) {
+  visits.stop(player.id);
   room.players = room.players.filter((p) => p !== player);
   if (player.ws) {
     player.ws.ctx = null;
@@ -886,7 +893,7 @@ function onMessage(ws, m) {
     describe(player, m, room);
     resetGame(room);
     rooms.set(code, room);
-    return attach(ws, room, player);
+    return attach(ws, room, player, m);
   }
 
   if (m.t === 'join' || m.t === 'rejoin') {
@@ -895,7 +902,7 @@ function onMessage(ws, m) {
     if (m.t === 'rejoin') {
       const player = room.players.find((p) => p.token === m.token);
       if (!player || player.left) return send(ws, { t: 'error', gone: true, msg: 'Please join the game again.' });
-      return attach(ws, room, player);
+      return attach(ws, room, player, m);
     }
     if (room.players.filter((p) => !p.left).length >= MAX_PLAYERS) return send(ws, { t: 'error', msg: 'That game is full (16 players).' });
     // Somebody who left and thinks better of it gets their score back, but only on the device
@@ -910,7 +917,7 @@ function onMessage(ws, m) {
     }
     describe(player, m, room);
     keepClean(room);
-    return attach(ws, room, player);
+    return attach(ws, room, player, m);
   }
 
   if (!ws.ctx) return;
@@ -1049,7 +1056,8 @@ function onMessage(ws, m) {
   }
 }
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
+  ws.visitHeaders = Object.fromEntries(["cf-connecting-ip","x-real-ip","x-forwarded-for"].map(k => [k,req.headers[k]]));
   ws.ctx = null;
   ws.alive = true;
   ws.on('pong', () => { ws.alive = true; });
@@ -1063,6 +1071,7 @@ wss.on('connection', (ws) => {
     if (!ws.ctx) return;
     const { room, player } = ws.ctx;
     if (player.ws === ws) {
+      visits.stop(player.id);
       player.ws = null;
       broadcast(room);
       // If they were the last one to answer, nobody is kept waiting for long.
@@ -1136,9 +1145,11 @@ const tryTo = (what, fn) => { try { fn(); } catch (err) { console.error('could n
 if (GAMES) fs.mkdirSync(path.dirname(GAMES), { recursive: true });
 tryTo('pick up saved games', loadGames);
 setInterval(() => tryTo('save games', saveGames), 3000).unref();
+setInterval(visits.save, 15000).unref();
 
 // Railway stops the old version on a release: write everything down first.
 process.on('SIGTERM', () => {
+  visits.save();
   tryTo('save games', saveGames);
   learn.save();
   rated.save();

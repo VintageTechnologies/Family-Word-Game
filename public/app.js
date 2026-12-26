@@ -267,7 +267,7 @@
     seenMarks = [...new Set([...seenMarks, ...state.marks])].slice(-600);
     write(SEEN, seenMarks);
   }
-  const whoAmI = () => ({ seen: seenMarks, name: entry.name.trim(), age: ageOf(entry), mates: entry.mates.map((m) => ({ name: m.name, age: ageOf(m) })) });
+  const whoAmI = () => ({ soloAdult: !entry.child && !entry.mates.length, seen: seenMarks, name: entry.name.trim(), age: ageOf(entry), mates: entry.mates.map((m) => ({ name: m.name, age: ageOf(m) })) });
 
   // Adult or Child, and the age if it is a child.
   function grownPick(form, whose) {
@@ -360,6 +360,7 @@
           <button class="ghost" data-act="keepMate">Add to my team</button>
         </div>` : ''}
         ${error && !entry.taken ? `<p role="alert" class="error">${esc(error)}</p>` : ''}
+        <p class="muted hint">The owner records join times and duration for 30 days. Solo adult entries also include your nickname and an approximate town from your IP. No IP is saved in the report.</p>
         <button class="yellow gap" data-act="${joining ? 'join' : 'create'}"${locked}>${status || (joining ? 'Join the game' : 'Create the game')}</button>
         <button class="ghost" data-act="toHome"${locked}>Back</button>
       </section>`;
