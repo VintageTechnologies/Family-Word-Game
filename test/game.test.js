@@ -743,7 +743,10 @@ test('everybody is described by who they are to the youngest player', async () =
     assert.ok(round.questions.every((q) => !/\b(Dad|Grandad)\b/.test(q)), 'the real ones are named instead');
     const { FAMILY } = require('../prompts');
     const about = FAMILY.map((q) => q.split('{youngest}').join('Lydia').split('{dad}').join('Steven').split('{grandad}').join('Peter').split('{auntie}').join('Auntie Jean'));
-    assert.strictEqual(round.questions.filter((q) => about.includes(q)).length, 2, 'two about the family and Lydia');
+    const eligible = about.filter(q => !/[{}]/.test(q));
+    assert.strictEqual(round.questions.filter(q => eligible.includes(q)).length, Math.min(2, eligible.length));
+    assert.strictEqual(new Set(round.questions).size, 10, 'full distinct round even without relatives cards');
+    assert.ok(round.questions.filter(q => /Steven|Lydia|Peter|Auntie Jean/.test(q)).length >= 4);
     assert.ok(!round.questions.some((q) => /sherry|driving|arrested/i.test(q) && /^(What )?Lydia/.test(q)), 'none of the grown-up ones are about a child');
     for (const d of [steven, peter]) d.ws.close();
   } finally {
