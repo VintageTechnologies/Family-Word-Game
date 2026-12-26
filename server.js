@@ -1,4 +1,4 @@
-// Funny Vs Family server: serves the web app and keeps every device in a room in sync.
+// Fun Vs Fam server: serves the web app and keeps every device in a room in sync.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -1145,4 +1145,4 @@ process.on('SIGTERM', () => {
   process.exit(0);
 });
 
-server.listen(PORT, () => console.log(`Funny Vs Family listening on ${PORT}`));
+server.listen(PORT, () => console.log(`Fun Vs Fam listening on ${PORT}`));

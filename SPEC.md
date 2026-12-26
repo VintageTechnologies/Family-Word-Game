@@ -1,4 +1,4 @@
-# Funny Vs Family — Specification Rev Z
+# Fun Vs Fam — Specification Rev Z
 
 Status: approved, 25 December 2026. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
 
@@ -128,7 +128,7 @@ Changes from Rev C: a design principle is added; answers are revealed anonymousl
 
 ## 1. Objective
 
-Create an original multiplayer family word game inspired by category-and-letter games, designed for everyone to play together on their own iPads.
+Create an original multiplayer family party game inspired by category-and-letter games, designed for everyone to play together on their own iPads.
 
 ### Design principle
 

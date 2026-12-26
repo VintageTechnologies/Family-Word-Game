@@ -65,7 +65,7 @@ test('a full game from create to results', async () => {
   try {
     const page = await fetch(`http://localhost:${PORT}/`);
     assert.strictEqual(page.status, 200);
-    assert.match(await page.text(), /Funny Vs Family/);
+    assert.match(await page.text(), /Fun Vs Fam/);
     assert.strictEqual((await fetch(`http://localhost:${PORT}/../server.js`)).status, 404);
 
     const host = device();

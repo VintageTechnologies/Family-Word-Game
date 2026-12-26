@@ -19,7 +19,7 @@ body {
   margin: 0;
   min-height: 100vh;
   min-height: 100dvh;
-  font-family: ui-rounded, "SF Pro Rounded", "Nunito", "Trebuchet MS", system-ui, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif;
   font-size: 18px;
   color: var(--ink);
   background: linear-gradient(150deg, #5b3df5 0%, #b03cf0 45%, #ff4fa3 100%) fixed;
@@ -169,7 +169,7 @@ input.passed { border-style: dashed; border-color: var(--yellow); background: #f
 :root {
   --ink:#111e49; --soft:#625074; --purple:#243da9; --green:#075490;
   --red:#a31a38; --pink:#164896; --grey:#b99ebf;
-  --book: ui-rounded, "Trebuchet MS", system-ui, sans-serif;
+  --book: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif;
   --pearl:linear-gradient(#fffef7,#fff1dd 68%,#ffddaf);
   --rim:0 0 0 2px #ae580c, inset 0 0 0 2px #fff8cf, 0 5px 10px #1c063b55;
 }
