@@ -541,8 +541,8 @@
   function lobby() {
     const s = state.settings;
     const host = isHost();
-    const few = state.players.filter((p) => !p.robot).length < 2
-      ? '<p class="muted hint gap">You need at least two players to score each other.</p>' : '';
+    const few = state.players.filter(p => p.robot).length === 2 ? '<p class="muted hint gap">Solo practice · Both robots answer and vote at random. Invite someone before starting for normal play.</p>' : state.players.filter((p) => !p.robot).length < 2
+      ? '<p class="muted hint gap">Turn on Small-E for solo practice with two opponents.</p>' : '';
     const settings = host ? `
       ${tip('packs')}
       ${packsCard()}
@@ -558,7 +558,7 @@
             <select id="s-timer" data-set="timer">
               ${[15, 20, 30].map((n) => option(n, n + ' seconds', s.timer)).join('')}${option(0, 'No limit', s.timer)}
             </select></div>
-          <label class="check wide"><input type="checkbox" data-set="robot"${s.robot ? ' checked' : ''}> Small-E plays too, with his own answers and score</label>
+          <label class="check wide"><input type="checkbox" data-set="robot"${s.robot ? ' checked' : ''}> Small-E plays too (two robots when solo)</label>
         </div>
       </div>
       ${tip('start')}
@@ -628,12 +628,12 @@
         <ol class="rules">
           <li><strong>Answer.</strong> ${s.questions} questions, straight through. Type whatever makes you laugh. Don't wait for anybody.${s.timer ? ` You get ${s.timer} seconds each.` : ''}</li>
           <li><strong>Listen.</strong> ${esc(hostOnly())} reads the answers out. Nobody knows who wrote what.</li>
-          <li><strong>Pick your top three.</strong> Funniest first: 3 points, then 2, then 1. Not your own.</li>
+          <li><strong>Pick your favourites.</strong> Funniest first. Rank up to three for 3, 2 and 1 points. Skip your own.</li>
           <li><strong>Point and laugh.</strong> The winner goes up on every screen, then who wrote it.</li>
           <li><strong>Find out who won.</strong> The last question counts double. The leaderboard stays secret until the end.</li>
         </ol>
         <p class="muted gap">${s.rounds} round${s.rounds === 1 ? '' : 's'}. Most points wins.</p>
-        ${state.players.filter((p) => !p.robot).length < 2 ? '<p class="error">You need at least two players to score each other.</p>' : ''}
+        ${state.players.filter(p => p.robot).length === 2 ? '<p class="muted">Solo practice · Small-E and Small-E Junior both answer and cast random votes.</p>' : state.players.filter((p) => !p.robot).length < 2 ? '<p class="error">You need at least two players to score each other.</p>' : ''}
       </div>
       ${host
         ? '<button class="green" data-act="next">Everyone\'s ready</button>'
@@ -841,7 +841,7 @@
       head = topbar(`<strong>${host ? 'Read this out loud' : `${hostName} is reading the answers out`}</strong><div class="muted">${where}${host ? '. Everyone can see it too' : ''}</div>`);
       body = `<div class="acard pop big"><p class="cue">Answer ${state.revealed} of ${cards.length}</p><div class="atext">${whole(state.questions[state.q], now.text)}</div></div>
         ${quip(state.revealed === 1 ? 'ready' : 'turning')}`;
-      button = left ? 'Next answer' : state.canVote ? 'Pick the top three' : onward;
+      button = left ? 'Next answer' : state.canVote ? 'Pick your favourites' : onward;
       waiting = left ? '' : 'Get ready to vote.';
     } else if (state.stage === 'vote') {
       const picks = state.myPicks || [];

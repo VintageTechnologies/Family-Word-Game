@@ -30,7 +30,8 @@ const ROOM_IDLE_MS = 3 * 60 * 60 * 1000;
 
 // Codes get read out over the phone, so letters that sound or look alike are left out.
 const CODE_CHARS = 'AFHJKLRTWXYZ';
-const MIN_SCORERS = 2; // nobody scores their own answer, so one player cannot score
+const TWIN = {id:'second-bot',name:'Small-E Junior'};
+const practice = room => room.phase === 'lobby' ? room.players.length === 1 && room.settings.robot : room.practice;
 
 const ALLOWED = {
   questions: [3, 5, 8, 10],
@@ -144,7 +145,7 @@ const isRobot = (id) => id === ROBOT.id || id.endsWith('-bot');
 const cleanName = (raw) => String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 20) || 'Player';
 const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
 // Whoever has a name first keeps it, and there is only one Small-E. Everybody else picks a nickname.
-const taken = (room, name, me) => sameName(name, ROBOT.name)
+const taken = (room, name, me) => sameName(name, ROBOT.name) || sameName(name, TWIN.name)
   || (!!room && room.players.some((p) => p !== me && peopleOf(p).some((n) => sameName(n, name))));
 // A device's own team, without anybody it has put down twice.
 function teamOf(m) {
@@ -164,7 +165,7 @@ function refuseNames(ws, room, m, me) {
   send(ws, { t: 'error', taken: gone, msg: takenLine(gone) });
   return true;
 }
-const takenLine = (name) => (sameName(name, ROBOT.name) ? 'There\'s only one Small-E. Pick a nickname.'
+const takenLine = (name) => (sameName(name, TWIN.name) ? 'That nickname belongs to Small-E Junior.' : sameName(name, ROBOT.name) ? 'There\'s only one Small-E. Pick a nickname.'
   : `Somebody's already called ${name}. Pick a nickname.`);
 
 function send(ws, msg) {
@@ -247,6 +248,8 @@ function resetGame(room) {
   room.nameQueue = [];
   room.questionChoice = {}; // 'writing', 'added' or 'no' for each player
   room.robotScore = 0;
+  room.practice = false;
+  room.twinScore = 0;
   room.robotAnswers = [];
   room.robotUsed = [];
   room.borrowed = [];  // family answers Small-E has brought back: never learnt from
@@ -301,7 +304,7 @@ const live = (room) => room.questions.map((_, i) => i).filter((i) => !(room.binn
 // Everybody goes through the round at their own speed. Done is having none left.
 const done = (room, p) => room.phase === 'playing' && !live(room).some((i) => i >= ((room.at || {})[p.id] || 0));
 const everyoneIn = (room) => room.players.some((p) => p.ws) && room.players.every((p) => !p.ws || done(room, p));
-const canVote = (room) => room.players.length >= MIN_SCORERS && room.players.some((p) => p.ws && mayVote(room, p));
+const canVote = (room) => (room.players.length >= 2 || practice(room)) && room.players.some((p) => p.ws && mayVote(room, p));
 
 // What one player is allowed to see. Answers stay private while playing, and
 // nobody is told who wrote a card until the scoring on it has closed.
@@ -312,6 +315,7 @@ const adding = (room) => room.phase === 'scores' || room.phase === 'results';
 function namesOf(room) {
   const names = Object.fromEntries(room.players.flatMap((p) => [[p.id, labelOf(p)], ...(p.wasBot ? [[botId(p), botName(p)]] : [])]));
   if (room.settings.robot) names[ROBOT.id] = ROBOT.name;
+  if (practice(room)) names[TWIN.id] = TWIN.name;
   return names;
 }
 
@@ -347,6 +351,7 @@ function viewFor(room, player) {
   // Small-E sits last in the list, with his own colour and score.
   if (room.settings.robot) {
     v.players.push({ id: ROBOT.id, name: ROBOT.name, mates: [], label: ROBOT.name, score: room.phase === 'results' ? room.robotScore : null, connected: true, done: true, robot: true });
+    if (practice(room)) v.players.push({...v.players[v.players.length-1], ...TWIN, label:TWIN.name, score:room.phase === "results" ? room.twinScore : null});
   }
   if (['playing', 'review', 'scores'].includes(room.phase)) {
     v.questions = room.questions;
@@ -701,6 +706,20 @@ function timeRound(room) {
   if (room.endsAt) room.timer = setTimeout(() => endRound(room), room.endsAt - Date.now() + GRACE_MS);
 }
 
+function opponents(room,q) {
+  if (!room.settings.robot) return [];
+  const entries = [{id:ROBOT.id,text:room.robotAnswers[q]}];
+  if (practice(room)) {
+    let text;
+    for (let attempt=0; attempt<8; attempt++) {
+      text=robotAnswer(room,room.templates[q]);
+      if (buildCards([...entries,{id:TWIN.id,text}]).length === 2) break;
+    }
+    entries.push({id:TWIN.id,text});
+  }
+  return entries;
+}
+
 function endRound(room) {
   if (room.phase !== 'playing') return;
   clearTimeout(room.timer);
@@ -713,7 +732,7 @@ function endRound(room) {
         if (bot) p.wasBot = true;
         return bot ? { id: botId(p), text: robotAnswer(room, room.templates[q]) } : { id: p.id, text };
       })
-        .concat(room.settings.robot ? [{ id: ROBOT.id, text: room.robotAnswers[q] }] : [])
+        .concat(opponents(room,q))
     ))
   );
   room.phase = 'review';
@@ -745,12 +764,21 @@ function remember(room) {
 // Close the voting, add it up, and crown the winner on every screen.
 function closeVoting(room) {
   const voters = room.players.filter((p) => finished(room, p) || (p.ws && mayVote(room, p))).map((p) => p.id);
+  // Only practice games simulate votes. Use the ordinary eligible cards and point values.
+  if (practice(room)) {
+    for (const bot of [ROBOT,TWIN]) {
+      const eligible = cardsNow(room).flatMap((card,i) => card.authors.includes(bot.id) ? [] : [i]);
+      room.votes[bot.id] = shuffle(eligible).slice(0, PLACES.length);
+      voters.push(bot.id);
+    }
+  }
   const points = tally(cardsNow(room), room.votes, voters);
   const worth = room.q === room.doubleQ ? 2 : 1;
   for (const p of room.players) {
     const n = ((points[p.id] || 0) + (points[botId(p)] || 0)) * worth;
     p.score += n;
   }
+  room.twinScore = (room.twinScore || 0) + (points[TWIN.id] || 0) * worth;
   room.robotScore += (points[ROBOT.id] || 0) * worth;
   remember(room);
   if (!cardsNow(room).some((c) => c.points)) return afterQuestion(room); // nobody could or would vote
@@ -760,10 +788,10 @@ function closeVoting(room) {
 
 // Straight on to the next question. Nobody sees how an answer scored.
 function afterQuestion(room) {
-  learnFrom(room);
+  if (!practice(room)) learnFrom(room);
   // How many people had something to say to one of the game's own questions.
   const wrote = new Set(cardsNow(room).flatMap((c) => c.authors).filter((id) => !isRobot(id))).size;
-  if (room.templates[room.q] && !room.questionBy[room.q]) {
+  if (!practice(room) && room.templates[room.q] && !room.questionBy[room.q]) {
     rated.record(room.templates[room.q], wrote, room.players.filter((p) => p.ws).length);
   }
   const following = live(room).find((i) => i > room.q);
@@ -1023,6 +1051,7 @@ function onMessage(ws, m) {
     case 'start':
       if (!isHost || room.phase !== 'lobby') return;
       // Everyone reads the rules first; the host then starts round one with "next".
+      room.practice = practice(room);
       room.phase = 'rules';
       return broadcast(room);
     case 'vote': {
