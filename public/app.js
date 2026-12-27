@@ -250,11 +250,12 @@
   // Adults say only that; a child under 16 gives an age, so the game knows who is young.
   const childAge = (age) => (Number(age) >= 1 && Number(age) < 16 ? String(Number(age)) : '');
   const person = (m) => ({ name: m.name, child: 'child' in m ? !!m.child : !!childAge(m.age), age: childAge(m.age) });
+  const nameKey = (name) => name.trim().replace(/\s+/g, ' ').slice(0, 20).toLowerCase();
   const saved = read(NAME);
   const entry = {
     step: '', // '', 'join' or 'create'
     name: (saved && saved.name) || (typeof saved === 'string' ? saved : ''),
-    child: !!saved && person(saved).child,
+    child: !!saved && typeof saved === "object" && person(saved).child,
     age: saved ? childAge(saved.age) : '',
     mates: (saved && Array.isArray(saved.mates)) ? saved.mates.map(person) : [],
     mate: '',
@@ -358,7 +359,7 @@
           spellcheck="false" autocapitalize="characters" enterkeyhint="done" value="${esc(entry.code)}" placeholder="ABCD"${locked}>` : ''}
         ${entry.child ? agePick('you', 'You', `How old are you, ${esc(entry.name.trim())}?`) : ''}
         <h3>Anyone else on your team?</h3>
-        <p class="muted hint">Only people sharing this device.</p>
+        <p class="muted hint">Sharing this device? Tap “Add to my team” for each extra player.</p>
         ${entry.mates.length ? `<ul class="mates">${entry.mates.map((m, i) => `
           <li>${esc(m.name)}${m.child ? ', ' + esc(m.age) : ''} <button class="ghost" data-act="dropMate" data-i="${i}" aria-label="Remove ${esc(m.name)}">✕</button></li>`).join('')}</ul>` : ''}
         ${entry.mates.length < 5 ? `<div class="teamadd">
@@ -1064,7 +1065,7 @@
     const active = at && at.id;
     const caret = at && (at.type === 'text' || at.type === 'textarea') ? [at.selectionStart, at.selectionEnd] : null;
     const box = document.getElementById('mate');
-    const typed = box ? { value: box.value, focus: false } : null;
+    const typed = box && !changed ? { value: box.value, focus: false } : null;
     if (state.phase !== 'lobby') { confirming = false; seen = null; news = ''; }
     if (state.phase !== 'lobby' || !isHost()) peek = null;
     if (peek) peek.i = Math.min(peek.i, (state.lineup || []).length);
@@ -1124,16 +1125,26 @@
     send({ t: 'answers', answers: play.draft });
   }
 
-  // A team-mate typed but not added still counts.
+  // Only confirmed names belong to the team. Browsers can fill a draft automatically.
   function whoReady() {
     if (!entry.name.trim()) { fail('What shall I call you?'); return false; }
     if (entry.child && !entry.age) { fail('How old are you? Choose your age.'); return false; }
-    if (!actions.keepMate()) return false;
+    Object.assign(entry, { mate: '', mateChild: false, mateAge: '' });
     remember();
     return true;
   }
   function goTo(step) {
     if (step && !entry.name.trim()) { fail('What shall I call you?'); document.getElementById('name').focus(); return; }
+    if (step) {
+      // Repair old saved teams and recheck after changing the main name.
+      const seen = new Set([nameKey(entry.name)]);
+      entry.mates = entry.mates.filter(({ name }) => {
+        const key = nameKey(name);
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    }
     entry.step = step;
     if (!step) entry.taken = false;
     error = '';
@@ -1151,7 +1162,7 @@
     keepMate() {
       const name = entry.mate.trim();
       if (!name || entry.mates.length >= 5) return true;
-      const same = (n) => n.trim().replace(/\s+/g, ' ').toLowerCase() === name.replace(/\s+/g, ' ').toLowerCase();
+      const same = (n) => nameKey(n) === nameKey(name);
       // Already on the team, often because the phone filled the box in by itself.
       if ([entry.name, ...entry.mates.map((m) => m.name)].some(same)) {
         Object.assign(entry, { mate: '', mateChild: false, mateAge: '' });
@@ -1226,7 +1237,13 @@
         render();
       }
     },
-    removeMate(btn) { send({ t: 'removeMate', name: btn.dataset.name }); },
+    removeMate(btn) {
+      const name = btn.dataset.name;
+      if (send({ t: 'removeMate', name })) {
+        entry.mates = entry.mates.filter((m) => nameKey(m.name) !== nameKey(name));
+        remember();
+      }
+    },
     pack(btn) {
       // One pack at a time: choosing one switches the others off.
       const { pack } = btn.dataset;
@@ -1275,9 +1292,6 @@
       window.scrollTo(0, 0);
     },
     start() {
-      // A name typed but not added yet still counts.
-      const box = document.getElementById('mate');
-      if (box && box.value.trim()) actions.addMate();
       confirming = true;
       render();
       document.getElementById('confirm').scrollIntoView({ block: 'center' });
