@@ -1,8 +1,8 @@
-# Funny Vs Family — Specification Rev AA
+# Fun Vs Fam — Specification Rev AB
 
-Status: approved, 25 December 2026. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
+Status: Rev Z approved, 25 December 2026. Rev AA and Rev AB are built, awaiting the owner's check. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
 
-Changes from Rev Z, requested 25 December 2026: a comedy game show hosted by Small-E. The players are the comedians. Tagline: "You know these people. Use it against them." Where this differs from anything below, this takes precedence.
+Changes from Rev AA: the game show, requested 25 December 2026, and fairer scoring, requested 27 December 2026. A comedy game show hosted by Small-E. The players are the comedians. Tagline: "You know these people. Use it against them." Where this differs from anything below, this takes precedence.
 
 - Seven challenges, in this order for a game of ten: Finish Me Off, Roast Me, Bad Advice, Double Trouble, Explain Yourself; then The Missing Link, Roast Me, Who Said That?, Bad Advice, Double Trouble. A longer game goes round again, and the last question of any game is Double Trouble, for double points. Questions written by players come first, as From the audience.
 - Everybody still goes straight through the round at their own speed. The show is the reviewing.
@@ -11,6 +11,16 @@ Changes from Rev Z, requested 25 December 2026: a comedy game show hosted by Sma
 - Curtains open on each answer, a golden spotlight falls on the winner, and the champion gets a golden microphone. Sounds are made on the device (sound.js). They play on the host's device only, unless somebody switches theirs on, and there is a switch at the top of every screen.
 - Left out on purpose, by the golden rule: a spinning wheel and animated podiums. They take time or space without getting a laugh.
 - The Kids switch is now called Cheeky. Triple trouble is no longer asked.
+- The cards coming up (Rev AA) follow the running order and show which challenge each one is for. Binning or scrapping one brings another for the same challenge. Cards Small-E writes for a host still go first: one about a player is a Roast Me, one with two gaps is Double Trouble, and the rest are Finish Me Off.
+- Small-E does not vote, so one more person can pick him than can pick anybody who does. His points are scaled down to match: with two people voting he used to beat a first place with two seconds. On a tie with a person, the person is shown as the winner.
+- The voting screen shows what each pick is worth, before and after it is made, and the winner's screen says how it was decided.
+
+Changes from Rev Z, requested 26 December 2026. Where they differ from the lists below, these take precedence.
+
+- Cards coming up. In the waiting room every host can look through the questions for the game, one at a time, and swipe: left keeps a card, right bins it. A binned card never comes back in that room and another of the same kind takes its place. Only the host sees them, and the names go in when the game starts. The game then asks those questions in that order, with the finale last. Changing the pack, the rounds or the questions a round deals again.
+- One pack at a time. Choosing Kids, Adults, X-rated or Family switches the others off. This replaces "in any mixture" in Rev R. The server still accepts a mixture, so nothing else changes if this is reversed.
+- A score for every question, out of 100: how many of the people asked wrote an answer, less a share each time a host bins it, a player scraps it or somebody calls it boring. A question that has never come up counts as 70. High scores come up more often and low ones less; the rules for resting a question are unchanged. The owner's page at /review shows the master ranking, best or worst first, with the numbers behind each score.
+- New cards from key words. The host types a key word or two and Small-E writes ten new question cards with Claude (Anthropic). The host picks any number and they go to the front of the cards coming up. Only the key words and the pack are sent: no names, answers or room codes. A card may say {name}, which the game fills in, except with X-rated on. Cards that break a rule a machine can check (QUESTIONS.md 4, 5 and 7) are dropped before the host sees them. They are asked only in that room, are marked as written by Small-E, are ranked like the game's own, and are listed for the owner at /questions and under AI-made at /review. Cards written with Adults or X-rated on go if that pack is switched off or a child joins. Six lots an hour for a game and 150 a day in all (AI_DAILY_LIMIT). Needs ANTHROPIC_API_KEY on the game service; without it the host is told it is not switched on.
 
 Changes from Rev Y, requested 25 December 2026, after playing it.
 
@@ -138,7 +148,7 @@ Changes from Rev C: a design principle is added; answers are revealed anonymousl
 
 ## 1. Objective
 
-Create an original multiplayer family word game inspired by category-and-letter games, designed for everyone to play together on their own iPads.
+Create an original multiplayer family party game inspired by category-and-letter games, designed for everyone to play together on their own iPads.
 
 ### Design principle
 

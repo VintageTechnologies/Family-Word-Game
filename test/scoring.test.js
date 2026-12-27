@@ -114,3 +114,14 @@ test('a gap left empty makes no card, and questions that keep falling flat are r
   assert.strictEqual(rated.weight('New ________'), 1);
   rated.load({});
 });
+
+test('Small-E cannot win on second places just because everybody is able to pick him', () => {
+  const cards = [['a'], ['b'], ['small-e']].map((authors) => ({ text: authors[0], authors, points: 0 }));
+  const robot = (id) => id === 'small-e';
+  // Two people put each other first and him second: he has twice the voters, not twice the laughs.
+  assert.deepStrictEqual(tally(cards, { a: [1, 2], b: [0, 2] }, ['a', 'b'], robot), { a: 3, b: 3, 'small-e': 2 });
+  // Somebody who did not vote changes nothing.
+  assert.strictEqual(tally(cards, { a: [1, 2], b: [0, 2] }, ['a', 'b', 'c'], robot)['small-e'], 2);
+  // He still wins when everybody really does put him first.
+  assert.deepStrictEqual(tally(cards, { a: [2, 1], b: [2, 0] }, ['a', 'b'], robot), { a: 2, b: 2, 'small-e': 3 });
+});
