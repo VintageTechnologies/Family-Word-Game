@@ -689,7 +689,7 @@
         <ol class="rules">
           <li><strong>Answer.</strong> ${s.questions} questions, straight through. Type whatever makes you laugh. Don't wait for anybody.${s.timer ? ` You get ${s.timer} seconds each.` : ''}</li>
           <li><strong>Listen.</strong> ${esc(hostOnly())} reads the answers out. Nobody knows who wrote what.</li>
-          <li><strong>Pick your favourites.</strong> Funniest first. Rank up to three for 3, 2 and 1 points. Skip your own.</li>
+          <li><strong>Vote.</strong> Tap the funniest answer first for 3 points, then your second for 2 and your third for 1. You can't pick your own.</li>
           <li><strong>Point and laugh.</strong> The winner goes up on every screen, then who wrote it.</li>
           <li><strong>Find out who won.</strong> The last question counts double. The leaderboard stays secret until the end.</li>
         </ol>
@@ -875,7 +875,7 @@
     return `
       <div class="crown">
         <div class="confetti" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => `<i style="left:${(i * 37) % 100}%;animation-delay:${((i % 6) * 0.15 + PAUSE - gone).toFixed(2)}s"></i>`).join('')}</div>
-        <p class="cue">${several ? 'It\'s a tie' : 'The funniest answer'}${state.double ? ' · double points' : ''}</p>
+        <p class="cue">${several ? 'It\'s a tie' : 'Most points from everyone\'s votes'}${state.double ? ' · double points' : ''}</p>
         ${state.winners.map((w) => `
         <div class="atext">${whole(state.questions[state.q], w.text)}</div>
         <p class="author later" ${after(PAUSE)}>${esc(w.by.join(' and '))}!</p>`).join('')}
@@ -902,20 +902,25 @@
       head = topbar(`<strong>${host ? 'Read this out loud' : `${hostName} is reading the answers out`}</strong><div class="muted">${where}${host ? '. Everyone can see it too' : ''}</div>`);
       body = `<div class="acard pop big"><p class="cue">Answer ${state.revealed} of ${cards.length}</p><div class="atext">${whole(state.questions[state.q], now.text)}</div></div>
         ${quip(state.revealed === 1 ? 'ready' : 'turning')}`;
-      button = left ? 'Next answer' : state.canVote ? 'Pick your favourites' : onward;
+      button = left ? 'Next answer' : state.canVote ? 'Vote for the funniest' : onward;
       waiting = left ? '' : 'Get ready to vote.';
     } else if (state.stage === 'vote') {
       const picks = state.myPicks || [];
       const voted = picks.length >= state.need;
       const ask = state.need === 1 ? 'Tap the funniest!' : ['Tap the funniest!', 'Now your second!', 'And your third!'][picks.length];
       const medal = ['1st', '2nd', '3rd'];
+      const worth = (n) => { const p = (3 - n) * (state.double ? 2 : 1); return `${p} point${p === 1 ? '' : 's'}`; };
+      // What to do and what each tap is worth, filling in as they go.
+      const steps = `<ol class="steps" aria-label="Your votes">${medal.slice(0, state.need).map((m, n) => `
+        <li class="${n < picks.length ? 'given' : n === picks.length ? 'now' : ''}"><b>${m}</b><span>${n < picks.length ? '✓ ' : ''}${worth(n)}</span></li>`).join('')}</ol>`;
       body = `
         <div class="quip shout">${face(voted ? 'wave' : 'cheer')}<p role="status"><b>Small-E</b><strong>${voted ? 'Got it!' : ask}</strong></p></div>
+        ${steps}
         <div class="cards">${cards.map((c, i) => {
           const at = picks.indexOf(i);
           return `
           <button class="acard pick${at >= 0 ? ' chosen' : ''}" data-act="vote" data-i="${i}" aria-pressed="${at >= 0}"${c.mine || (voted && at < 0) ? ' disabled' : ''}>
-            <span class="atext">${whole(state.questions[state.q], c.text)}</span>${c.mine ? '<span class="tag">Yours</span>' : at >= 0 ? `<span class="tag place">${medal[at]}</span>` : ''}</button>`;
+            <span class="atext">${whole(state.questions[state.q], c.text)}</span>${c.mine ? '<span class="tag">Yours: you can\'t pick it</span>' : at >= 0 ? `<span class="tag place">${medal[at]} · ${worth(at)}</span>` : voted ? '' : `<span class="give">Tap to give ${worth(picks.length)}</span>`}</button>`;
         }).join('')}</div>
         ${picks.length && !voted ? '<p class="votehint">Tap one again to take it back.</p>' : ''}
         ${state.lastOne ? nagging() : voted ? `<p class="votehint">Waiting for ${esc(names(state.waiting))}…</p>` : ''}

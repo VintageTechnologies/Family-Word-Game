@@ -52,7 +52,10 @@ const PLACES = [3, 2, 1];
 
 // votes: { voterId: [cardIndex, ...] }, funniest first: three points, two and one. Everyone who
 // wrote a card gets all of its points; nobody can pick their own. voters: everyone who could have.
-function tally(cards, votes, voters) {
+// A robot that does not vote can be picked by one more person than anybody who does, so its points
+// are scaled down to match. With two people voting he used to win on two
+// second places against one first.
+function tally(cards, votes, voters, robot = () => false) {
   cards.forEach((c, i) => {
     c.points = 0;
     c.tops = 0; // how many put it first
@@ -64,6 +67,9 @@ function tally(cards, votes, voters) {
       if (place === 0) c.tops += 1;
     }
     c.raters = voters.filter((id) => !c.authors.includes(id)).length;
+    c.given = c.points; // before any scaling
+    const most = Math.max(1, voters.length - 1);
+    if (c.raters > most && c.authors.every(robot)) c.points = Math.round(c.points * most / c.raters);
   });
   const points = {};
   for (const c of cards) for (const id of c.authors) points[id] = (points[id] || 0) + c.points;

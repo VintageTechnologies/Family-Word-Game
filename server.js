@@ -292,7 +292,7 @@ function learnFrom(room) {
   learn.record({
     answer: room.robotAnswers[room.q],
     shape: cardGame(room) ? 'card' : shapeOf(room.templates[room.q]),
-    stars: 2.5 * card.raters + 2.5 * card.points / PLACES[0],
+    stars: 2.5 * card.raters + 2.5 * card.given / PLACES[0],
     raters: card.raters,
     downs: 0,
     devices: card.raters
@@ -428,7 +428,10 @@ function viewFor(room, player) {
       const top = Math.max(...cardsNow(room).map((c) => c.points));
       const names = namesOf(room);
       v.wonAt = room.wonAt;
-      v.winners = cardsNow(room).filter((c) => c.points === top)
+      // On a tie between a person and a robot, the person wins.
+      const best = cardsNow(room).filter((c) => c.points === top);
+      const people = best.filter((c) => !c.authors.every(isRobot));
+      v.winners = (people.length ? people : best)
         .map((c) => ({ text: c.text, by: c.authors.map((id) => names[id] || '?'), robot: c.authors.every(isRobot) }));
     }
   }
@@ -898,7 +901,7 @@ function closeVoting(room) {
       voters.push(bot.id);
     }
   }
-  const points = tally(cardsNow(room), room.votes, voters);
+  const points = tally(cardsNow(room), room.votes, voters, isRobot);
   const worth = room.q === room.doubleQ ? 2 : 1;
   for (const p of room.players) {
     const n = ((points[p.id] || 0) + (points[botId(p)] || 0)) * worth;

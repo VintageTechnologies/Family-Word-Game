@@ -380,7 +380,7 @@ test('Small-E plays as a competitor, and half a two-gap answer is a pass', async
     }
     // Play again starts a fresh game: Small-E can only bring back answers from the game in hand.
     const end = await mam.until((s) => s.phase === 'results');
-    assert.strictEqual(end.players[2].score, 36, 'two firsts on each of five questions, the last counting double');
+    assert.strictEqual(end.players[2].score, 18, 'a first from everybody on each of five questions counts once, the last double');
     assert.strictEqual(end.players[0].score + end.players[1].score, 12, 'and a second each time for the human who answered');
     mam.send({ t: 'next' });
     await mam.until((s) => s.finale === 'jokes');
@@ -1063,9 +1063,10 @@ test('a robot plays on for whoever leaves, and the admin picks a host after ever
     });
     assert.deepStrictEqual([...first], [2, 2, 2], 'Small-E and SamBot answer when nobody else does');
     assert.ok(first.said.every((q) => q.cards.flatMap((c) => c.by).includes('SamBot')) && !JSON.stringify(first.said).includes('"Sam"'));
-    // Three questions, a first and a second from two people on each, the last for double points.
+    // Three questions, a first and a second from two people on each, the last for double points,
+    // halved because robots do not vote and so can be picked by one more person than anybody else.
     const [, , samBot, smallE] = kev.state.players;
-    assert.strictEqual(samBot.score + smallE.score, 40);
+    assert.strictEqual(samBot.score + smallE.score, 20);
     assert.ok(samBot.score > 0 || smallE.score > 0);
     assert.ok(!kev.state.awards.some((x) => /Sam\b/.test(x.names)));
     for (let g = 2; g <= 3; g++) {
