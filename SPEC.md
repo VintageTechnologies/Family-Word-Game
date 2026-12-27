@@ -1,6 +1,19 @@
-# Fun Vs Fam — Specification Rev AA
+# Fun Vs Fam — Specification Rev AB
 
-Status: Rev Z approved, 25 December 2026. Rev AA requested 26 December 2026 and built, awaiting the owner's check. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
+Status: Rev Z approved, 25 December 2026. Rev AA and Rev AB are built, awaiting the owner's check. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
+
+Changes from Rev AA: the game show, requested 25 December 2026, and fairer scoring, requested 27 December 2026. A comedy game show hosted by Small-E. The players are the comedians. Tagline: "You know these people. Use it against them." Where this differs from anything below, this takes precedence.
+
+- Seven challenges, in this order for a game of ten: Finish Me Off, Roast Me, Bad Advice, Double Trouble, Explain Yourself; then The Missing Link, Roast Me, Who Said That?, Bad Advice, Double Trouble. A longer game goes round again, and the last question of any game is Double Trouble, for double points. Questions written by players come first, as From the audience.
+- Everybody still goes straight through the round at their own speed. The show is the reviewing.
+- Roast Me and Explain Yourself are judged by whoever they name, who does not answer that one. The judge picks one winner, for five points. With two devices, or if the judge's device has gone or the host skips them, everybody picks a top three instead. A question about two people is judged by the first one named.
+- Who Said That? has no funniest answer. Everybody guesses who wrote each one, for two points a right guess, and then everybody is unmasked. It needs three suspects, counting Small-E; with fewer, another challenge takes its place.
+- Curtains open on each answer, a golden spotlight falls on the winner, and the champion gets a golden microphone. Sounds are made on the device (sound.js). They play on the host's device only, unless somebody switches theirs on, and there is a switch at the top of every screen.
+- Left out on purpose, by the golden rule: a spinning wheel and animated podiums. They take time or space without getting a laugh.
+- The Kids switch is now called Cheeky. Triple trouble is no longer asked.
+- The cards coming up (Rev AA) follow the running order and show which challenge each one is for. Binning or scrapping one brings another for the same challenge. Cards Small-E writes for a host still go first: one about a player is a Roast Me, one with two gaps is Double Trouble, and the rest are Finish Me Off.
+- Small-E does not vote, so one more person can pick him than can pick anybody who does. His points are scaled down to match: with two people voting he used to beat a first place with two seconds. On a tie with a person, the person is shown as the winner.
+- The voting screen shows what each pick is worth, before and after it is made, and the winner's screen says how it was decided.
 
 Changes from Rev Z, requested 26 December 2026. Where they differ from the lists below, these take precedence.
 

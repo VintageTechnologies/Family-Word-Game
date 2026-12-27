@@ -85,6 +85,7 @@ test('the host sees the cards coming up, bins one, adds Small-E\'s, and the game
     assert.strictEqual(first.lineup.length, 6);
     assert.strictEqual(new Set(first.lineup.map((c) => c.text)).size, 6);
     assert.ok(first.lineup[5].finale && !first.lineup.slice(0, 5).some((c) => c.finale), 'the finale is last');
+    assert.deepStrictEqual(first.lineup.map((c) => c.show), ['FINISH', 'ROAST', 'ADVICE', 'DOUBLE', 'EXPLAIN', 'DOUBLE'], 'in the running order');
     assert.ok(first.canMake);
     assert.ok(!('lineup' in jo.state) && !('canMake' in jo.state), 'nobody else sees what is coming');
 
@@ -95,6 +96,7 @@ test('the host sees the cards coming up, bins one, adds Small-E\'s, and the game
     const second = await host.until((s) => !s.lineup.some((c) => c.text === gone));
     assert.strictEqual(second.lineup.length, 6);
     assert.strictEqual(second.lineup[0].text, first.lineup[0].text);
+    assert.strictEqual(second.lineup[1].show, 'ROAST', 'the same challenge');
     host.send({ t: 'lineup', again: true });
     const third = await host.until((s) => s.lineup[0].text !== first.lineup[0].text || s.lineup[2].text !== second.lineup[2].text);
     assert.ok(!third.lineup.some((c) => c.text === gone));
@@ -125,6 +127,7 @@ test('the host sees the cards coming up, bins one, adds Small-E\'s, and the game
     assert.match(round.questions[0], /^What would (Kev|Jo) pack instead of a sleeping bag\?$/);
     assert.strictEqual(round.questions[1], 'The campfire went out because of ________.');
     assert.deepStrictEqual(round.questionBy.slice(0, 3), ['Small-E', 'Small-E', null]);
+    assert.deepStrictEqual(round.shows.slice(0, 2), ['ROAST', 'FINISH']);
     assert.strictEqual(round.questions.length, 5);
     assert.ok(!round.questions.some((q) => /\{/.test(q)));
     assert.ok(!('lineup' in round));

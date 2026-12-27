@@ -22,7 +22,8 @@ function review(dir) {
     if (arr) c.refs.push([arr,item]);
   };
   const family={NAMED:prompts.NAMED,SITUATIONS:prompts.PROMPTS,PAIRS:prompts.PAIRS,
-    COMBOS:prompts.DOUBLES,RELATIVES:prompts.FAMILY};
+    COMBOS:prompts.DOUBLES,RELATIVES:prompts.FAMILY,
+    ...Object.fromEntries(['ADVICE','LINK','EXPLAIN','WHO'].map(k=>[k,styles.SHARED[k]]))};
   const packs={Family:family,Kids:styles.KIDS,Adults:styles.ADULT,'X-rated':styles.X};
   for (const [pack,group] of Object.entries(packs)) {
     for (const [label,list] of Object.entries(group)) {
