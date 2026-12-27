@@ -4,6 +4,7 @@ Status: Rev Z approved, 25 December 2026. Rev AA and Rev AB are built, awaiting 
 
 Changes from Rev AA: the game show, requested 25 December 2026, and fairer scoring, requested 27 December 2026. A comedy game show hosted by Small-E. The players are the comedians. Tagline: "You know these people. Use it against them." Where this differs from anything below, this takes precedence.
 
+- An invitation link opens one screen: your name, adult or child, your team, and Join the game. There is no room code to type and no choice between joining and creating. A device already in that game goes straight back in. If the game has ended, the code box appears. Requested 27 December 2026.
 - Seven challenges, in this order for a game of ten: Finish Me Off, Roast Me, Bad Advice, Double Trouble, Explain Yourself; then The Missing Link, Roast Me, Who Said That?, Bad Advice, Double Trouble. A longer game goes round again, and the last question of any game is Double Trouble, for double points. Questions written by players come first, as From the audience.
 - Everybody still goes straight through the round at their own speed. The show is the reviewing.
 - Roast Me and Explain Yourself are judged by whoever they name, who does not answer that one. The judge picks one winner, for five points. With two devices, or if the judge's device has gone or the host skips them, everybody picks a top three instead. A question about two people is judged by the first one named.

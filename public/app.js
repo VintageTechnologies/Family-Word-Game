@@ -113,6 +113,8 @@
       } else if (m.t === 'error') {
         answered();
         if (m.gone) leave(false);
+        if (m.again) invite(); // the game is still on: straight back to the invitation
+        if (m.lost) entry.invited = false; // no such game: let them type another code
         if (m.taken && state) extra.problem = m.msg; // adding somebody in the waiting room
         else error = m.msg;
         if (m.taken && !state) pickNickname(m.taken);
@@ -261,8 +263,14 @@
     mate: '',
     mateChild: false,
     mateAge: '',
-    code: roomFromUrl()
+    code: roomFromUrl(),
+    invited: false // came by a link, so there is only a name and a team to give
   };
+  function invite() {
+    if (!/^[A-Z]{4}$/.test(roomFromUrl())) return;
+    Object.assign(entry, { code: roomFromUrl(), invited: true, step: 'join' });
+  }
+  if (!session) invite();
   const extra = { child: false, age: '', problem: '' }; // somebody being added in the waiting room
   const forms = { you: [entry, 'child', 'age'], mate: [entry, 'mateChild', 'mateAge'], extra: [extra, 'child', 'age'] };
   const remember = () => write(NAME, { name: entry.name, child: entry.child, age: entry.age, mates: entry.mates });
@@ -344,21 +352,23 @@
       </section>`;
     // The next screen: the room code, a child's age, and anyone sharing the device.
     const joining = entry.step === 'join';
+    const invited = joining && entry.invited;
     const sharing = 'Sharing this phone? Add them below. If not, just tap ';
     return `
-      ${guide(joining
+      ${guide(invited ? 'You\'re invited! Tell me your name, add anyone sharing this phone, and you\'re in.' : joining
         ? `${cleanCode(entry.code).length === 4 ? 'Your room code\'s in.' : 'Type the four letters from your host.'} ${sharing}Join the game.`
         : `${sharing}Create the game, then invite everyone.`)}
       <section class="card enter">
-        <h2>${joining ? 'Join a game' : 'Create a game'}</h2>
-        ${entry.taken ? `${error ? `<p role="alert" class="error">${esc(error)}</p>` : ''}
-        <label for="name">Your nickname</label>
+        <h2>${invited ? `Join game ${esc(entry.code)}` : joining ? 'Join a game' : 'Create a game'}</h2>
+        ${entry.taken || invited ? `${error ? `<p role="alert" class="error">${esc(error)}</p>` : ''}
+        <label for="name">${entry.taken ? 'Your nickname' : 'Your name'}</label>
         <input type="text" id="name" data-entry="name" maxlength="20" autocomplete="off" autocorrect="off"
-          spellcheck="false" autocapitalize="words" enterkeyhint="done" value="${esc(entry.name)}" placeholder="Your nickname">` : ''}
-        ${joining ? `<label for="code">Room code</label>
+          spellcheck="false" autocapitalize="words" enterkeyhint="done" value="${esc(entry.name)}" placeholder="${entry.taken ? 'Your nickname' : 'Your name'}">` : ''}
+        ${invited ? grownPick('you', 'You') : ''}
+        ${joining && !invited ? `<label for="code">Room code</label>
         <input type="text" id="code" data-entry="code" maxlength="200" autocomplete="off" autocorrect="off"
           spellcheck="false" autocapitalize="characters" enterkeyhint="done" value="${esc(entry.code)}" placeholder="ABCD"${locked}>` : ''}
-        ${entry.child ? agePick('you', 'You', `How old are you, ${esc(entry.name.trim())}?`) : ''}
+        ${entry.child ? agePick('you', 'You', `How old are you${entry.name.trim() ? ', ' + esc(entry.name.trim()) : ''}?`) : ''}
         <h3>Anyone else on your team?</h3>
         <p class="muted hint">Sharing this device? Tap “Add to my team” for each extra player.</p>
         ${entry.mates.length ? `<ul class="mates">${entry.mates.map((m, i) => `
@@ -368,10 +378,10 @@
           ${grownPick('mate', 'Team-mate')}
           <button class="ghost" data-act="keepMate">Add to my team</button>
         </div>` : ''}
-        ${error && !entry.taken ? `<p role="alert" class="error">${esc(error)}</p>` : ''}
+        ${error && !entry.taken && !invited ? `<p role="alert" class="error">${esc(error)}</p>` : ''}
         <p class="muted hint">The owner records join times and duration for 30 days. Solo adult entries also include your nickname and an approximate town from your IP. No IP is saved in the report.</p>
         <button class="yellow gap" data-act="${joining ? 'join' : 'create'}"${locked}>${status || (joining ? 'Join the game' : 'Create the game')}</button>
-        <button class="ghost" data-act="toHome"${locked}>Back</button>
+        <button class="ghost" data-act="toHome"${locked}>${invited ? 'Not this game? Go to the start' : 'Back'}</button>
       </section>`;
   }
 
@@ -1229,26 +1239,28 @@
 
   // Only confirmed names belong to the team. Browsers can fill a draft automatically.
   function whoReady() {
-    if (!entry.name.trim()) { fail('What shall I call you?'); return false; }
+    if (!entry.name.trim()) { fail('What shall I call you?'); const box = document.getElementById('name'); if (box) box.focus(); return false; }
     if (entry.child && !entry.age) { fail('How old are you? Choose your age.'); return false; }
     Object.assign(entry, { mate: '', mateChild: false, mateAge: '' });
+    tidyTeam();
     remember();
     return true;
   }
+  // Repair old saved teams and recheck after changing the main name.
+  function tidyTeam() {
+    const seen = new Set([nameKey(entry.name)]);
+    entry.mates = entry.mates.filter(({ name }) => {
+      const key = nameKey(name);
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
   function goTo(step) {
     if (step && !entry.name.trim()) { fail('What shall I call you?'); document.getElementById('name').focus(); return; }
-    if (step) {
-      // Repair old saved teams and recheck after changing the main name.
-      const seen = new Set([nameKey(entry.name)]);
-      entry.mates = entry.mates.filter(({ name }) => {
-        const key = nameKey(name);
-        if (!key || seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
-    }
+    if (step) tidyTeam();
     entry.step = step;
-    if (!step) entry.taken = false;
+    if (!step) Object.assign(entry, { taken: false, invited: false });
     error = '';
     render();
     window.scrollTo(0, 0);

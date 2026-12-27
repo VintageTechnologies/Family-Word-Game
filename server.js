@@ -1106,10 +1106,10 @@ function onMessage(ws, m) {
 
   if (m.t === 'join' || m.t === 'rejoin') {
     const room = rooms.get(String(m.code || '').toUpperCase().replace(/[^A-Z]/g, ''));
-    if (!room) return send(ws, { t: 'error', gone: m.t === 'rejoin', msg: m.t === 'rejoin' ? 'That game has ended. Ask the host for the new code.' : 'There is no game with that code. Check each letter with the host, or ask them to share the link.' });
+    if (!room) return send(ws, { t: 'error', gone: m.t === 'rejoin', lost: true, msg: m.t === 'rejoin' ? 'That game has ended. Ask the host for the new code.' : 'There is no game with that code. Check each letter with the host, or ask them to share the link.' });
     if (m.t === 'rejoin') {
       const player = room.players.find((p) => p.token === m.token);
-      if (!player || player.left) return send(ws, { t: 'error', gone: true, msg: 'Please join the game again.' });
+      if (!player || player.left) return send(ws, { t: 'error', gone: true, again: true, msg: 'Please join the game again.' });
       return attach(ws, room, player, m);
     }
     if (room.players.filter((p) => !p.left).length >= MAX_PLAYERS) return send(ws, { t: 'error', msg: 'That game is full (16 players).' });
