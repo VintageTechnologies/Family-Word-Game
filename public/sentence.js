@@ -62,11 +62,13 @@ const Sentence = (() => {
       return [{ text: q.replace(/[.…\s]*\??$/, '? ') }, { text: big(a), answer: true }, { text: stop(a) }].filter((p) => p.text);
     }
     q = q.replace(/[\s.:,…]+$/, '');
-    let link = ' is ';
+    // "Invent a law nobody asked for: compulsory hats."
+    const order = /^(give|invent|name|write)\b/i.test(q);
+    let link = order ? ': ' : ' is ';
     if (/\b(is|are|was|were|be|because|by|with)$/i.test(q)) link = ' ';
     else if (/^Why /.test(q)) q = q.replace(/^Why /, 'The reason ');
-    else if (!/^(something|someone|somebody|an?|the|what|my|our)\b/i.test(q) && !/^\S+( \S+)?(['’]s|s['’]) (?!been|got|going|always|never|not|a |an |the )/i.test(q)) link = ': ';
-    if (SPOKEN.test(q) && !NOT_SPOKEN.test(q)) {
+    else if (!order && !/^(something|someone|somebody|an?|the|what|my|our)\b/i.test(q) && !/^\S+( \S+)?(['’]s|s['’]) (?!been|got|going|always|never|not|a |an |the )/i.test(q)) link = ': ';
+    if (!order && SPOKEN.test(q) && !NOT_SPOKEN.test(q)) {
       const said = a.replace(/^["“‘']+(.*?)["”’']+$/, '$1');
       return [{ text: q + link + '“' }, { text: said, answer: true }, { text: '”' + stop(said) }];
     }

@@ -1,17 +1,54 @@
-// The card game behind the host's switches: question cards with gaps, and
-// answer cards that fit any of them. Every question reads as a whole sentence with an answer
-// in it. Outrageous nonsense, and two questions in five roast somebody in the room.
+// The questions behind the host's switches. CARDS are Small-E's stock of answers for a question
+// with gaps that has none written for it. Nobody else sees them: people write their own.
 const PACKS = ['kids', 'adult', 'x', 'family']; // each has its own switch
 const OVER_18 = ['adult', 'x'];
 
-// The main pack is the owner's Question Bank Rev A, kept in bank.js with Small-E's answers,
-// and a second hundred with gaps in extra.js.
 const bank = require('./bank');
-const extra = require('./extra');
+const brutal = require('./brutal');
+const fresh = require('./fresh');
+const { ADULT: shortAdult, ...short } = require('./short');
+const ask = (rows) => (rows || []).map((row) => row[0]);
 
-// Savage, but safe for any age, and nothing a child would be hurt by.
+// How many of each style there are in every ten, which is one game. They come in any order, so
+// nobody knows what is next.
+const MIX = {
+  NAMED: 4,      // a personal roast
+  SAY: 1,        // random and funny: exactly what not to say,
+  SITUATIONS: 1, //   ridiculous situations,
+  FINISH: 1,     //   finish the sentence
+  CHAOS: 1,      //   and complete chaos
+  COMBOS: 1,     // two gaps
+  PAIRS: 1       // player against player
+};
+
+// People who are not playing, and guesses about who is related to whom, are left out: it has to
+// work for friends and colleagues too.
+const MADE_UP = /\b(famil(y|ies)|relatives?|mum|mam|dad|nan|nana|gran(dma|dad|ny)?|uncle|auntie?|cousin|brother|sister|husband|wife|in-laws|son|daughter)\b/i;
+// Too grim or too cruel for a party, whoever wrote it: nobody dies, and nobody is asked for insults.
+const { GRIM } = require('./prompts');
+const plain = (list) => list.filter((q) => !MADE_UP.test(q) && !GRIM.test(q));
+// The owner's own later versions of these are in brutal.js and fresh.js.
+const TWICE = /banned from Tesco|arrested tomorrow|brilliant at|started a business|useless superpower|terrible Olympic|lottery|everyone was safe|pilot announce/;
+const bite = (kind) => bank.LISTS[kind].filter((q) => !TWICE.test(q));
+const named = (q) => q.includes('{');
+// The bank's questions about "our family" are asked of whoever is in the room.
+const anybody = (q) => q.replace('this family', 'this group').replace('a reality TV programme about our family', 'a reality TV programme about us')
+  .replace('an immediate family argument', 'an immediate argument in this room').replace('if our family ran', 'if we ran').replace('introducing our family', 'introducing this lot')
+  .replace('a weekend with our family', 'a weekend with this lot').replace('underneath our family photograph', 'underneath a photograph of us')
+  .replace('is our family most', 'is this group most').replace('embarrassing family tradition', 'embarrassing tradition').replace('our family reunion', 'our next get-together')
+  .replace('motto of our family', 'motto of this group').replace('to the family WhatsApp group', 'to the group chat');
+
+// The main pack: the roast in brutal.js, everything in fresh.js, and the best of the owner's
+// Question Bank Rev A (bank.js).
 const KIDS = {
-  ...Object.fromEntries(Object.keys(bank.LISTS).map((kind) => [kind, bank.LISTS[kind].concat(extra[kind])])),
+  NAMED: [...brutal.LISTS.kids.NAMED, ...brutal.LISTS.kids.DOUBLES, ...bite('NAMED'), ...bite('DOUBLES').filter(named)],
+  PAIRS: [...brutal.LISTS.kids.PAIRS, ...bite('PAIRS')],
+  SAY: fresh.FRESH.SAY,
+  SITUATIONS: [...fresh.FRESH.SITUATIONS, ...bite('PROMPTS').map(anybody), ...bite('SECRETS').map(anybody)],
+  FINISH: fresh.FRESH.FINISH,
+  COMBOS: [...fresh.FRESH.COMBOS, ...bite('DOUBLES').filter((q) => !named(q))],
+  CHAOS: fresh.FRESH.CHAOS,
+  TRIPLES: [...brutal.LISTS.kids.TRIPLES, ...bite('TRIPLES')],
   CARDS: [
     'A haunted air fryer', 'Nan’s other teeth', 'Seventeen angry geese', 'An inflatable vicar', 'A wheelie bin full of custard',
     'Grandad’s big toe', 'A fart in a lift', 'The good scissors', 'Aggressive line dancing', 'Dad’s homemade trousers',
@@ -37,6 +74,15 @@ const KIDS = {
     'Ghosting your own mum', 'A child with a drum kit', 'Falling asleep on the toilet', 'Passive aggression', 'A lifetime ban from Wilko'
   ]
 };
+
+// The owner's own questions (the bank, and his later ones) and the short ones in the style he
+// asked for. They are asked before anybody else's,
+// which only fill in when his have run out, or when somebody has already played them.
+const FIRST = new Set([...Object.values(short).flatMap(ask), ...Object.values(shortAdult).flatMap(ask), ...Object.values(bank.LISTS).flat().map(anybody),
+  'What shouldn’t you say to somebody on a bus?', 'You’re a pilot. What shouldn’t you say over the tannoy?', fresh.DARK,
+  ...brutal.LISTS.kids.NAMED.filter((q) => /police arrested|the local supermarket|convinced they’re good at/.test(q))]);
+
+for (const [kind, rows] of Object.entries(short)) KIDS[kind].push(...ask(rows));
 
 // Adults only: rude, boozy and full of innuendo. Never offered while a child is playing.
 // The ones about two players stay away from romance, because they are usually related.
@@ -138,4 +184,33 @@ const X = {
   ]
 };
 
-module.exports = { PACKS, OVER_18, KIDS, ADULT, X, ANSWERS: bank.ANSWERS, BANK: bank.LISTS };
+// The questions above are written as sentences to finish, or as a question with a gap after it.
+function byStyle(pack) {
+  const asks = /\?\s*_{4,}$/;
+  return {
+    ...pack,
+    SITUATIONS: pack.PROMPTS.filter((q) => asks.test(q)).map((q) => q.replace(/\s*_{4,}$/, '')),
+    FINISH: pack.PROMPTS.filter((q) => !asks.test(q)),
+    COMBOS: pack.DOUBLES.filter((q) => !named(q)),
+    NAMED: pack.NAMED && pack.NAMED.concat(pack.DOUBLES.filter(named)),
+    PROMPTS: undefined,
+    DOUBLES: undefined
+  };
+}
+const adult = byStyle(ADULT);
+adult.NAMED.push(...brutal.LISTS.adult.NAMED);
+adult.PAIRS = adult.PAIRS.concat(brutal.LISTS.adult.PAIRS);
+adult.SITUATIONS.push(...fresh.ADULT.SITUATIONS);
+adult.CHAOS = fresh.ADULT.CHAOS;
+adult.SAY = [...fresh.ADULT.SAY];
+const tidy = (pack) => Object.fromEntries(Object.entries(pack).filter(([, list]) => list && list.length).map(([kind, list]) => [kind, plain(list)]));
+
+for (const [kind, rows] of Object.entries(shortAdult)) adult[kind].push(...ask(rows));
+const shortAnswers = Object.fromEntries([short, shortAdult].flatMap((s) => Object.values(s).flat()).map(([q, ...said]) => [q, said]));
+const adultPack = tidy(adult);
+adultPack.SAY.push(fresh.DARK); // the one exception to the criteria, at the owner's request
+
+module.exports = {
+  PACKS, OVER_18, MIX, KIDS: tidy(KIDS), ADULT: adultPack, X: tidy(byStyle(X)),
+  ANSWERS: { ...bank.ANSWERS, ...Object.fromEntries(Object.entries(bank.ANSWERS).map(([q, said]) => [anybody(q), said])), ...brutal.ANSWERS, ...fresh.ANSWERS, ...shortAnswers }, BANK: bank.LISTS, GROWN_ONLY: brutal.GROWN_ONLY, MADE_UP, GRIM, FIRST, DARK: fresh.DARK
+};

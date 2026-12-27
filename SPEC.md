@@ -1,6 +1,48 @@
-# Funny Vs Family — Specification Rev V
+# Fun Vs Fam — Specification Rev AA
 
-Status: approved, 25 December 2026. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
+Status: Rev Z approved, 25 December 2026. Rev AA requested 26 December 2026 and built, awaiting the owner's check. The first playable version (the baseline in section 11) is built. The Rev D additions are not built yet.
+
+Changes from Rev Z, requested 26 December 2026. Where they differ from the lists below, these take precedence.
+
+- Cards coming up. In the waiting room every host can look through the questions for the game, one at a time, and swipe: left keeps a card, right bins it. A binned card never comes back in that room and another of the same kind takes its place. Only the host sees them, and the names go in when the game starts. The game then asks those questions in that order, with the finale last. Changing the pack, the rounds or the questions a round deals again.
+- One pack at a time. Choosing Kids, Adults, X-rated or Family switches the others off. This replaces "in any mixture" in Rev R. The server still accepts a mixture, so nothing else changes if this is reversed.
+- A score for every question, out of 100: how many of the people asked wrote an answer, less a share each time a host bins it, a player scraps it or somebody calls it boring. A question that has never come up counts as 70. High scores come up more often and low ones less; the rules for resting a question are unchanged. The owner's page at /review shows the master ranking, best or worst first, with the numbers behind each score.
+- New cards from key words. The host types a key word or two and Small-E writes ten new question cards with Claude (Anthropic). The host picks any number and they go to the front of the cards coming up. Only the key words and the pack are sent: no names, answers or room codes. A card may say {name}, which the game fills in, except with X-rated on. Cards that break a rule a machine can check (QUESTIONS.md 4, 5 and 7) are dropped before the host sees them. They are asked only in that room, are marked as written by Small-E, are ranked like the game's own, and are listed for the owner at /questions and under AI-made at /review. Cards written with Adults or X-rated on go if that pack is switched off or a child joins. Six lots an hour for a game and 150 a day in all (AI_DAILY_LIMIT). Needs ANTHROPIC_API_KEY on the game service; without it the host is told it is not switched on.
+
+Changes from Rev Y, requested 25 December 2026, after playing it.
+
+- Every question has to pass the criteria in QUESTIONS.md. About forty roasts were rewritten to suit, and questions about funerals, graves, last meals and heaven are no longer asked, including four from Question Bank Rev A. The one exception is behind the Adults switch.
+- Short, straight-faced questions in the style of Cards Against Humanity, all our own (short.js). They and the owner's own questions are asked first. The rest fill in when his have run out or have been played.
+- A new style, exactly what not to say ("You're a pilot. What shouldn't you say over the tannoy?"), takes one of the two places for ridiculous situations in every ten. Some of the roasts work the same way, with a player in the job.
+
+Changes from Rev X, requested 25 December 2026. Where they differ from the Rev W list below, these take precedence.
+
+- Top three instead of one vote. Everybody picks the funniest, then second, then third, from the answers that are not their own: three points, two and one. With fewer than three to choose from they pick as many as there are. Tapping a pick again takes it back; the last pick from the last person ends the voting. The answer with the most points is the winner on every screen.
+- The host stays the host. At every interval, between rounds and between games, the admin can pass the hosting to any connected player, or take it back. This replaces being asked after every three games. Small-E announces a new host at the start of the round.
+- Whoever has a name first keeps it. Anybody else, on another device, is asked for a nickname before they can join, and so is a team-mate; nobody is numbered any more. Small-E's name is his. A name put down twice on one device counts once.
+- Clean sweep now means everybody who could put the answer first.
+
+Changes from Rev W, requested 25 December 2026. The golden rule: every feature has to make people laugh, make answering easier or keep the game moving. If it does none of those it comes out.
+
+- Ten questions a game: two rounds of five. Everybody goes straight through the five at their own speed, 30 seconds each at most, without waiting; then the host reads the answers out, a question at a time. The last one still going gets the red screen, and the host can start without the stragglers.
+- People write their own answers. "I'm stuck" offers three ideas, only to whoever asks: answers written for that question, then odds and ends. An idea can be changed before it goes in.
+- One vote each, for the funniest, not for your own. There are no star ratings. A vote can be changed until the last one is in; the last vote ends the voting. The host can carry on without somebody who has wandered off.
+- The funniest answer fills every screen, then two seconds later who wrote it, then a remark from Small-E. This replaces keeping authors secret until the end. Who wrote the other answers still comes out at the end.
+- Every vote is a point, and the last question of the game counts double. The scores are not sent to anybody's device until the leaderboard at the end.
+- In every ten questions: four roast somebody by name, four are random (two ridiculous situations, one sentence to finish, one bit of chaos), one has two gaps and one sets two players against each other. They come in any order. The roasts are in brutal.js, the rest in fresh.js, with nearly all of Question Bank Rev A (bank.js), whose questions about "our family" are asked of whoever is in the room. X-rated names nobody, so other kinds take the place of those. The finale has three gaps.
+- The only names in the Kids, Adults and X-rated questions are those of people playing. They mention no invented relatives and assume nothing about who is related to whom, or anybody's age, sex or love life. Everybody is named about as often as everybody else. Questions about looks, age, phones, tattoos and the like never name a child. Relatives appear only with the Family switch on.
+- A question is never repeated in a game. Each device remembers the last 600 it has played, as fingerprints, and a game starts with ones that nobody there has seen. "Boring? Tell me quietly" makes a question come up less often, and nobody is told. One that most people pass on, or that keeps being scrapped, is rested. Now and then Small-E brings back one of the best jokes of the night in a completely different question.
+- Scrapping a question takes it out for everybody, whoever had answered it, and puts a new one on the end.
+- Small-E introduces himself on the rules screen: "I've learnt all your names. That was your first mistake."
+
+Changes from Rev V, requested 25 December 2026:
+
+- The person who creates a room is its admin, as well as its first host. After every block of three games the admin is asked, on the awards screen and in the waiting room, who hosts the next three, and it comes back to the admin after that. The host cannot remove the admin. If the host's device loses connection the admin can take over at any time. If the host leaves, the admin takes over; if the admin leaves, the next player becomes admin.
+- When somebody leaves a game, a robot plays on in their place, named after them (StevenBot), from the question being asked. It adds to their score, plays cards or Small-E's written answers, does not score anybody, and its jokes are credited to it and not to the person. It goes at the end of the game, or when they come back.
+- Small-E announces anybody who leaves, and nags the last one still to answer or score with a new line every five seconds. The lines are the owner's, with four more for leaving.
+- Small-E guides people through setting up, one bubble at a time beside the thing it is about: five steps for the host (share, who's in, how rude, settings, start) and two for players. Each device sees it once, can skip it, and can bring it back with Help. The joining and creating screens and the first question each have one bubble too.
+- The opening screen offers to clear the name saved on the device. The name is only ever saved on that device and is not part of the link.
+- The reading out starts with the first answer already showing, on every device at once, instead of a face-down card. The top of the screen tells the host to read it out loud and tells everybody else who is reading.
 
 Changes from Rev U, requested 25 December 2026:
 
@@ -93,7 +135,7 @@ Changes from Rev C: a design principle is added; answers are revealed anonymousl
 
 ## 1. Objective
 
-Create an original multiplayer family word game inspired by category-and-letter games, designed for everyone to play together on their own iPads.
+Create an original multiplayer family party game inspired by category-and-letter games, designed for everyone to play together on their own iPads.
 
 ### Design principle
 
