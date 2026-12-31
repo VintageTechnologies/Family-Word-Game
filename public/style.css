@@ -589,21 +589,6 @@ summary::-webkit-details-marker {display:none}
 .enter h3 {color:#bcf8ff}
 .enter .agepick {margin-top:10px}
 
-/* a switch for each pack */
-.packs {display:grid;gap:10px}
-.pack {
-  display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:64px;padding:8px 14px;
-  text-align:left;background:#fff;color:var(--ink);border:2px solid #b0bce2;border-radius:16px;box-shadow:none;text-shadow:none;
-}
-.pack strong {display:block;font-size:1.15rem}
-.pack small {display:block;font-weight:700;font-size:.85rem;line-height:1.25}
-.pack i {flex:none;width:58px;height:34px;border-radius:99px;background:#8a93ad;position:relative;transition:background .15s}
-.pack i::after {content:"";position:absolute;top:3px;left:3px;width:28px;height:28px;border-radius:50%;background:#fff;transition:left .15s}
-.pack[aria-checked=true] {border-color:#1b7f4b;background:#eefaf1}
-.pack[aria-checked=true] i {background:#1b9a55}
-.pack[aria-checked=true] i::after {left:27px}
-.pack:disabled {opacity:.45}
-
 .binned {margin:0 0 6px;font-weight:900;color:#b3123a}
 
 
@@ -649,9 +634,6 @@ button.green,button.pink,button.yellow {background:var(--action);color:var(--dar
 .acard .tag {background:#8af1ff;color:var(--dark)}
 
 /* switches and choices */
-.pack {background:var(--tile);color:#fff;border-color:#5c78c8}
-.pack[aria-checked=true] {background:linear-gradient(#06568b,#082765);border-color:#56ecff}
-.pack[aria-checked=true] i {background:#00bde6}
 .grown button[aria-pressed=true] {background:var(--action);color:var(--dark)}
 .awards li {border-top-color:#ffffff33}
 .awards .icon {background:#1c479f}
@@ -814,7 +796,6 @@ button.acard.pick .tag.place,.acard .tag {background:#80eeff;color:#04102e}
 .blank {display:inline-block;width:3.2em;border-bottom:3px solid currentColor}
 .two {display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .two button {margin:0}
-.pack[role=checkbox] strong {font-size:1.02rem;line-height:1.3}
 a.quietlink {color:#99f5ff;display:inline-block;padding:12px}
 
 /* what each vote is worth */
@@ -870,3 +851,30 @@ a.quietlink {color:#99f5ff;display:inline-block;padding:12px}
   margin:auto;width:min(92vw,460px);max-height:85svh;overflow:auto;padding:20px;
 }
 dialog.confirm::backdrop {background:#020b2ac9}
+
+/* One row of compact pack choices beneath the host's start button. */
+.packs {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+[data-phase=lobby] .packs .pack {
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  min-height:48px;padding:5px 0;border-radius:14px;border:1px solid #77869e;
+  background:#172a49;color:#e2e7f0;box-shadow:none;text-shadow:none;
+  font-size:clamp(13px,3.5vw,16px);line-height:1.15;white-space:nowrap;
+}
+.packs .pack span {
+  width:14px;height:14px;border-radius:50%;background:#909aaa;
+  display:grid;place-items:center;font:900 11px/1 system-ui;color:#033424;
+}
+[data-phase=lobby] .packs .pack[aria-pressed=true] {border-color:#56efa7;background:#073c39;color:white}
+.packs .pack[aria-pressed=true] span {background:#56efa7;box-shadow:0 0 8px #56efa788}
+.packs .pack:disabled {opacity:.55}
+.packs .pack:focus-visible {outline:2px solid white;outline-offset:2px}
+@media (max-height:800px) and (orientation:portrait) {
+  #app[data-phase=lobby] {gap:5px;padding-bottom:max(10px,env(safe-area-inset-bottom))}
+  [data-phase=lobby] .card:has(> .roomcode) {
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+  }
+  [data-phase=lobby] .roomcode {font-size:1.55rem;flex:1}
+  [data-phase=lobby] .roomcode small {font-size:11px;letter-spacing:.04em}
+  [data-phase=lobby] [data-act=share] {width:auto;max-width:50%;margin:0;font-size:14px}
+  [data-phase=lobby] > .card {padding:7px 10px}
+}
