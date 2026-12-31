@@ -824,3 +824,31 @@ a.quietlink {color:#99f5ff;display:inline-block;padding:12px}
 .steps .now {border-color:#69f4ff;color:#fff;box-shadow:0 0 14px #13cfff88}
 .steps .given {background:#80eeff;color:#04102e;border-color:#80eeff}
 .give {font-size:.95rem;font-weight:800;color:#91f6ff}
+
+/* Keep the everyday controls visible, with optional forms behind disclosures. */
+.menu {width:100%;min-width:0;color:white;background:#081f51;border:2px solid #4796ca;border-radius:24px}
+.menu summary {cursor:pointer;min-height:44px;display:flex;justify-content:center;text-align:center;font-weight:800;padding:6px}
+.menu summary::-webkit-details-marker {display:none}
+.menu[open] {padding:0 10px 10px}
+.menu[open] summary {color:#91edff}
+#app[data-phase=home] {gap:8px;justify-content:center;padding-block:12px;min-height:100svh}
+#app[data-phase=home] h1 {width:min(80vw,33svh);margin:0}
+#app[data-phase=home] .entry {gap:8px;flex:none;align-content:center;width:min(94%,430px)}
+.entry .hint {font-size:13px;color:#ecf6ff;background:#041740ed;border-radius:12px;padding:7px;margin:0}
+.entry input[type=text],.entry button {min-height:46px;height:clamp(46px,6svh,60px);padding:6px 12px}
+.entry .error {color:#fff;background:#892348;border-radius:10px}
+#app[data-phase=lobby] {display:flex;flex-direction:column;gap:8px}
+#app[data-phase=lobby] > * {margin:0}
+[data-phase=lobby] > .card {padding:10px 12px}
+[data-phase=lobby] h1.title {font-size:1.6rem}
+[data-phase=lobby] .roomcode {padding:0;font-size:2rem}
+[data-phase=lobby] .news {position:absolute;clip-path:inset(50%);height:1px;overflow:hidden}
+[data-phase=lobby] .roster {max-height:20svh;overflow:auto;gap:4px}
+[data-phase=lobby] .roster li {min-height:38px;padding:3px 9px;font-size:14px}
+[data-phase=lobby] .rstate {font-size:13px}
+[data-phase=lobby] .card h2 {margin:0 0 6px;font-size:1rem}
+[data-phase=lobby] button {min-height:44px;padding:6px 10px}
+@media(max-height:700px) {
+  #app[data-phase=home] h1 {width:22svh}
+  [data-phase=lobby] h1.title {display:none}
+}

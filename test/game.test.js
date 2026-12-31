@@ -121,7 +121,7 @@ test('a full game from create to results', async () => {
     const judge = [host, nan, dad][[mumId, nanId, dadId].indexOf(round.spots[1])];
     assert.ok(judge && round.spots[0] === null && round.spots[2] === null);
     assert.ok(round.questions.every((q) => !q.includes('{other}')));
-    assert.ok(round.endsAt - round.now > 90000 && round.endsAt - round.now <= 93000, 'at most 30 seconds or so for each question');
+    assert.ok(round.endsAt - round.now > 29000 && round.endsAt - round.now <= 30000, 'at most 30 seconds or so for each question');
     assert.strictEqual(round.at, 0);
 
     host.send({ t: 'answers', answers: ['Beer', 'Biscuits', 'Biscuits + tea'] });
@@ -491,7 +491,7 @@ test('ages stay private, teams arrive with the player, and everyone gets the sam
     const young = await dad.until((s) => s.phase === 'playing');
     const older = await nan.until((s) => s.phase === 'playing');
     assert.strictEqual(young.endsAt, older.endsAt);
-    assert.ok(Math.abs(older.endsAt - older.now - 48000) < 1000);
+    assert.ok(Math.abs(older.endsAt - older.now - 15000) < 1000);
     // If the only one still answering loses connection, the game does not wait for long.
     dad.send({ t: 'at', at: 3 });
     nan.ws.close();
@@ -785,6 +785,10 @@ test('solo practice expires on the timer, votes and scores three competitors', a
     mam.send({ t: 'answers', answers: ['Typed but never sent'] });
     await new Promise((resolve) => setTimeout(resolve, first.endsAt - Date.now() - 1000));
     assert.strictEqual(mam.state.phase, 'playing');
+    await mam.until(s => s.current === 1);
+    mam.send({ t: 'at', at: 2 });
+    await mam.until(s => s.current === 2);
+    mam.send({ t: 'at', at: 3 });
     await mam.until((s) => s.phase === 'review');
     assert.strictEqual(mam.state.cards.length, 3);
     assert.equal(mam.state.players.filter(p=>p.robot).length,2);
@@ -1335,6 +1339,41 @@ test('ideas for anybody who is stuck, only if they ask, and the voting ends if t
     await kev.until((s) => s.stage === 'winner');
     kev.ws.close();
   } finally {
+    server.kill();
+  }
+});
+
+test('the last submission advances the shared minute and a child needs no age', async () => {
+  const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+    env: { ...process.env, PORT: String(PORT) }
+  });
+  await new Promise(resolve => server.stdout.once('data', resolve));
+  const a = device(), b = device();
+  try {
+    await Promise.all([a.open, b.open]);
+    a.send({ t: 'create', name: 'Host' });
+    const { code } = await a.until(s => s.phase === 'lobby');
+    b.send({ t: 'join', name: 'Guest', age: 'child', code });
+    await a.until(s => s.childIn);
+    a.send({ t: 'settings', settings: { robot: false, timer: 0 } });
+    a.send({ t: 'start' });
+    a.send({ t: 'next' });
+    const first = await a.until(s => s.phase === 'playing');
+    assert.equal(first.current, 0);
+    assert.equal(first.settings.timer, 60);
+    assert.ok(first.endsAt - first.now > 59000 && first.endsAt - first.now <= 60000);
+    a.send({ t: 'answers', q: 0, answers: ['First'] });
+    a.send({ t: 'at', at: 1 });
+    const waiting = await a.until(s => s.at === 1);
+    assert.equal(waiting.current, 0);
+    assert.equal(waiting.endsAt, first.endsAt);
+    b.send({ t: 'at', at: 1 });
+    const second = await a.until(s => s.current === 1);
+    assert.equal(second.endsAt, (await b.until(s => s.current === 1)).endsAt);
+    assert.equal(second.myAnswers[0], 'First');
+  } finally {
+    a.ws.close();
+    b.ws.close();
     server.kill();
   }
 });

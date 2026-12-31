@@ -19,7 +19,7 @@ The agreed specification is in [SPEC.md](SPEC.md).
 - Curtains, a spotlight and sounds made on the device, with a switch
 - Rules explained on every device before the game starts
 - Funny questions, about half of them about the people playing ("Something Mam would say in the kitchen")
-- Five questions straight through at your own speed, 30 seconds each at most, then everybody reviews them together
+- Five questions together, up to 60 seconds each, advancing as soon as everyone answers or passes, then everybody reviews them together
 - The host taps Next to bring up each answer as a whole sentence to read out, with no names
 - Everybody picks their top three (3, 2 and 1 points); the winner fills every screen, then who wrote it
 - The admin can pass the hosting on between rounds and between games
