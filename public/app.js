@@ -491,11 +491,11 @@
 
   const on = (pack) => state.settings.packs.includes(pack);
   const onlyFamily = () => state.settings.packs.join() === 'family';
-  const rudeNote = () => (on('x') ? '<p class="votehint">🔥 X-rated is on: filthy and sweary. Over-18s only.</p>'
+  const rudeNote = () => (on('x') ? '<p class="votehint">🔥 X Rated is on: filthy and sweary. Over-18s only.</p>'
     : on('adult') ? '<p class="votehint">🔞 Adults is on: rude questions. Over-18s only.</p>' : '');
 
   // A choice of packs of questions and cards: one at a time.
-  const PACKS = [['kids', 'Cheeky'], ['adult', 'Adults'], ['x', 'X-rated'], ['family', 'Family']];
+  const PACKS = [['family', 'Family'], ['kids', 'Friendly'], ['adult', 'Adults'], ['x', 'X Rated']];
   const packButtons = () => `
       <div class="packs" role="group" aria-label="Question pack">${PACKS.map(([k, name]) => {
         const locked = state.childIn && ['adult', 'x'].includes(k);
@@ -1241,7 +1241,7 @@
       // One pack at a time: choosing one switches the others off.
       const { pack } = btn.dataset;
       if (on(pack) || btn.disabled) return;
-      const about = { adult: 'Adults is rude.', x: 'X-rated is filthy and sweary.' }[pack];
+      const about = { adult: 'Adults is rude.', x: 'X Rated is filthy and sweary.' }[pack];
       if (about && !confirm(about + ' Is everyone playing 18 or over?')) return;
       send({ t: 'settings', settings: { packs: [pack] } });
     },
