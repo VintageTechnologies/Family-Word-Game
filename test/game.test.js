@@ -826,7 +826,7 @@ test('solo practice expires on the timer, votes and scores three competitors', a
   }
 });
 
-test('each pack has its own switch, nobody is given cards, and a child locks the rude ones', async () => {
+test('only one eligible pack is active, nobody is given cards, and a child locks the rude ones', async () => {
   const port = PORT + 10;
   const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
     env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'inherit'] });
@@ -844,7 +844,7 @@ test('each pack has its own switch, nobody is given cards, and a child locks the
     const { code } = await kev.until((s) => s.phase === 'lobby');
     assert.deepStrictEqual(kev.state.settings.packs, ['kids']);
     packs(kev, ['x', 'filth', 'adult', 'kids']);
-    await kev.until(are('kids,adult,x'));
+    await kev.until(are('x')); // even a legacy multi-pack request selects only one
     // A child arriving, on any device, switches the rude ones off.
     jo.send({ t: 'join', code, name: 'Jo', mates: [{ name: 'Lydia', age: 8 }] });
     await kev.until((s) => s.players.length === 3 && s.childIn && are('kids')(s));
@@ -863,7 +863,7 @@ test('each pack has its own switch, nobody is given cards, and a child locks the
     jo.send({ t: 'removeMate', name: 'Sam' });
     await kev.until((s) => !s.childIn);
 
-    for (const [list, sets] of [[['kids'], [KIDS]], [['adult'], [ADULT]], [['x'], [X]], [['adult', 'x'], [ADULT, X]], [['family'], []]]) {
+    for (const [list, sets] of [[['kids'], [KIDS]], [['adult'], [ADULT]], [['x'], [X]], [['family'], []]]) {
       packs(kev, list);
       kev.send({ t: 'settings', settings: { rounds: 1, questions: 10 } });
       await kev.until((s) => are(list.join())(s) && s.settings.questions === 10);

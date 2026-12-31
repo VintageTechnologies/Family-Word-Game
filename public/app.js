@@ -495,16 +495,14 @@
     : on('adult') ? '<p class="votehint">🔞 Adults is on: rude questions. Over-18s only.</p>' : '');
 
   // A choice of packs of questions and cards: one at a time.
-  const PACKS = [['kids', '😜 Cheeky', 'For everyone, kids included'], ['adult', '🔞 Adults', 'Rude, boozy and full of innuendo'],
-    ['x', '🔥 X-rated', 'Filthy and sweary. Nobody gets named'], ['family', '🏠 Family', 'The original questions, for relatives']];
-  const packsCard = () => `
-      <div class="card">
-        <h2>What's in the game?</h2>
-        <div class="packs" role="radiogroup" aria-label="Pack">${PACKS.map(([k, name, about]) => `
-          <button class="pack" role="radio" data-act="pack" data-pack="${k}" aria-checked="${on(k)}"${state.childIn && ['adult', 'x'].includes(k) ? ' disabled' : ''}>
-            <span><strong>${name}</strong><small>${about}</small></span><i aria-hidden="true"></i></button>`).join('')}</div>
-        <p class="muted hint" id="packnote">${state.childIn ? 'Adults and X-rated are locked while a child is playing.' : 'One pack at a time. Tap another to change.'}</p>
-      </div>`;
+  const PACKS = [['kids', 'Cheeky'], ['adult', 'Adults'], ['x', 'X-rated'], ['family', 'Family']];
+  const packButtons = () => `
+      <div class="packs" role="group" aria-label="Question pack">${PACKS.map(([k, name]) => {
+        const locked = state.childIn && ['adult', 'x'].includes(k);
+        return `<button class="pack" data-act="pack" data-pack="${k}" aria-pressed="${on(k)}"
+          ${locked ? 'disabled title="Unavailable while a child is playing"' : ''}>
+          <span aria-hidden="true">${on(k) ? '✓' : ''}</span>${name}</button>`;
+      }).join('')}</div>`;
 
   // A question as the host sees it before the game: the names go in when it is asked.
   const blanks = (q) => esc(q).replace(/\{name\}/g, '<span class="slot">a player</span>').replace(/\{other\}/g, '<span class="slot">another player</span>')
@@ -565,7 +563,6 @@
     const opened = id => app.querySelector('#' + id + '[open]') ? 'open' : '';
     const settings = host ? `
       <details class="menu" id="options" ${opened('options')}><summary>Settings</summary>
-      ${packsCard()}
       <button class="ghost gap" data-act="peekDeck">See the cards coming up</button>
 
       <div class="card">
@@ -583,13 +580,14 @@
         </div>
       </div>
       </details>
-      ${startPanel()}` : `
+      ${startPanel()}
+      ${packButtons()}` : `
       <div class="card center"><p class="muted">Waiting for ${esc(hostOnly())} to start the game…</p></div>`;
     return `
       <h1 class="title">Waiting room</h1>
       ${rudeNote()}
       <div class="card">
-        <div class="roomcode"><small>Share your room code</small>${esc(state.code)}</div>
+        <div class="roomcode"><small>Room code</small>${esc(state.code)}</div>
         <button class="ghost gap" data-act="share">Share the link</button>
       </div>
 
@@ -1081,6 +1079,7 @@
     // Someone joining must not wipe a name that is half typed.
     const at = document.activeElement;
     const active = at && at.id;
+    const focusedPack = at?.dataset.pack;
     const caret = at && (at.type === 'text' || at.type === 'textarea') ? [at.selectionStart, at.selectionEnd] : null;
     const box = document.getElementById('mate');
     const typed = box && !changed ? { value: box.value, focus: false } : null;
@@ -1088,6 +1087,7 @@
     if (state.phase !== 'lobby' || !isHost()) peek = null;
     if (peek) peek.i = Math.min(peek.i, (state.lineup || []).length);
     app.innerHTML = wayOut() + SCREENS[state.phase]();
+    if (focusedPack) app.querySelector('.pack[aria-pressed=true]')?.focus({preventScroll:true});
     const startDialog = document.getElementById('confirm');
     if (startDialog) {
       startDialog.oncancel = () => { confirming = false; };
@@ -1240,12 +1240,9 @@
     pack(btn) {
       // One pack at a time: choosing one switches the others off.
       const { pack } = btn.dataset;
-      if (on(pack) && state.settings.packs.length === 1) {
-        document.getElementById('packnote').textContent = 'That one is on. Tap another to change.';
-        return;
-      }
+      if (on(pack) || btn.disabled) return;
       const about = { adult: 'Adults is rude.', x: 'X-rated is filthy and sweary.' }[pack];
-      if (about && !on(pack) && !confirm(about + ' Is everyone playing 18 or over?')) return;
+      if (about && !confirm(about + ' Is everyone playing 18 or over?')) return;
       send({ t: 'settings', settings: { packs: [pack] } });
     },
     peekDeck() {

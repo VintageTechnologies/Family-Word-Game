@@ -194,9 +194,9 @@ const childrenOf = (room) => {
 };
 // Adults-only questions stop being possible the moment a child joins.
 function keepClean(room) {
-  if (!childrenOf(room).length) return;
-  const packs = room.settings.packs.filter((k) => !OVER_18.includes(k));
-  room.settings.packs = packs.length ? packs : DEFAULTS.packs;
+  const child = childrenOf(room).length > 0;
+  const pack = room.settings.packs.find(k => PACKS.includes(k) && !(child && OVER_18.includes(k)));
+  room.settings.packs = pack ? [pack] : DEFAULTS.packs;
 }
 
 // Everybody is described by who they are to the youngest player, so a dad is the youngest
@@ -248,6 +248,7 @@ function newPlayer(name) {
 function resetGame(room) {
   room.phase = 'lobby';
   room.players = room.players.filter((p) => !p.left);
+  keepClean(room);
   room.round = 0;
   room.showSeed = crypto.randomInt(1000000);
   room.usedPrompts = [];
@@ -1070,8 +1071,8 @@ function applySettings(room, s) {
   if (ALLOWED.questions.includes(Number(s.questions))) out.questions = Number(s.questions);
   if (ALLOWED.timer.includes(Number(s.timer))) out.timer = Number(s.timer);
   if (Array.isArray(s.packs)) {
-    const packs = PACKS.filter((k) => s.packs.includes(k));
-    if (packs.length) out.packs = packs; // at least one stays on
+    const packs = s.packs.filter(k => PACKS.includes(k));
+    if (packs.length) out.packs = packs; // keepClean selects one eligible pack
   }
   if (typeof s.robot === 'boolean') out.robot = s.robot;
   room.settings = out;
@@ -1451,6 +1452,7 @@ function loadGames() {
     if (room.touched < Date.now() - ROOM_IDLE_MS) continue;
     if (!ALLOWED.timer.includes(room.settings.timer)) room.settings.timer = DEFAULTS.timer;
     if (!room.settings.packs) room.settings.packs = [{ sweet: 'family', adult: 'adult' }[room.settings.style] || 'kids'];
+    if (room.phase === 'lobby') keepClean(room);
     if (room.stage === 'reveal') room.revealed = Math.max(1, room.revealed); // there used to be a face-down card first
     room.votes = room.votes || {}; // there used to be star ratings
     if (room.stage === 'names') room.stage = 'nobody'; // saved by a version that showed each answer's stars
