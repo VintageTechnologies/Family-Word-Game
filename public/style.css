@@ -866,3 +866,7 @@ a.quietlink {color:#99f5ff;display:inline-block;padding:12px}
 @media(max-height:700px) {
   [data-phase=lobby] h1.title {display:none}
 }
+#app[data-phase=lobby] > dialog.confirm {
+  margin:auto;width:min(92vw,460px);max-height:85svh;overflow:auto;padding:20px;
+}
+dialog.confirm::backdrop {background:#020b2ac9}

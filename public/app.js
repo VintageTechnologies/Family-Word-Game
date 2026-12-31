@@ -478,15 +478,15 @@
   function startPanel() {
     const all = people();
     const lost = all.filter((p) => !p.connected);
-    if (!confirming) return '<button class="green" data-act="start">Everyone\'s here</button>';
     return `
-      <div class="card confirm" id="confirm">
-        <h2>Is everyone in?</h2>
+      <button class="green" data-act="start">Everyone's here</button>
+      <dialog class="card confirm" id="confirm" aria-labelledby="confirm-title">
+        <h2 id="confirm-title">Is everyone in?</h2>
         <p>${all.length} ${all.length === 1 ? 'device' : 'devices'}: <strong>${esc(names(all.map((p) => p.id)))}</strong></p>
         ${lost.length ? `<p class="error">${esc(names(lost.map((p) => p.id)))} lost connection. Ask them to open the game again.</p>` : ''}
         <button class="green" data-act="go">Yes, start the game</button>
         <button class="ghost gap" data-act="wait">No, keep waiting</button>
-      </div>`;
+      </dialog>`;
   }
 
   const on = (pack) => state.settings.packs.includes(pack);
@@ -1081,6 +1081,11 @@
     if (state.phase !== 'lobby' || !isHost()) peek = null;
     if (peek) peek.i = Math.min(peek.i, (state.lineup || []).length);
     app.innerHTML = wayOut() + SCREENS[state.phase]();
+    const startDialog = document.getElementById('confirm');
+    if (startDialog) {
+      startDialog.oncancel = () => { confirming = false; };
+      if (confirming) startDialog.showModal();
+    } else confirming = false;
     refreshTop();
     threeLines();
     const again = document.getElementById('mate');
@@ -1274,8 +1279,7 @@
     },
     start() {
       confirming = true;
-      render();
-      document.getElementById('confirm').scrollIntoView({ block: 'center' });
+      document.getElementById('confirm').showModal();
     },
     go() { send({ t: 'start' }); },
     wantQuestion() { send({ t: 'wantQuestion', want: true }); },
@@ -1324,7 +1328,7 @@
       send({ t: 'role', name, role, to: state.youngest });
     },
     changeRole(btn) { changing = btn.dataset.name; render(); },
-    wait() { confirming = false; render(); },
+    wait() { confirming = false; document.getElementById('confirm').close(); },
     skip(btn) {
       if (confirm('Carry on without ' + nameOf(btn.dataset.id) + ' on this one?')) send({ t: 'skip', id: btn.dataset.id });
     },
