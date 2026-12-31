@@ -317,8 +317,10 @@
         ${error ? `<p role="alert" class="error">${esc(error)}</p>` : ''}
         <input type="text" id="code" data-entry="code" maxlength="200" autocomplete="off" autocorrect="off"
           spellcheck="false" autocapitalize="characters" enterkeyhint="done" value="${esc(entry.code)}" aria-label="Room code" placeholder="Room code"${locked}>
-        <button class="green" data-act="join"${locked}>${pending && pending.t === 'join' ? status : 'Join game'}</button>
-        <button class="ghost" data-act="create"${locked}>${pending && pending.t === 'create' ? status : 'Create game'}</button>
+        <div class="row entry-actions">
+          <button class="green" data-act="join"${locked}>${pending && pending.t === 'join' ? status : 'Join game'}</button>
+          <button class="ghost" data-act="create"${locked}>${pending && pending.t === 'create' ? status : 'Create game'}</button>
+        </div>
         <details class="menu" ${entry.mate || app.querySelector('.menu[open]') ? 'open' : ''}><summary>+ Add a team member${entry.mates.length ? ' (' + entry.mates.length + ')' : ''}</summary>
         ${entry.mates.length ? `<ul class="mates">${entry.mates.map((m, i) => `
           <li>${esc(m.name)}${m.child ? ' (child)' : ''} <button class="ghost" data-act="dropMate" data-i="${i}" aria-label="Remove ${esc(m.name)}">✕</button></li>`).join('')}</ul>` : ''}
@@ -328,7 +330,6 @@
           <button class="ghost" data-act="keepMate">Add to my team</button>
         </div>` : ''}
         </details>
-        <p class="muted hint">The owner records join times and duration for 30 days. Solo adult entries also include your nickname and an approximate town from your IP. No IP is saved in the report.</p>
         ${releaseLine()}
       </section>`;
   }
@@ -563,7 +564,7 @@
     const host = isHost();
     const opened = id => app.querySelector('#' + id + '[open]') ? 'open' : '';
     const settings = host ? `
-      <details class="menu" id="options" ${opened('options')}><summary>Game settings · ${s.timer}s</summary>
+      <details class="menu" id="options" ${opened('options')}><summary>Settings</summary>
       ${packsCard()}
       <button class="ghost gap" data-act="peekDeck">See the cards coming up</button>
 
