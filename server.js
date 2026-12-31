@@ -10,6 +10,8 @@ const learn = require('./learn');
 const rated = require('./rated');
 const added = require('./added');
 const ai = require('./ai');
+const archive = require('./history')(process.env.DATA_DIR);
+setInterval(() => tryTo('prune game history', archive.list), 3600000).unref();
 const visits = require('./visits')(process.env.DATA_DIR);
 const { release } = require('./release');
 const { PLACES, buildCards, tally, topAnswers, awards } = require('./scoring');
@@ -65,6 +67,7 @@ const TYPES = {
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/api/review') return deck.serve(req,res);
+  if (url.pathname === '/api/history') return visits.serve(req,res,archive.serve);
   if (url.pathname === '/api/visits') return visits.serve(req,res);
   // How many games are being played right now, so a release can wait for a quiet moment.
   if (url.pathname === '/status') {
@@ -270,6 +273,7 @@ function resetGame(room) {
   room.cardSets = [];  // one list of anonymous answer cards per question
   room.revealed = 0;
   room.votes = {};     // { playerId: cardIndex } for the question on stage
+  room.archiveStart = null;
   room.history = [];   // every question played, for round highlights and end-of-game awards
   for (const p of room.players) { p.score = 0; p.scrapped = false; p.stuck = null; }
 }
@@ -478,6 +482,7 @@ function viewFor(room, player) {
     const names = namesOf(room);
     if (room.phase === 'results') {
       // The host walks everyone through the ending: the leaderboard, the jokes, the awards.
+      v.recap = room.history.map(h => h.recap).filter(Boolean);
       v.finale = room.finale || 'board';
       if (v.finale === 'jokes') {
         // The best jokes, best first.
@@ -922,15 +927,55 @@ function stageQuestion(room) {
 }
 
 // Keep the finished question for the round highlight and the awards.
-function remember(room) {
+function remember(room, chosen = {}) {
   const cards = cardsNow(room);
   const wrote = new Set(cards.flatMap((c) => c.authors));
+  const names = namesOf(room);
+  const mode = room.decided || 'none';
+  const factor = room.q === room.doubleQ ? 2 : 1;
+  const scores = room.players.map(p => ({name:labelOf(p), score:p.score}));
+  if (room.settings.robot) scores.push({name:ROBOT.name, score:room.robotScore});
+  if (practice(room)) scores.push({name:TWIN.name, score:room.twinScore});
+  const lines = [room.questions[room.q], factor === 2 ? 'Double points' : ''];
+  for (const [i,c] of cards.entries()) {
+    const points = mode === 'guess' ? '' : ' · ' + c.points * factor + ' pts each';
+    lines.push('#' + (i+1) + '  ' + c.text + points);
+    for (const id of c.authors) {
+      const typed = room.answers[id]?.[room.q];
+      lines.push('    ' + names[id] + (typed && typed !== c.text ? ' entered “' + typed + '”' : ''));
+    }
+  }
+  const missing = room.players.filter(p => !wrote.has(p.id) && !wrote.has(botId(p)) && spotOf(room) !== p.id);
+  if (missing.length) lines.push('No answer · ' + missing.map(p => labelOf(p)).join(', '));
+  if (mode === 'guess') {
+    lines.push('\nWho Said That?');
+    for (const p of room.players) {
+      const guesses = Object.entries(guessesOf(room,p)).map(([i,id]) =>
+        '#' + (+i+1) + ' → ' + names[id] + (wroteIt(cards[i],id) ? ' ✓' : ' ✗'));
+      lines.push(labelOf(p) + ' · ' + (guesses.join(', ') || 'No guess') + ' · +' + room.right[p.id]*GUESSED*factor);
+    }
+  } else if (mode !== 'none') {
+    lines.push(mode === 'judge' ? '\nJudge’s pick' : '\nVotes in order of preference');
+    const ids = new Set([...room.players.filter(p => mayVote(room,p)).map(p => p.id), ...Object.keys(chosen)]);
+    for (const id of ids) {
+      const picks = [].concat(chosen[id] ?? []).map(i => '#' + (i+1) + ' ' + cards[i].authors.map(a => names[a]).join(' & '));
+      lines.push(names[id] + ' · ' + (picks.join(' → ') || 'No vote'));
+    }
+  } else lines.push('No votes');
+  lines.push('\nRunning scores · ' + scores.map(p => p.name + ' ' + p.score).join(' · '));
+  const recap = {round:room.round, number:live(room).indexOf(room.q)+1, text:lines.filter(Boolean).join('\n')};
   room.history.push({
+    recap,
     round: room.round,
     question: room.questions[room.q],
     cards: cards.map((c) => ({ text: c.text, authors: c.authors, points: c.points, raters: c.raters, tops: c.tops })),
     passed: room.players.filter((p) => !p.left && !wrote.has(p.id) && spotOf(room) !== p.id).map((p) => p.id)
   });
+  if (room.archiveStart) tryTo('save game history', () => archive.save({
+    id:room.archiveId, start:room.archiveStart, code:room.code, game:(room.games || 0)+1,
+    complete:room.round >= room.settings.rounds && room.q === live(room).at(-1),
+    scores, questions:room.history.map(h => h.recap).filter(Boolean)
+  }));
 }
 
 // Close the voting, add it up, and crown the winner on every screen.
@@ -955,7 +1000,7 @@ function closeVoting(room) {
   }
   room.twinScore = (room.twinScore || 0) + (points[TWIN.id] || 0) * worth;
   room.robotScore += (points[ROBOT.id] || 0) * worth;
-  remember(room);
+  remember(room, chosen);
   if (!cardsNow(room).some((c) => c.points)) return afterQuestion(room); // nobody could or would vote
   room.stage = 'winner';
   room.wonAt = Date.now();
@@ -1289,6 +1334,8 @@ function onMessage(ws, m) {
       if (!isHost || room.phase !== 'lobby') return;
       // Everyone reads the rules first; the host then starts round one with "next".
       room.practice = practice(room);
+      room.archiveStart = Date.now();
+      room.archiveId = room.archiveStart + '-' + crypto.randomBytes(16).toString('hex') + '.json';
       room.phase = 'rules';
       return broadcast(room);
     case 'vote': {

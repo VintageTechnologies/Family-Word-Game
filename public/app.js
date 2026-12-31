@@ -647,7 +647,7 @@
           <li><strong>Vote.</strong> Tap the funniest answer first for 3 points, then your second for 2 and your third for 1. You can't pick your own.</li>
           ${people().length > 2 ? '<li><strong>In the spotlight?</strong> When it\'s about you, you\'re the judge. Your one winner gets 5.</li>' : ''}
           ${state.players.length > 2 ? '<li><strong>Who said that?</strong> Guess who wrote each one. 2 points a time.</li>' : ''}
-          <li><strong>Find out who won.</strong> The last one counts double. The scores stay secret until the end.</li>
+          <li><strong>Find out who won.</strong> The last one counts double. Afterwards, players and the game owner can review the answers, votes and scores in Game history.</li>
         </ol>
         <p class="muted gap">${s.rounds} round${s.rounds === 1 ? '' : 's'}. Most points wins.</p>
         ${state.players.filter(p => p.robot).length === 2 ? '<p class="muted">Solo practice · Small-E and Small-E Junior both answer and cast random votes.</p>' : state.players.filter((p) => !p.robot).length < 2 ? '<p class="error">You need at least two players to score each other.</p>' : ''}
@@ -958,6 +958,15 @@
     <g fill="none" stroke="#8a5208" stroke-width="2.5" opacity=".7"><path d="M36 24c14 7 34 7 48 0M34 34c16 8 36 8 52 0M38 45c13 6 31 6 44 0M60 8v50M47 11c-5 15-5 31 0 45M73 11c5 15 5 31 0 45"/></g></svg>`;
 
   // The ending, one step at a time: the leaderboard, the best jokes, then the awards.
+  function gameHistory() {
+    if (!state.recap?.length) return '';
+    return `<details class="card" id="whosaid"${whoSaidOpen ? ' open' : ''}>
+      <summary>Game history · answers, votes and scores</summary>
+      ${state.recap.map(q => `<h3>Round ${q.round} · Question ${q.number}</h3>
+        <p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(q.text)}</p>`).join('')}
+    </details>`;
+  }
+
   function results() {
     const wait = (words) => `<p class="votehint">${words}</p>`;
     const hostName = esc(hostOnly());
@@ -965,23 +974,20 @@
       return `
         <h1 class="title">Top ${state.jokes.length > 1 ? state.jokes.length + ' jokes' : 'joke'}</h1>
         ${quip('jokes')}
+      ${gameHistory()}
         ${state.jokes.length ? `<ol class="jokes">${state.jokes.map((j, i) => `
           <li class="acard${i ? '' : ' win'}">
             <span class="rank">${i ? i + 1 : '🏆'}</span>
             <div><div class="atext">${whole(j.question, j.text)}</div>
             <p class="by">${esc(j.names)}</p></div>
           </li>`).join('')}</ol>` : '<div class="card center"><p class="muted">Nobody laughed all game. Tough crowd.</p></div>'}
-        <details class="card" id="whosaid"${whoSaidOpen ? ' open' : ''}>
-          <summary>Who said what: every answer</summary>
-          ${state.whoSaid.map((q) => `<h3>${esc(q.question)}</h3><ul>${q.cards.map((c) => `
-            <li>${whole(q.question, c.text)} <span class="muted">${c.by.map(esc).join(' and ')}</span></li>`).join('')}</ul>`).join('')}
-        </details>
         ${isHost() ? '<button class="pink gap" data-act="next">Show the awards</button>' : wait(`Waiting for ${hostName}…`)}`;
     }
     if (state.finale === 'awards') {
       return `
         <h1 class="title">The awards</h1>
         ${quip('awards')}
+      ${gameHistory()}
         ${state.awards.length ? `
         <div class="card">
           <ul class="awards">${state.awards.map((a) => `
@@ -1007,6 +1013,7 @@
         return ['champion', winners[0]];
       })()) : ''}
       <div class="card"><h2>Final leaderboard</h2>${board()}</div>
+      ${gameHistory()}
       ${isHost() ? '<button class="pink gap" data-act="next">Show the top jokes</button>' : wait(`The best jokes are next. Waiting for ${hostName}…`)}`;
   }
 
