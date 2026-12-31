@@ -72,7 +72,7 @@ function tracker(dir, now = Date.now) {
       return {...r, online, ms:r.ms+(online ? Math.max(0,now()-r.last) : 0)};
     }).reverse();
   }
-  function serve(req,res) {
+  function serve(req,res,authorised) {
     const key = process.env.VISITS_KEY;
     const auth = Buffer.from(req.headers.authorization || '');
     const expected = Buffer.from('Bearer '+key);
@@ -82,6 +82,7 @@ function tracker(dir, now = Date.now) {
         !crypto.timingSafeEqual(auth,expected)) {
       res.writeHead(403); return res.end('{}');
     }
+    if (authorised) return authorised(req,res);
     if (failed) { res.writeHead(503); return res.end('{}'); }
     res.end(JSON.stringify(report()));
   }

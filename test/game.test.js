@@ -61,8 +61,11 @@ const everyoneVotes = async (all) => {
 };
 
 test('a full game from create to results', async () => {
+  const fs = require('node:fs');
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'recap-'));
+  const key = require('node:crypto').randomUUID();
   const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, PORT: String(PORT) },
+    env: { ...process.env, PORT: String(PORT), DATA_DIR:dir, VISITS_KEY:key },
     stdio: ['ignore', 'pipe', 'inherit']
   });
   await new Promise((resolve) => server.stdout.once('data', resolve));
@@ -244,6 +247,20 @@ test('a full game from create to results', async () => {
     host.send({ t: 'next' });
 
     const end = await dad.until((s) => s.phase === 'results');
+    assert.ok(!round.recap && !second.recap);
+    assert.equal(end.recap.length, 3);
+    assert.match(end.recap[1].text, /Judge’s pick/);
+    assert.match(end.recap[2].text, /Double points/);
+    assert.match(end.recap[2].text, /Votes in order/);
+    const report = (suffix = '', secret = key) => fetch('http://localhost:' + PORT + '/api/history' + suffix,
+      {method:'POST', headers:{Authorization:'Bearer ' + secret}});
+    assert.equal((await report('', 'wrong')).status,403);
+    const [summary] = await (await report()).json();
+    assert.equal(summary.complete,true);
+    assert.deepEqual(summary.scores.map(p => p.score),end.players.map(p => p.score));
+    const saved = await (await report('?id=' + summary.id)).json();
+    assert.deepEqual(saved.questions,end.recap);
+    assert.equal((await report('?id=../games.json')).status,404);
     assert.ok(end.finale === 'board' && !end.jokes && !end.awards, 'the leaderboard comes first, on its own');
     // Mum: 3 + 5 doubled. Nan: 3 + 4 doubled. Dad: 6 + 6 doubled. And five for the judge's choice.
     assert.deepStrictEqual(end.players.map((p) => p.score), [13, 11, 18].map((n, i) => n + (i === writers[0][2] ? 5 : 0)));
@@ -283,6 +300,7 @@ test('a full game from create to results', async () => {
     for (const d of [host, nan2, dad]) d.ws.close();
   } finally {
     server.kill();
+    server.once('exit', () => fs.rmSync(dir, {force:true, recursive:true}));
   }
 });
 

@@ -317,8 +317,10 @@
         ${error ? `<p role="alert" class="error">${esc(error)}</p>` : ''}
         <input type="text" id="code" data-entry="code" maxlength="200" autocomplete="off" autocorrect="off"
           spellcheck="false" autocapitalize="characters" enterkeyhint="done" value="${esc(entry.code)}" aria-label="Room code" placeholder="Room code"${locked}>
-        <button class="green" data-act="join"${locked}>${pending && pending.t === 'join' ? status : 'Join game'}</button>
-        <button class="ghost" data-act="create"${locked}>${pending && pending.t === 'create' ? status : 'Create game'}</button>
+        <div class="row entry-actions">
+          <button class="green" data-act="join"${locked}>${pending && pending.t === 'join' ? status : 'Join game'}</button>
+          <button class="ghost" data-act="create"${locked}>${pending && pending.t === 'create' ? status : 'Create game'}</button>
+        </div>
         <details class="menu" ${entry.mate || app.querySelector('.menu[open]') ? 'open' : ''}><summary>+ Add a team member${entry.mates.length ? ' (' + entry.mates.length + ')' : ''}</summary>
         ${entry.mates.length ? `<ul class="mates">${entry.mates.map((m, i) => `
           <li>${esc(m.name)}${m.child ? ' (child)' : ''} <button class="ghost" data-act="dropMate" data-i="${i}" aria-label="Remove ${esc(m.name)}">✕</button></li>`).join('')}</ul>` : ''}
@@ -328,7 +330,6 @@
           <button class="ghost" data-act="keepMate">Add to my team</button>
         </div>` : ''}
         </details>
-        <p class="muted hint">The owner records join times and duration for 30 days. Solo adult entries also include your nickname and an approximate town from your IP. No IP is saved in the report.</p>
         ${releaseLine()}
       </section>`;
   }
@@ -477,15 +478,15 @@
   function startPanel() {
     const all = people();
     const lost = all.filter((p) => !p.connected);
-    if (!confirming) return '<button class="green" data-act="start">Everyone\'s here</button>';
     return `
-      <div class="card confirm" id="confirm">
-        <h2>Is everyone in?</h2>
+      <button class="green" data-act="start">Everyone's here</button>
+      <dialog class="card confirm" id="confirm" aria-labelledby="confirm-title">
+        <h2 id="confirm-title">Is everyone in?</h2>
         <p>${all.length} ${all.length === 1 ? 'device' : 'devices'}: <strong>${esc(names(all.map((p) => p.id)))}</strong></p>
         ${lost.length ? `<p class="error">${esc(names(lost.map((p) => p.id)))} lost connection. Ask them to open the game again.</p>` : ''}
         <button class="green" data-act="go">Yes, start the game</button>
         <button class="ghost gap" data-act="wait">No, keep waiting</button>
-      </div>`;
+      </dialog>`;
   }
 
   const on = (pack) => state.settings.packs.includes(pack);
@@ -563,7 +564,7 @@
     const host = isHost();
     const opened = id => app.querySelector('#' + id + '[open]') ? 'open' : '';
     const settings = host ? `
-      <details class="menu" id="options" ${opened('options')}><summary>Game settings · ${s.timer}s</summary>
+      <details class="menu" id="options" ${opened('options')}><summary>Settings</summary>
       ${packsCard()}
       <button class="ghost gap" data-act="peekDeck">See the cards coming up</button>
 
@@ -646,7 +647,7 @@
           <li><strong>Vote.</strong> Tap the funniest answer first for 3 points, then your second for 2 and your third for 1. You can't pick your own.</li>
           ${people().length > 2 ? '<li><strong>In the spotlight?</strong> When it\'s about you, you\'re the judge. Your one winner gets 5.</li>' : ''}
           ${state.players.length > 2 ? '<li><strong>Who said that?</strong> Guess who wrote each one. 2 points a time.</li>' : ''}
-          <li><strong>Find out who won.</strong> The last one counts double. The scores stay secret until the end.</li>
+          <li><strong>Find out who won.</strong> The last one counts double. Afterwards, players and the game owner can review the answers, votes and scores in Game history.</li>
         </ol>
         <p class="muted gap">${s.rounds} round${s.rounds === 1 ? '' : 's'}. Most points wins.</p>
         ${state.players.filter(p => p.robot).length === 2 ? '<p class="muted">Solo practice · Small-E and Small-E Junior both answer and cast random votes.</p>' : state.players.filter((p) => !p.robot).length < 2 ? '<p class="error">You need at least two players to score each other.</p>' : ''}
@@ -957,6 +958,15 @@
     <g fill="none" stroke="#8a5208" stroke-width="2.5" opacity=".7"><path d="M36 24c14 7 34 7 48 0M34 34c16 8 36 8 52 0M38 45c13 6 31 6 44 0M60 8v50M47 11c-5 15-5 31 0 45M73 11c5 15 5 31 0 45"/></g></svg>`;
 
   // The ending, one step at a time: the leaderboard, the best jokes, then the awards.
+  function gameHistory() {
+    if (!state.recap?.length) return '';
+    return `<details class="card" id="whosaid"${whoSaidOpen ? ' open' : ''}>
+      <summary>Game history · answers, votes and scores</summary>
+      ${state.recap.map(q => `<h3>Round ${q.round} · Question ${q.number}</h3>
+        <p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(q.text)}</p>`).join('')}
+    </details>`;
+  }
+
   function results() {
     const wait = (words) => `<p class="votehint">${words}</p>`;
     const hostName = esc(hostOnly());
@@ -964,23 +974,20 @@
       return `
         <h1 class="title">Top ${state.jokes.length > 1 ? state.jokes.length + ' jokes' : 'joke'}</h1>
         ${quip('jokes')}
+      ${gameHistory()}
         ${state.jokes.length ? `<ol class="jokes">${state.jokes.map((j, i) => `
           <li class="acard${i ? '' : ' win'}">
             <span class="rank">${i ? i + 1 : '🏆'}</span>
             <div><div class="atext">${whole(j.question, j.text)}</div>
             <p class="by">${esc(j.names)}</p></div>
           </li>`).join('')}</ol>` : '<div class="card center"><p class="muted">Nobody laughed all game. Tough crowd.</p></div>'}
-        <details class="card" id="whosaid"${whoSaidOpen ? ' open' : ''}>
-          <summary>Who said what: every answer</summary>
-          ${state.whoSaid.map((q) => `<h3>${esc(q.question)}</h3><ul>${q.cards.map((c) => `
-            <li>${whole(q.question, c.text)} <span class="muted">${c.by.map(esc).join(' and ')}</span></li>`).join('')}</ul>`).join('')}
-        </details>
         ${isHost() ? '<button class="pink gap" data-act="next">Show the awards</button>' : wait(`Waiting for ${hostName}…`)}`;
     }
     if (state.finale === 'awards') {
       return `
         <h1 class="title">The awards</h1>
         ${quip('awards')}
+      ${gameHistory()}
         ${state.awards.length ? `
         <div class="card">
           <ul class="awards">${state.awards.map((a) => `
@@ -1006,6 +1013,7 @@
         return ['champion', winners[0]];
       })()) : ''}
       <div class="card"><h2>Final leaderboard</h2>${board()}</div>
+      ${gameHistory()}
       ${isHost() ? '<button class="pink gap" data-act="next">Show the top jokes</button>' : wait(`The best jokes are next. Waiting for ${hostName}…`)}`;
   }
 
@@ -1080,6 +1088,11 @@
     if (state.phase !== 'lobby' || !isHost()) peek = null;
     if (peek) peek.i = Math.min(peek.i, (state.lineup || []).length);
     app.innerHTML = wayOut() + SCREENS[state.phase]();
+    const startDialog = document.getElementById('confirm');
+    if (startDialog) {
+      startDialog.oncancel = () => { confirming = false; };
+      if (confirming) startDialog.showModal();
+    } else confirming = false;
     refreshTop();
     threeLines();
     const again = document.getElementById('mate');
@@ -1273,8 +1286,7 @@
     },
     start() {
       confirming = true;
-      render();
-      document.getElementById('confirm').scrollIntoView({ block: 'center' });
+      document.getElementById('confirm').showModal();
     },
     go() { send({ t: 'start' }); },
     wantQuestion() { send({ t: 'wantQuestion', want: true }); },
@@ -1323,7 +1335,7 @@
       send({ t: 'role', name, role, to: state.youngest });
     },
     changeRole(btn) { changing = btn.dataset.name; render(); },
-    wait() { confirming = false; render(); },
+    wait() { confirming = false; document.getElementById('confirm').close(); },
     skip(btn) {
       if (confirm('Carry on without ' + nameOf(btn.dataset.id) + ' on this one?')) send({ t: 'skip', id: btn.dataset.id });
     },

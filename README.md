@@ -76,3 +76,9 @@ rated.js gives each question a score out of 100: the share of people asked who w
 Open /review with REVIEW_PIN (four digits, editor only) or VISITS_KEY, or follow Review the cards under the host's pack switches. Swipe left to keep or right to remove across the packs shown. Undo the latest removal for eight seconds. Family opens first. Search applies to the selected pack and tab. Switch to All packs for the complete list.
 
 The server stores decisions by SHA-256 of type and lower-case wording in DATA_DIR/deck-review.json. Back this file up with the volume. Removals edit the running selection pools and apply again at boot, independent of soft ratings. Existing rounds, user submissions, and the historical Git source are outside the editor. Download removal IDs for source cleanup. Never give the web server a GitHub write token. Compare exported hashes with review.js before pruning literals across source banks, keeping array pairs intact. Run npm test and verify clean startup with the persisted decisions.
+
+## Game history
+
+Open /visits.html with the existing owner key. Search by room code or team, then select Show history. Refresh to see newly closed questions. History starts with games started on this release. An interrupted game includes only questions whose scoring closed. Shared devices play as a team. The results screen shows participants their own game once it ends.
+
+The owner archive uses DATA_DIR/recaps, separately from visits. It retains the newest 1,000 games for up to 30 days, pruning hourly and on access. No record is created from an unfinished draft. No IP address, session token or town is included in a recap.

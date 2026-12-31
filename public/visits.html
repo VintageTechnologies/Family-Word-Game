@@ -1,7 +1,7 @@
 <!doctype html><html lang="en-GB"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
-<title>Room visits · Fun Vs Fam</title>
+<title>Game history and visits · Fun Vs Fam</title>
 <style>
 body{margin:5vw auto;padding:0 5vw;max-width:1080px;background:#031039;color:#eefaff;font:17px/1.5 system-ui}
 strong,a,small{color:#67eeff}h1{margin:.2em 0}input,button{font:inherit;padding:12px;border:0;border-radius:12px;max-width:90%;margin:4px 0}
@@ -9,12 +9,19 @@ button{background:#60ebff;color:#031039;font-weight:bold}section{overflow:auto}
 table{width:100%;white-space:nowrap;text-align:left;border-collapse:collapse}
 td,th{padding:10px;border-bottom:1px solid #26477e}th{color:#90eeff}
 #summary{font-weight:bold;background:#0c2660;border-radius:14px;padding:16px}
+#games article{padding:16px;background:#0c2555;border:1px solid #265c95;border-radius:14px;margin:12px 0;overflow-wrap:anywhere}
+#games p{white-space:pre-wrap}#games h3{color:#87edff;border-top:1px solid #426295;padding-top:16px}
 </style>
-<small>FUN VS FAM · OWNER</small><h1>Room visits</h1>
+<small>FUN VS FAM · OWNER</small><h1>Game history and visits</h1>
 <form><input type="password" required placeholder="Owner key" aria-label="Owner key" autocomplete="off">
-<button>View visits</button></form>
+<button>View reports</button></form>
 <p role="status"></p>
 <main hidden><button id="refresh">Refresh</button> <button id="lock">Lock</button>
+<h2>Game history</h2>
+<p>Last 30 days · newest 1,000 games · UK time. Each shared device has one set of answers and votes.</p>
+<input id="findgame" placeholder="Room code or team" aria-label="Room code or team">
+<section id="games"></section>
+<h2>Room visits</h2>
 <p>Last 30 days, up to 10,000 entries. UK time. One entry per device joining or creating a room. Connected time includes the lobby and excludes offline gaps.</p>
 <input type="search" placeholder="Filter nickname or town" aria-label="Filter nickname or town">
 <p id="summary"></p>
@@ -37,6 +44,50 @@ function render(){
     for(const s of [r.name||'Anonymous',r.name?counts.get(r.name):"—",r.city||'—',r.type,clock.format(r.first),r.online?'Live':clock.format(r.last),duration(r.ms),r.resumes]) row.insertCell().textContent=s;
   }
 }
+const games=get('#games'), find=get('#findgame');
+let summaries=[];
+async function historyRequest(query=''){
+  const res=await fetch('/api/history'+query,{method:'POST',headers:{Authorization:'Bearer '+get('[type=password]').value.trim()}});
+  if(!res.ok) throw Error('Game history unavailable.');
+  return res.json();
+}
+function renderGames(){
+  const term=find.value.trim().toLowerCase();
+  games.replaceChildren();
+  for(const g of summaries){
+    const scores=g.scores.map(p=>p.name+' '+p.score).join(' · ');
+    if(!(g.code+' '+scores).toLowerCase().includes(term)) continue;
+    const item=document.createElement('article'), label=document.createElement('strong');
+    label.textContent=g.code+' · Game '+g.game+' · '+clock.format(g.start);
+    const board=document.createElement('p');
+    board.textContent=(g.complete?'Final':'So far')+' · '+scores;
+    const btn=document.createElement('button'), body=document.createElement('div');
+    btn.textContent='Show history ('+g.count+')';
+    btn.onclick=async()=>{
+      if(body.childElementCount){
+        body.hidden=!body.hidden;
+        btn.textContent=body.hidden?'Show history':'Hide history';
+        return;
+      }
+      btn.disabled=true;
+      try{
+        const game=await historyRequest('?id='+encodeURIComponent(g.id));
+        for(const q of game.questions){
+          const title=document.createElement('h3'), text=document.createElement('p');
+          title.textContent='Round '+q.round+' · Question '+q.number;
+          text.textContent=q.text;
+          body.append(title,text);
+        }
+        btn.textContent='Hide history';
+      }catch{btn.textContent='Unavailable · try again'}
+      finally{btn.disabled=false}
+    };
+    item.append(label,board,btn,body);
+    games.append(item);
+  }
+  if(!games.childElementCount) games.textContent='No matching games yet.';
+}
+find.oninput=renderGames;
 async function load(e){
   e.preventDefault();
   const status=get('[role=status]');
@@ -45,9 +96,12 @@ async function load(e){
     const res=await fetch('/api/visits',{method:'POST',headers:{Authorization:'Bearer '+get('[type=password]').value.trim()}});
     if(!res.ok) throw Error(res.status===403?'Check the owner key.':'Report unavailable.');
     data=await res.json();render();main.hidden=false;form.hidden=true;status.textContent='';
+    games.textContent='Loading games…';
+    try{summaries=await historyRequest();renderGames()}
+    catch{summaries=[];games.textContent='Game history unavailable.'}
   }catch(err){status.textContent=err.message;main.hidden=true;form.hidden=false}
 }
 form.onsubmit=load;get('#refresh').onclick=load;search.oninput=render;
 get('#lock').onclick=()=>location.reload();
-addEventListener('pagehide',()=>{form.reset();data=[];render();main.hidden=true;form.hidden=false});
+addEventListener('pagehide',()=>{form.reset();summaries=[];games.replaceChildren();find.value='';data=[];render();main.hidden=true;form.hidden=false});
 </script></html>
