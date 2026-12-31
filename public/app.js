@@ -101,7 +101,7 @@
         rememberFamily();
         rememberQuestions();
         // Got further than the server heard about while the connection was down.
-        if (rejoined && m.phase === 'playing' && play.round === playKey() && play.at > m.at) { m.at = play.at; send({ t: 'at', at: play.at }); }
+        if (rejoined && m.phase === 'playing' && play.round === playKey() && play.at > m.at) { send({ t: 'answers', q: play.at - 1, answers: play.draft }); m.at = play.at; send({ t: 'at', at: play.at }); }
         render();
         // Anything typed while the connection was down goes up now.
         if (rejoined && m.phase === 'playing' && play.draft.some((t) => t)) sendAnswers();
@@ -137,11 +137,11 @@
   // Somebody else has the name. Theirs to change if it is their own; a team-mate goes back in the box.
   function pickNickname(name) {
     const same = (n) => n.trim().replace(/\s+/g, ' ').toLowerCase() === name.toLowerCase();
-    if (same(entry.name)) { entry.taken = true; return; }
+    if (same(entry.name)) return;
     const i = entry.mates.findIndex((x) => same(x.name));
     if (i < 0) return;
     const [mate] = entry.mates.splice(i, 1);
-    Object.assign(entry, { mate: mate.name, mateChild: mate.child, mateAge: mate.age });
+    Object.assign(entry, { mate: mate.name, mateChild: mate.child });
   }
 
   // Joining or creating: keep trying until the server answers, on a new connection if need be.
@@ -200,7 +200,6 @@
     confirming = false;
     seen = null;
     news = '';
-    entry.step = '';
     write(SESSION, null);
     if (reload) location.href = location.pathname;
   }
@@ -247,26 +246,23 @@
   }
 
   // What is typed lives here, so redrawing the screen never loses it.
-  // Adults say only that; a child under 16 gives an age, so the game knows who is young.
+  // Read child status from older profiles without keeping an exact age.
   const childAge = (age) => (Number(age) >= 1 && Number(age) < 16 ? String(Number(age)) : '');
-  const person = (m) => ({ name: m.name, child: 'child' in m ? !!m.child : !!childAge(m.age), age: childAge(m.age) });
+  const person = (m) => ({ name: m.name, child: 'child' in m ? !!m.child : !!childAge(m.age) });
   const nameKey = (name) => name.trim().replace(/\s+/g, ' ').slice(0, 20).toLowerCase();
   const saved = read(NAME);
   const entry = {
-    step: '', // '', 'join' or 'create'
     name: (saved && saved.name) || (typeof saved === 'string' ? saved : ''),
     child: !!saved && typeof saved === "object" && person(saved).child,
-    age: saved ? childAge(saved.age) : '',
     mates: (saved && Array.isArray(saved.mates)) ? saved.mates.map(person) : [],
     mate: '',
     mateChild: false,
-    mateAge: '',
     code: roomFromUrl()
   };
-  const extra = { child: false, age: '', problem: '' }; // somebody being added in the waiting room
-  const forms = { you: [entry, 'child', 'age'], mate: [entry, 'mateChild', 'mateAge'], extra: [extra, 'child', 'age'] };
-  const remember = () => write(NAME, { name: entry.name, child: entry.child, age: entry.age, mates: entry.mates });
-  const ageOf = (m) => (m.child ? m.age : '');
+  const extra = { child: false, problem: '' }; // somebody being added in the waiting room
+  const forms = { you: [entry, 'child'], mate: [entry, 'mateChild'], extra: [extra, 'child'] };
+  const remember = () => write(NAME, { name: entry.name, child: entry.child, mates: entry.mates });
+  const ageOf = (m) => (m.child ? 'child' : '');
   // Fingerprints of the questions this device has played, so another night starts with new ones.
   const SEEN = 'fvf-seen';
   let seenMarks = read(SEEN) || [];
@@ -277,18 +273,13 @@
   }
   const whoAmI = () => ({ soloAdult: !entry.child && !entry.mates.length, seen: seenMarks, name: entry.name.trim(), age: ageOf(entry), mates: entry.mates.map((m) => ({ name: m.name, age: ageOf(m) })) });
 
-  // Adult or Child, and the age if it is a child.
+  // Adult or Child for every player.
   function grownPick(form, whose) {
     const [data, child] = forms[form];
     const btn = (value, word) => `<button class="ghost" data-act="grown" data-form="${form}" data-child="${value ? 1 : ''}" aria-pressed="${data[child] === value}">${word}</button>`;
     return `
         <div class="grown" role="group" aria-label="${esc(whose)}: adult or child">${btn(false, 'Adult')}${btn(true, form === 'you' ? 'Child' : 'Child under 16')}</div>
-        ${data[child] && form !== 'you' ? agePick(form, whose, 'How old?') : ''}`;
-  }
-  function agePick(form, whose, words) {
-    const [data, , age] = forms[form];
-    return `<label class="agepick">${words} <select data-age="${form}" aria-label="${esc(whose)}: age">
-          <option value="">Choose…</option>${Array.from({ length: 13 }, (_, i) => option(i + 3, i + 3, data[age])).join('')}</select></label>`;
+        `;
   }
 
   // The release number and when it went live, in UK time.
@@ -312,66 +303,33 @@
     }).catch(() => {});
   }
 
-  // A different opening line each time, remembered so that none repeats until all have been seen.
-  const WELCOMES = 'fvf-welcomes';
-  let heard = read(WELCOMES);
-  function nextGreeting() {
-    const { line, seen } = SmallEShow.nextWelcome(heard);
-    heard = seen;
-    write(WELCOMES, seen);
-    return line;
-  }
-  let greeting = nextGreeting();
   function home() {
     const locked = pending ? ' disabled' : '';
     const status = pending ? (pending.t === 'join' ? 'Joining…' : 'Creating…') : '';
-    if (!entry.step) return `
+    return `
       <h1><img src="marquee.webp?v=funvsfam" alt="Fun Vs Fam" width="1536" height="1024"></h1>
-      <p class="strap">You know these people. Use it against them.</p>
       <section class="entry" aria-label="Play Fun Vs Fam">
-        <button class="host" data-act="quip" title="Tap for another joke" aria-live="polite">${esc(greeting)}</button>
         <input type="text" id="name" data-entry="name" maxlength="20" autocomplete="off" autocorrect="off"
           spellcheck="false" autocapitalize="words" enterkeyhint="done" aria-label="Your name"
           value="${esc(entry.name)}" placeholder="Your name">
         ${saved && saved.name && entry.name === saved.name ? `<button class="notme" data-act="notMe">Not ${esc(entry.name)}? Tap to clear</button>` : ''}
         <div class="whoami">${grownPick('you', 'You')}</div>
         ${error ? `<p role="alert" class="error">${esc(error)}</p>` : ''}
-        <div class="doors">
-          <button data-act="toJoin"><span>Join a game</span></button>
-          <button data-act="toCreate"><span>Create a game</span></button>
-        </div>
-        ${releaseLine()}
-      </section>`;
-    // The next screen: the room code, a child's age, and anyone sharing the device.
-    const joining = entry.step === 'join';
-    const sharing = 'Sharing this phone? Add them below. If not, just tap ';
-    return `
-      ${guide(joining
-        ? `${cleanCode(entry.code).length === 4 ? 'Your room code\'s in.' : 'Type the four letters from your host.'} ${sharing}Join the game.`
-        : `${sharing}Create the game, then invite everyone.`)}
-      <section class="card enter">
-        <h2>${joining ? 'Join a game' : 'Create a game'}</h2>
-        ${entry.taken ? `${error ? `<p role="alert" class="error">${esc(error)}</p>` : ''}
-        <label for="name">Your nickname</label>
-        <input type="text" id="name" data-entry="name" maxlength="20" autocomplete="off" autocorrect="off"
-          spellcheck="false" autocapitalize="words" enterkeyhint="done" value="${esc(entry.name)}" placeholder="Your nickname">` : ''}
-        ${joining ? `<label for="code">Room code</label>
         <input type="text" id="code" data-entry="code" maxlength="200" autocomplete="off" autocorrect="off"
-          spellcheck="false" autocapitalize="characters" enterkeyhint="done" value="${esc(entry.code)}" placeholder="ABCD"${locked}>` : ''}
-        ${entry.child ? agePick('you', 'You', `How old are you, ${esc(entry.name.trim())}?`) : ''}
-        <h3>Anyone else on your team?</h3>
-        <p class="muted hint">Sharing this device? Tap “Add to my team” for each extra player.</p>
+          spellcheck="false" autocapitalize="characters" enterkeyhint="done" value="${esc(entry.code)}" aria-label="Room code" placeholder="Room code"${locked}>
+        <button class="green" data-act="join"${locked}>${pending && pending.t === 'join' ? status : 'Join game'}</button>
+        <button class="ghost" data-act="create"${locked}>${pending && pending.t === 'create' ? status : 'Create game'}</button>
+        <details class="menu" ${entry.mate || app.querySelector('.menu[open]') ? 'open' : ''}><summary>+ Add a team member${entry.mates.length ? ' (' + entry.mates.length + ')' : ''}</summary>
         ${entry.mates.length ? `<ul class="mates">${entry.mates.map((m, i) => `
-          <li>${esc(m.name)}${m.child ? ', ' + esc(m.age) : ''} <button class="ghost" data-act="dropMate" data-i="${i}" aria-label="Remove ${esc(m.name)}">✕</button></li>`).join('')}</ul>` : ''}
+          <li>${esc(m.name)}${m.child ? ' (child)' : ''} <button class="ghost" data-act="dropMate" data-i="${i}" aria-label="Remove ${esc(m.name)}">✕</button></li>`).join('')}</ul>` : ''}
         ${entry.mates.length < 5 ? `<div class="teamadd">
           <input type="text" id="mate" data-entry="mate" maxlength="20" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words" aria-label="Team-mate's name" value="${esc(entry.mate)}" placeholder="Their name">
           ${grownPick('mate', 'Team-mate')}
           <button class="ghost" data-act="keepMate">Add to my team</button>
         </div>` : ''}
-        ${error && !entry.taken ? `<p role="alert" class="error">${esc(error)}</p>` : ''}
+        </details>
         <p class="muted hint">The owner records join times and duration for 30 days. Solo adult entries also include your nickname and an approximate town from your IP. No IP is saved in the report.</p>
-        <button class="yellow gap" data-act="${joining ? 'join' : 'create'}"${locked}>${status || (joining ? 'Join the game' : 'Create the game')}</button>
-        <button class="ghost" data-act="toHome"${locked}>Back</button>
+        ${releaseLine()}
       </section>`;
   }
 
@@ -603,13 +561,12 @@
     if (peek && isHost()) return deck();
     const s = state.settings;
     const host = isHost();
-    const few = state.players.filter(p => p.robot).length === 2 ? '<p class="muted hint gap">Solo practice · Both robots answer and vote at random. Invite someone before starting for normal play.</p>' : state.players.filter((p) => !p.robot).length < 2
-      ? '<p class="muted hint gap">Turn on Small-E for solo practice with two opponents.</p>' : '';
+    const opened = id => app.querySelector('#' + id + '[open]') ? 'open' : '';
     const settings = host ? `
-      ${tip('packs')}
+      <details class="menu" id="options" ${opened('options')}><summary>Game settings · ${s.timer}s</summary>
       ${packsCard()}
       <button class="ghost gap" data-act="peekDeck">See the cards coming up</button>
-      ${tip('settings')}
+
       <div class="card">
         <h2>Game settings</h2>
         <div class="settings">
@@ -619,36 +576,31 @@
             <select id="s-qs" data-set="questions">${[3, 5, 8, 10].map((n) => option(n, n, s.questions)).join('')}</select></div>
           <div class="wide"><label for="s-timer">Longest time for each question</label>
             <select id="s-timer" data-set="timer">
-              ${[15, 20, 30].map((n) => option(n, n + ' seconds', s.timer)).join('')}${option(0, 'No limit', s.timer)}
+              ${[15, 20, 30, 45, 60].map((n) => option(n, n + ' seconds', s.timer)).join('')}
             </select></div>
           <label class="check wide"><input type="checkbox" data-set="robot"${s.robot ? ' checked' : ''}> Small-E plays too (two robots when solo)</label>
         </div>
       </div>
-      ${tip('start')}
+      </details>
       ${startPanel()}` : `
       <div class="card center"><p class="muted">Waiting for ${esc(hostOnly())} to start the game…</p></div>`;
     return `
       <h1 class="title">Waiting room</h1>
-      <p class="tagline">Game ${state.game}. ${isHost() ? 'You\'re hosting.' : `${esc(hostOnly())} is hosting.`}</p>
-      ${tip('share') || (tipsOn() ? '' : quip('lobby'))}
       ${rudeNote()}
       <div class="card">
         <div class="roomcode"><small>Share your room code</small>${esc(state.code)}</div>
         <button class="ghost gap" data-act="share">Share the link</button>
       </div>
-      ${tip('people')}
+
       <div class="card">
         <h2>Who's in (${people().length})</h2>
         ${roster()}
         ${state.addedCount ? `<p class="muted hint gap">${state.addedCount} question${state.addedCount === 1 ? '' : 's'} written by players will be asked first.</p>` : ''}
-        ${few}
+
       </div>
       ${state.game > 1 ? hostCard() : ''}
       ${familyCard()}
-      ${tip('team')}
-      <div class="card">
-        <h2>Your team</h2>
-        <p class="muted">Forgotten someone? Add them here before the game starts.</p>
+      <details id="team" class="menu" ${extra.problem ? 'open' : opened('team')}><summary>+ Add a team member</summary>
         <ul class="mates"><li>${esc(me().name)} (you)</li>${me().mates.map((n) => `
           <li>${esc(n)} <button class="ghost" data-act="removeMate" data-name="${esc(n)}" aria-label="Remove ${esc(n)}">✕</button></li>`).join('')}</ul>
         ${me().mates.length < 5 ? `<div class="teamadd gap">
@@ -657,7 +609,7 @@
           ${grownPick('extra', 'Team-mate')}
           <button class="green" data-act="addMate">Add to my team</button>
         </div>` : ''}
-      </div>
+      </details>
       ${settings}
 `;
   }
@@ -689,7 +641,7 @@
       ${rudeNote()}
       <div class="card">
         <ol class="rules">
-          <li><strong>Answer.</strong> ${s.questions} challenges, straight through. Type whatever makes you laugh. Don't wait for anybody.${s.timer ? ` You get ${s.timer} seconds each.` : ''}</li>
+          <li><strong>Answer.</strong> ${s.questions} challenges. Everyone moves on together when all answers are in or time runs out.${s.timer ? ` You get ${s.timer} seconds each.` : ''}</li>
           <li><strong>Curtain up.</strong> ${esc(hostOnly())} reads the answers out. Nobody knows who wrote what.</li>
           <li><strong>Vote.</strong> Tap the funniest answer first for 3 points, then your second for 2 and your third for 1. You can't pick your own.</li>
           ${people().length > 2 ? '<li><strong>In the spotlight?</strong> When it\'s about you, you\'re the judge. Your one winner gets 5.</li>' : ''}
@@ -704,7 +656,7 @@
         : `<div class="card center"><p class="muted">Waiting for ${esc(hostOnly())} to start…</p></div>`}`;
   }
 
-  // Five questions, straight through, at your own speed. Nobody waits for anybody until the end.
+  // The server keeps all devices on the same question.
   // Whoever a question is about does not answer it: they judge it later.
   const mineNow = () => (state.phase === 'playing' ? state.mine : state.live);
   const place = (i) => mineNow().indexOf(i) + 1;
@@ -722,28 +674,25 @@
     const n = mineNow().length;
     const judging = state.live.length - n;
     const i = play.q;
-    const head = topbar(`<strong>Round ${state.round} of ${state.settings.rounds}</strong><div class="muted">${i < 0 ? 'All done' : judging ? `You're judging ${judging === 1 ? 'one' : 'two'} later` : 'Make them laugh'}</div>`, i < 0 ? '' : '<div class="timer" id="timer"></div>');
+    const head = topbar(`<strong>Round ${state.round} of ${state.settings.rounds}</strong><div class="muted">${i < 0 ? 'Question ' + (state.live.indexOf(state.current) + 1) : judging ? `You're judging ${judging === 1 ? 'one' : 'two'} later` : 'Make them laugh'}</div>`, i < 0 ? '' : '<div class="timer" id="timer"></div>');
     const others = `
       <div class="card gap">
-        <h2>Who's finished</h2>
+        <h2>Round progress</h2>
         <ul class="players" id="chips"></ul>
       </div>
-      ${isHost() && i < 0 ? '<button class="ghost gap" data-act="finish">Start without the slow ones</button>' : ''}`;
+      `;
     if (i < 0) return `
       ${head}
       <div class="card center">
-        <h2>That's you done</h2>
-        <p>As soon as everyone's finished, ${isHost() ? 'you read' : `${esc(hostOnly())} reads`} them all out.</p>
-      </div>
-      ${others}`;
+        <h2>${state.mine.includes(state.current) ? 'Answer recorded' : 'You’re judging this one'}</h2>
+        <p>Waiting for the other answers…</p>
+      </div>${others}`;
     const q = state.questions[i];
     const text = play.draft[i] || '';
     const show = showFor(i);
-    const last = place(i) === n;
     return `
       ${head}
       <div id="waitnote" hidden>${nagging()}</div>
-      ${!guided.play ? guide('Type whatever makes you laugh, tap Next, and keep going. No waiting.') : ''}
       <div class="card question">
         <p class="badge"><span aria-hidden="true">${show.icon}</span> ${show.name}</p>
         <p class="cue">${place(i)} of ${n}${credit(i)} · <span class="todo">${esc(show.todo)}</span></p><progress value="${place(i)}" max="${n}" aria-label="Question progress"></progress>
@@ -755,7 +704,7 @@
         <p class="muted hint" id="space" aria-live="polite"></p>
         <div class="row gap">
           <button class="ghost" data-act="pass">Pass</button>
-          <button class="green" data-act="sendIt">${last ? 'Finish' : 'Next'}</button>
+          <button class="green" data-act="sendIt">Send answer</button>
         </div>
         <div id="stuck">${stuckBox()}</div>
         <div class="quiet">
@@ -772,18 +721,15 @@
     return `<div class="ideas">${state.stuck.ideas.map((t) => `<button class="ghost" data-act="idea" data-text="${esc(t)}">${esc(t.split(' + ').join(' / '))}</button>`).join('')}</div>`;
   }
 
-  // The next question this device has not been through, or -1 when there are none.
-  const upNextQ = (from) => { const i = state.mine.find((x) => x >= from); return i === undefined ? -1 : i; };
   function showQuestion(from) {
-    play.q = upNextQ(from);
-    play.until = state.endsAt && play.q >= 0 ? Date.now() + state.settings.timer * 1000 : 0;
+    play.current = state.current;
+    play.q = state.current >= from && state.mine.includes(state.current) ? state.current : -1;
+    play.until = state.endsAt - offset;
     drawPlaying();
   }
-  // Answered, passed or out of time: straight on to the next one.
   function onward() {
     const next = play.q + 1;
     sendAnswers();
-    if (!guided.play) doneWithTips('play');
     play.at = next;
     send({ t: 'at', at: next });
     showQuestion(next);
@@ -815,43 +761,7 @@
       if (box && box.dataset.was !== html) { box.innerHTML = html; box.dataset.was = html; }
     }
   }
-  // Small-E's guide to setting up: one bubble at a time, beside the thing it is about. Each device
-  // sees it until it has been through once; Help brings it back.
-  const TIPS = 'fvf-tips';
-  let guided = read(TIPS) || {};
-  let tipAt = 0;
-  let tipRole = '';
-  const tipList = () => (isHost() ? [
-    ['share', `${me().admin ? 'You\'re the admin, so you run the show.' : 'You\'re hosting this one.'} First, tap Share the link and send it to everyone.`],
-    ['people', 'Everyone appears here as they join. Wrong person? Tap the ✕.'],
-    ['packs', 'Pick how rude it gets: one pack at a time. Then have a look at the cards coming up.'],
-    ['settings', 'Change the rounds and time here, or leave them. They\'re fine.'],
-    ['start', `All in? Tap this and we're off.${me().admin ? ' At the intervals you can pass the hosting on.' : ''}`]
-  ] : [
-    ['share', `You're in! ${hostOnly()} starts the game when everyone's here.`],
-    ['team', 'Someone sharing your phone? Add them here. If not, sit back.']
-  ]);
-  const tipsOn = () => !guided[isHost() ? 'host' : 'player'];
-  function tip(spot) {
-    const role = isHost() ? 'host' : 'player';
-    if (role !== tipRole) { tipRole = role; tipAt = 0; }
-    const list = tipList();
-    if (!tipsOn() || !list[tipAt] || list[tipAt][0] !== spot) return '';
-    const last = tipAt === list.length - 1;
-    return `
-      <div class="quip tip" id="tip">${face('wave')}<div><p><b>Step ${tipAt + 1} of ${list.length}</b>${esc(list[tipAt][1])}</p>
-        <div class="row"><button class="ghost" data-act="skipTips">${last ? 'Back to the start' : 'Skip'}</button><button class="yellow" data-act="nextTip">${last ? 'Got it' : 'Next'}</button></div></div></div>`;
-  }
-  function doneWithTips(kind) {
-    guided = { ...guided, [kind]: true };
-    write(TIPS, guided);
-  }
-  const showTip = () => { const el = document.getElementById('tip'); if (el) el.scrollIntoView({ block: 'center' }); };
-  // A plain word from Small-E about what to do on this screen.
-  const guide = (text) => `<div class="quip tip">${face('wave')}<p><b>Small-E</b>${esc(text)}</p></div>`;
-
-  // At the top of every screen in a game: help while setting up, and the way out.
-  const wayOut = () => `<div class="wayout">${state.phase === 'lobby' ? '<button class="ghost" data-act="help">Help</button>' : ''}<button class="ghost sound" data-act="sound" aria-pressed="${Sound.on(isHost())}" aria-label="Sound">${Sound.on(isHost()) ? '🔊' : '🔇'}</button><button class="ghost" data-act="leave">Leave, I'm scared</button></div><div id="gone" role="status"></div><div id="rescue"></div>`;
+  const wayOut = () => `<div class="wayout"><button class="ghost sound" data-act="sound" aria-pressed="${Sound.on(isHost())}" aria-label="Sound">${Sound.on(isHost()) ? '🔊' : '🔇'}</button><button class="ghost" data-act="leave">Leave, I'm scared</button></div><div id="gone" role="status"></div><div id="rescue"></div>`;
 
   // Small-E nags the last one in, with a new line every few seconds.
   const nagTurn = () => Math.floor(Date.now() / 5000);
@@ -1137,7 +1047,7 @@
 
   const playKey = () => 'playing:' + state.round + ':' + state.questions[0];
   function render() {
-    app.dataset.phase = state ? state.phase : entry.step ? 'enter' : 'home';
+    app.dataset.phase = state ? state.phase : 'home';
     document.body.classList.toggle('hurry', !!(state && ['playing', 'review'].includes(state.phase) && state.lastOne));
     if (!state) {
       viewKey = '';
@@ -1146,10 +1056,9 @@
     }
     const key = state.phase === 'playing' ? playKey() : state.phase + ':' + state.round;
     if (state.phase === 'playing' && key === viewKey) {
-      // Somebody scrapped the question this device is on, or added one after it had finished.
-      if (play.q < 0 ? upNextQ(state.at) >= 0 : !state.mine.includes(play.q)) {
-        if (play.q >= 0) send({ t: 'at', at: play.q + 1 });
-        return showQuestion(play.q < 0 ? state.at : play.q + 1);
+      if (play.current !== state.current || (play.q >= 0 && state.at > play.q)) {
+        clearTimeout(sendTimer);
+        return showQuestion(state.at);
       }
       return refreshPlaying();
     }
@@ -1211,7 +1120,7 @@
       } else {
         const now = Date.now();
         const left = Math.max(0, Math.ceil((Math.min(play.until, state.endsAt - offset) - now) / 1000));
-        show('0:' + String(left).padStart(2, '0'), left <= 10);
+        show(left >= 60 ? '1:00' : '0:' + String(left).padStart(2, '0'), left <= 10);
         // Out of time: whatever has been typed counts.
         if (left === 0) onward();
       }
@@ -1224,36 +1133,16 @@
   function sendAnswers() {
     clearTimeout(sendTimer);
     sendTimer = null;
-    send({ t: 'answers', answers: play.draft });
+    if (play.q >= 0) send({ t: 'answers', q: play.q, answers: play.draft });
   }
 
   // Only confirmed names belong to the team. Browsers can fill a draft automatically.
   function whoReady() {
     if (!entry.name.trim()) { fail('What shall I call you?'); return false; }
-    if (entry.child && !entry.age) { fail('How old are you? Choose your age.'); return false; }
-    Object.assign(entry, { mate: '', mateChild: false, mateAge: '' });
+    Object.assign(entry, { mate: '', mateChild: false });
     remember();
     return true;
   }
-  function goTo(step) {
-    if (step && !entry.name.trim()) { fail('What shall I call you?'); document.getElementById('name').focus(); return; }
-    if (step) {
-      // Repair old saved teams and recheck after changing the main name.
-      const seen = new Set([nameKey(entry.name)]);
-      entry.mates = entry.mates.filter(({ name }) => {
-        const key = nameKey(name);
-        if (!key || seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
-    }
-    entry.step = step;
-    if (!step) entry.taken = false;
-    error = '';
-    render();
-    window.scrollTo(0, 0);
-  }
-
   const actions = {
     grown(btn) {
       const [data, child] = forms[btn.dataset.form];
@@ -1267,13 +1156,13 @@
       const same = (n) => nameKey(n) === nameKey(name);
       // Already on the team, often because the phone filled the box in by itself.
       if ([entry.name, ...entry.mates.map((m) => m.name)].some(same)) {
-        Object.assign(entry, { mate: '', mateChild: false, mateAge: '' });
+        Object.assign(entry, { mate: '', mateChild: false });
         render();
         return true;
       }
-      if (entry.mateChild && !entry.mateAge) { fail(`How old is ${name}? Choose an age.`); return false; }
-      entry.mates.push({ name, child: entry.mateChild, age: entry.mateChild ? entry.mateAge : '' });
-      Object.assign(entry, { mate: '', mateChild: false, mateAge: '' });
+      app.querySelector('.menu').open = false;
+      entry.mates.push({ name, child: entry.mateChild });
+      Object.assign(entry, { mate: '', mateChild: false });
       error = '';
       render();
       return true;
@@ -1282,17 +1171,6 @@
       entry.mates.splice(Number(btn.dataset.i), 1);
       render();
     },
-    quip(btn) {
-      greeting = nextGreeting();
-      btn.textContent = greeting;
-    },
-    toJoin() {
-      goTo('join');
-      const code = document.getElementById('code');
-      if (code && !code.value) code.focus();
-    },
-    toCreate() { goTo('create'); },
-    toHome() { goTo(''); },
     create() {
       if (whoReady()) ask({ t: 'create', ...whoAmI() });
     },
@@ -1329,13 +1207,13 @@
       const box = document.getElementById('mate');
       const name = box.value.trim();
       if (!name) return box.focus();
-      if (extra.child && !extra.age) return app.querySelector('[data-age=extra]').focus();
       const has = state.players.some((p) => [p.name, ...p.mates].some((n) => n.toLowerCase() === name.replace(/\s+/g, ' ').toLowerCase()));
       extra.problem = has ? `Somebody's already called ${name}. Pick a nickname.` : '';
       if (has) return render();
       if (send({ t: 'addMate', name, age: ageOf(extra) })) {
         box.value = '';
-        Object.assign(extra, { child: false, age: '' });
+        document.getElementById('team').open = false;
+        Object.assign(extra, { child: false });
         render();
       }
     },
@@ -1463,27 +1341,8 @@
       play.draft[play.q] = '';
       onward();
     },
-    help() {
-      guided = {};
-      tipAt = 0;
-      write(TIPS, null);
-      render();
-      showTip();
-    },
-    nextTip() {
-      tipAt += 1;
-      if (tipAt >= tipList().length) { tipAt = 0; doneWithTips(tipRole); return render(); }
-      render();
-      showTip();
-    },
-    skipTips() {
-      if (tipAt === tipList().length - 1) tipAt = 0;
-      else doneWithTips(tipRole);
-      render();
-      showTip();
-    },
     notMe() {
-      Object.assign(entry, { name: '', child: false, age: '', mates: [], mate: '', mateChild: false, mateAge: '' });
+      Object.assign(entry, { name: '', child: false, mates: [], mate: '', mateChild: false });
       write(NAME, null);
       render();
       document.getElementById('name').focus();
@@ -1556,7 +1415,6 @@
 
   app.addEventListener('change', (ev) => {
     const el = ev.target;
-    if (el.dataset.age) { const [data, , age] = forms[el.dataset.age]; data[age] = el.value; if (error) { error = ''; render(); } return; }
     if ('youngest' in el.dataset) { send({ t: 'youngest', name: el.value }); return; }
     if (!el.matches('[data-set]')) return;
     const value = el.type === 'checkbox' ? el.checked : Number(el.value);
@@ -1598,7 +1456,7 @@
     }
     if (ev.target.id === 'gtext') { ev.preventDefault(); return actions.addQuestion(); }
     if (ev.target.id === 'words') { ev.target.blur(); return actions.makeCards(); }
-    if (ev.target.id === 'code') return ev.target.blur();
+    if (ev.target.id === 'code') return actions.join();
     if (ev.target.id === 'name') return ev.target.blur();
     if (ev.target.dataset.entry === 'mate') return actions.keepMate();
     if (ev.target.id === 'mate') return actions.addMate();

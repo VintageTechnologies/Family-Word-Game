@@ -27,7 +27,6 @@ const MAX_ADDED = 20;   // questions one device can add for the next game
 const MAX_MADE = 20;    // cards Small-E has written for the host, waiting to be asked
 const GROWN = 16;       // under this, a player is a child
 const REVEAL_MS = Number(process.env.REVEAL_MS) || 3500; // the countdown to a round
-const GRACE_MS = 700;   // for the last few letters to arrive after the time is up
 const DROPPED_MS = 5000; // how long a question waits for a device that has just lost connection
 const ROOM_IDLE_MS = 3 * 60 * 60 * 1000;
 
@@ -38,9 +37,9 @@ const practice = room => room.phase === 'lobby' ? room.players.length === 1 && r
 
 const ALLOWED = {
   questions: [3, 5, 8, 10],
-  timer: [15, 20, 30, 0] // the most seconds for each question; 0 = no limit
+  timer: [15, 20, 30, 45, 60]
 };
-const DEFAULTS = { rounds: 2, questions: 5, timer: 30, packs: ['kids'], robot: true };
+const DEFAULTS = { rounds: 2, questions: 5, timer: 60, packs: ['kids'], robot: true };
 
 // Changes with every release, so that open pages know to load the new version.
 const BUILD = fs.readdirSync(path.join(__dirname, 'public')).filter((f) => /\.(js|css|html)$/.test(f))
@@ -181,6 +180,7 @@ function send(ws, msg) {
 // Adults never give an age. A child's stays in memory for the game only, and is never sent to
 // other players.
 const cleanAge = (raw) => {
+  if (raw === 'child') return 'child'; // category only, no exact age
   const age = Math.floor(Number(raw));
   return raw !== '' && raw != null && age >= 1 && age < GROWN ? age : null;
 };
@@ -200,7 +200,7 @@ function keepClean(room) {
 // player's dad even though he is somebody's son. The host can correct who that is.
 function youngestOf(room) {
   if (room.youngest && room.players.some((p) => peopleOf(p).includes(room.youngest))) return room.youngest;
-  const known = agesOf(room).filter(([, a]) => a);
+  const known = agesOf(room).filter(([, a]) => Number.isInteger(a));
   return known.length ? known.reduce((a, b) => (b[1] < a[1] ? b : a))[0] : null;
 }
 // { name: role } for everyone whose place in the family is known.
@@ -320,11 +320,10 @@ const waitingOn = (room) => room.players.filter((p) =>
   p.ws && mayVote(room, p) && !finished(room, p) && !(room.skipped || []).includes(p.id));
 // The questions that count, by position: everything that has not been scrapped.
 const live = (room) => room.questions.map((_, i) => i).filter((i) => !(room.binned || []).includes(i));
-// Everybody goes through the round at their own speed. Done is having none left.
+// A device is done when it has no questions left to answer.
 // Whoever is judging a question does not answer it.
 const toAnswer = (room, p) => live(room).filter((i) => spotOf(room, i) !== p.id);
 const done = (room, p) => room.phase === 'playing' && !toAnswer(room, p).some((i) => i >= ((room.at || {})[p.id] || 0));
-const everyoneIn = (room) => room.players.some((p) => p.ws) && room.players.every((p) => !p.ws || done(room, p));
 const canVote = (room) => (room.players.length >= 2 || practice(room)) && room.players.some((p) => p.ws && mayVote(room, p));
 
 // What one player is allowed to see. Answers stay private while playing, and
@@ -418,6 +417,7 @@ function viewFor(room, player) {
     if (player.stuck && player.stuck.round === room.round) v.stuck = { q: player.stuck.q, ideas: player.stuck.ideas };
     v.canScrap = !player.scrapped;
     v.scrappedBy = room.scrappedBy || null;
+    v.current = room.current;
     v.endsAt = room.endsAt;
     v.myAnswers = room.answers[player.id] || [];
   }
@@ -787,9 +787,7 @@ function scrap(room, player, q) {
   if (room.doubleQ === q) room.doubleQ = room.questions.length - 1;
   player.scrapped = true;
   room.scrappedBy = player.id;
-  if (room.endsAt) room.endsAt += room.settings.timer * 1000;
-  timeRound(room);
-  broadcast(room);
+  advanceQuestion(room);
 }
 
 function startRound(room) {
@@ -850,21 +848,31 @@ function startRound(room) {
   room.timer = setTimeout(() => beginPlaying(room), REVEAL_MS);
 }
 
-// Everybody gets the whole round at once and goes through it at their own speed. Each device
-// gives itself so long for each question; this is only the longest the whole round can take.
 function beginPlaying(room) {
   room.phase = 'playing';
   room.at = room.at || {};
   room.binned = room.binned || [];
-  const n = live(room).length;
-  room.endsAt = room.settings.timer ? Date.now() + n * (room.settings.timer + 1) * 1000 : null;
+  room.current = -1;
+  advanceQuestion(room);
+}
+
+// One shared deadline. Judges, passes and disconnected players never hold up a question.
+function advanceQuestion(room, expired = false) {
+  const waiting = (q) => room.players.some(p => p.ws && p.id !== spotOf(room, q) && (room.at[p.id] || 0) <= q);
+  const questions = live(room);
+  if (!expired && questions.includes(room.current) && waiting(room.current)) return broadcast(room);
+  const next = questions.find(q => q > room.current && (waiting(q) || !room.players.some(p => p.ws)));
+  if (next === undefined) return endRound(room);
+  room.current = next;
+  for (const p of room.players) room.at[p.id] = Math.max(room.at[p.id] || 0, next);
+  room.endsAt = Date.now() + room.settings.timer * 1000;
   timeRound(room);
   broadcast(room);
 }
 
 function timeRound(room) {
   clearTimeout(room.timer);
-  if (room.endsAt) room.timer = setTimeout(() => endRound(room), room.endsAt - Date.now() + GRACE_MS);
+  room.timer = setTimeout(() => advanceQuestion(room, true), room.endsAt - Date.now());
 }
 
 function opponents(room,q) {
@@ -1074,7 +1082,7 @@ function quit(room, player) {
 
 // Somebody has gone. If they were the last one everybody was waiting for, carry on.
 function settle(room) {
-  if (room.phase === 'playing' && everyoneIn(room)) return endRound(room);
+  if (room.phase === 'playing' && room.players.some(p => p.ws)) return advanceQuestion(room);
   if (room.phase === 'review' && room.stage === 'vote' && room.players.some((p) => p.ws) && !waitingOn(room).length) {
     closeVoting(room);
     broadcast(room);
@@ -1136,6 +1144,12 @@ function onMessage(ws, m) {
   switch (m.t) {
     case 'answers':
       if (room.phase !== 'playing' || !Array.isArray(m.answers)) return;
+      if (Number.isInteger(m.q)) {
+        if (m.q !== room.current || room.at[player.id] > m.q || Date.now() >= room.endsAt) return;
+        const sheet = room.answers[player.id] ||= [];
+        sheet[m.q] = String(m.answers[m.q] || '').slice(0, ANSWER_LENGTH);
+        return;
+      }
       room.answers[player.id] = room.questions.map((_, i) => String(m.answers[i] || '').slice(0, ANSWER_LENGTH));
       room.touched = Date.now();
       return;
@@ -1143,7 +1157,7 @@ function onMessage(ws, m) {
       // On to the next question. When everybody has none left, the reviewing starts by itself.
       if (room.phase !== 'playing' || !Number.isInteger(m.at)) return;
       room.at[player.id] = Math.max(room.at[player.id] || 0, Math.min(m.at, room.questions.length));
-      return everyoneIn(room) ? endRound(room) : broadcast(room);
+      return advanceQuestion(room);
     case 'bored': {
       // A quiet word that a question is boring: it comes up less often, and nobody is told.
       const key = m.q + ':' + player.id;
@@ -1397,7 +1411,7 @@ function loadGames() {
     rooms.set(room.code, room);
     // Nobody loses thinking time to a restart.
     if (room.phase === 'reveal') room.timer = setTimeout(() => beginPlaying(room), REVEAL_MS);
-    if (room.phase === 'playing' && !room.at) beginPlaying(room); // saved by a version where everybody waited for each other
+    if (room.phase === 'playing' && (!room.at || !Number.isInteger(room.current))) beginPlaying(room); // saved by a version where everybody waited for each other
     else if (room.phase === 'playing' && room.endsAt) {
       room.endsAt += away;
       timeRound(room);
